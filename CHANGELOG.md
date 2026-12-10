@@ -11,6 +11,8 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+## [4.2.2] - 2026-12-10
+
 ### Fixed
 
 - Security fixes: updated the connection component DropPilot uses for live Twitch events and
