@@ -11,6 +11,10 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+### Fixed
+
+- Logging in to Twitch works again. Twitch had started rejecting new logins, and the login page now has your code filled in already.
+
 ## [4.2.2] - 2026-12-10
 
 ### Fixed

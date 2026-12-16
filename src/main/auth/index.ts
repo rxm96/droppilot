@@ -1,12 +1,15 @@
 import { BrowserWindow, session, shell } from "electron";
 import {
-  TWITCH_CLIENT_ID,
+  TWITCH_CLIENT_PROFILE_ENV,
   TWITCH_OAUTH_DEVICE_URL,
   TWITCH_OAUTH_TOKEN_URL,
   TWITCH_ACTIVATE_URL,
 } from "../config";
 import { saveSession } from "../core/storage";
 import { ensureSessionIds } from "../core/session";
+import { activationUrl, loginClientId } from "../twitch/clientProfile";
+
+const TWITCH_CLIENT_ID = loginClientId(TWITCH_CLIENT_PROFILE_ENV);
 
 export interface AuthResult {
   accessToken: string;
@@ -28,7 +31,7 @@ export class AuthController {
     const device = await this.requestDeviceCode();
 
     // 2) Open verification URL inside Electron window to capture cookies
-    const verifyUrl = device.verification_uri || TWITCH_ACTIVATE_URL;
+    const verifyUrl = activationUrl(device.verification_uri, device.user_code, TWITCH_ACTIVATE_URL);
     this.popup = new BrowserWindow({
       width: 520,
       height: 760,
@@ -106,6 +109,7 @@ export class AuthController {
         sessionId: ids.sessionId,
         cookies: cookieHeader,
         loginName,
+        clientId: TWITCH_CLIENT_ID,
       });
 
       return result;
