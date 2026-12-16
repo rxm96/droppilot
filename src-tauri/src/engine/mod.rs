@@ -12,6 +12,7 @@ pub mod rules;
 pub mod stall;
 pub mod target;
 pub mod watch_engine;
+pub mod watch_session;
 
 use crate::twitch::service::InventoryItem;
 use rules::Category;
