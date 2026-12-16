@@ -203,7 +203,9 @@ describe("npmVersionArgs", () => {
   });
 
   it("rejects unknown kinds", () => {
-    expect(() => npmVersionArgs("premajor")).toThrow(/patch, minor, major, rc, rc:start, rc:major or test/);
+    expect(() => npmVersionArgs("premajor")).toThrow(
+      /patch, minor, major, rc, rc:start, rc:major or test/,
+    );
   });
 });
 
