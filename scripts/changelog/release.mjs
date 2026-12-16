@@ -1,6 +1,6 @@
 // scripts/changelog/release.mjs
 // `npm run release:<kind>` → `node scripts/changelog/release.mjs <kind>`, where kind is
-// patch | minor | major | rc | rc:start | test.
+// patch | minor | major | rc | rc:start | rc:major | test.
 // It does the whole release in one go: checks that main is clean and up to date, bumps the
 // version (npm's semantics), moves `## [Unreleased]` under a stable version, commits
 // `chore(release): v<version>`, tags `v<version>` and pushes both. Nothing stays modified

@@ -112,6 +112,7 @@ const NPM_VERSION_ARGS = {
   major: ["major"],
   rc: ["prerelease", "--preid", "rc"],
   "rc:start": ["prepatch", "--preid", "rc"],
+  "rc:major": ["premajor", "--preid", "rc"],
   test: ["prerelease", "--preid", "test"],
 };
 
@@ -120,7 +121,7 @@ export function npmVersionArgs(kind) {
   const args = NPM_VERSION_ARGS[kind];
   if (!args) {
     throw new Error(
-      `Unknown release kind "${kind}": use patch, minor, major, rc, rc:start or test.`,
+      `Unknown release kind "${kind}": use patch, minor, major, rc, rc:start, rc:major or test.`,
     );
   }
   return [...args];

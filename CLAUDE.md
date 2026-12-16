@@ -2,12 +2,15 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-DropPilot is a Windows-first Electron desktop app that automates Twitch Drops (track inventory, auto-select/switch streams, auto-claim, respect a priority list). Electron 40 + React 19 + TypeScript + Vite 7 + Tailwind v4. (The README's "Electron 30 / React 18 / Vite 5" is stale — trust `package.json`.)
+DropPilot is a Windows-first desktop app that automates Twitch Drops (track inventory, auto-select/switch streams, auto-claim, respect a priority list). Windows ships the Tauri 2 app (`src-tauri/`, Rust); macOS still ships the Electron app (`src/main`, `src/preload`). Both share the React 19 + TypeScript + Vite 7 + Tailwind v4 UI in `src/renderer`. (The README's "Electron 30 / React 18 / Vite 5" is stale — trust `package.json`.)
 
 ## Commands
 
 ```bash
 npm run dev            # Vite dev server + Electron (hot reload)
+npm run tauri:dev      # Tauri app (debug build, window from the Vite dev server)
+npm run tauri:build    # Windows installer (needs TAURI_SIGNING_PRIVATE_KEY)
+cargo test             # in src-tauri/; CI also runs cargo fmt --check and clippy -D warnings
 npm run build          # builds renderer (dist/) + main & preload (dist-electron/)
 npm test               # vitest run — full suite
 npm run test:watch     # vitest watch
@@ -21,7 +24,7 @@ npm run typecheck      # tsc on BOTH configs: tsconfig.json (renderer) + tsconfi
 
 Release notes live in `CHANGELOG.md` (Keep a Changelog, English only). **Every user-facing change adds a short line under `## [Unreleased]` in the same PR**, written for users (what they notice, not how the code changed), under `### Added` / `### Changed` / `### Fixed` / `### Removed`.
 
-Releases: `npm run release:patch` (also `:minor`, `:major`, and prerelease `:rc:start` / `:rc` / `:test`) runs `scripts/changelog/release.mjs`.
+Releases: `npm run release:patch` (also `:minor`, `:major`, and prerelease `:rc:start` / `:rc:major` / `:rc` / `:test`) runs `scripts/changelog/release.mjs`.
 
 - It refuses unless you are on a clean `main` equal to `origin/main`, the tag is unused, and there are notes. Stable and rc releases need lines under `Unreleased`; test builds may have none.
 - It bumps the version with npm's semantics. A stable release moves `Unreleased` under `## [x.y.z] - date`; prereleases leave the changelog alone.
@@ -30,7 +33,7 @@ Releases: `npm run release:patch` (also `:minor`, `:major`, and prerelease `:rc:
 The tag push triggers CI:
 
 - Before packaging, `scripts/changelog/ci.mjs check` verifies that tag, `package.json` and changelog agree.
-- The Windows/macOS artifacts are built.
+- The artifacts are built: Windows is the Tauri app (`src-tauri/`, plus the feeds `latest.yml` for Electron installs and `latest.json` for Tauri ones, see `scripts/tauri/`), macOS is still the Electron app.
 - The GitHub Release body is the changelog section plus GitHub's PR list (`ci.mjs body`), in the shape `src/shared/releaseHistory.ts` parses for the in-app update history.
 
 The scripts are dependency-free Node with pure rules in `scripts/changelog/rules.mjs`, tested via `scripts/**/*.test.mjs` (spec: `docs/superpowers/specs/2026-11-06-repo-changelog-design.md`).
@@ -43,6 +46,16 @@ The scripts are dependency-free Node with pure rules in `scripts/changelog/rules
 - `main` is protected (PRs required) but release pushes bypass it. Commit messages follow Conventional Commits (`feat`, `fix`, `docs`, `style`, `refactor`, `chore(release)`).
 
 ## Architecture
+
+### Tauri app (`src-tauri/src`)
+
+- `engine/` — the watch engine in Rust: pure rules ported from the React hooks, plus one tokio task (`runtime.rs`) that owns the state. It runs without a window; the webview is destroyed in the tray, so anything that must work there belongs in Rust.
+- `twitch/` — the Twitch layer, ported from `src/main/twitch`. `storage/` — the JSON files and the one-time import from `%APPDATA%\droppilot`. `app/` — commands, login window, updates, alerts, autostart, logs.
+- The renderer keeps the `window.electronAPI` shape through `shared/platform/tauriBridge.ts`, and `shared/hooks/app/engineHooks.ts` swaps the React engine for a view of the Rust snapshot. **A change to engine rules has to be made in both** as long as macOS ships Electron.
+- `windows/hooks.nsh` makes the update from the Electron app seamless; read its comments before touching it.
+- To test with a copy of the data, set `DROPPILOT_DATA_DIR`. Such runs leave the autostart alone.
+
+### Electron app
 
 Three Electron layers under `src/`:
 

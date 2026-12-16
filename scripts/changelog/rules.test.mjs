@@ -198,11 +198,12 @@ describe("npmVersionArgs", () => {
     expect(npmVersionArgs("major")).toEqual(["major"]);
     expect(npmVersionArgs("rc")).toEqual(["prerelease", "--preid", "rc"]);
     expect(npmVersionArgs("rc:start")).toEqual(["prepatch", "--preid", "rc"]);
+    expect(npmVersionArgs("rc:major")).toEqual(["premajor", "--preid", "rc"]);
     expect(npmVersionArgs("test")).toEqual(["prerelease", "--preid", "test"]);
   });
 
   it("rejects unknown kinds", () => {
-    expect(() => npmVersionArgs("premajor")).toThrow(/patch, minor, major, rc, rc:start or test/);
+    expect(() => npmVersionArgs("premajor")).toThrow(/patch, minor, major, rc, rc:start, rc:major or test/);
   });
 });
 

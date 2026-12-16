@@ -28,6 +28,7 @@
     "release:major": "node scripts/changelog/release.mjs major",
     "release:test": "node scripts/changelog/release.mjs test",
     "release:rc:start": "node scripts/changelog/release.mjs rc:start",
+    "release:rc:major": "node scripts/changelog/release.mjs rc:major",
     "release:rc": "node scripts/changelog/release.mjs rc"
   },
   "build": {
