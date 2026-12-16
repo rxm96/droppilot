@@ -3,8 +3,7 @@
 // destroyed (not hidden) when it goes to the tray, so the tray costs no webview.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-// Phase 1: storage + Electron import. The import only runs on request until the
-// bridge release (phase 5), so dev runs never set the "already migrated" marker.
+// Phase 1: storage + Electron import (release builds import on first start).
 #[allow(dead_code)]
 mod storage;
 // Phase 2: Twitch layer (GQL client, service, PubSub, tracker).
@@ -68,7 +67,11 @@ fn main() {
                 .build(app)?;
 
             let dir = app::data_dir(app.path().app_data_dir()?);
-            if std::env::var("DROPPILOT_IMPORT_LEGACY").as_deref() == Ok("1") {
+            // Release builds take over the Electron data once (the marker file keeps
+            // it to one run). Dev builds only on request, so a dev run never sets it.
+            let import = !cfg!(debug_assertions)
+                || std::env::var("DROPPILOT_IMPORT_LEGACY").as_deref() == Ok("1");
+            if import {
                 // `%APPDATA%` (Roaming) on Windows.
                 if let Ok(roaming) = app.path().config_dir() {
                     let legacy = storage::migrate::legacy_dir(&roaming);
