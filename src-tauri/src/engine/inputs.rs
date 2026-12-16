@@ -1,0 +1,579 @@
+//! Step 3 of the engine loop: results of `Io` work and pushed events, applied
+//! to the state (the async parts of `useInventory`, `useChannelFetch`,
+//! `useChannelLiveDiff` and `useWatchPing`). Call `effects::settle` afterwards.
+
+use serde_json::json;
+
+use super::channels::{
+    apply_live_diff, build_channel_diff, channels_after_fetch_failure,
+    prioritize_channels_by_allowlist,
+};
+use super::claim::{ClaimEvent, DropClaimEvent};
+use super::effects::{request_inventory_fetch, should_track_channels, Io, Notice, Settled};
+use super::inventory::{
+    apply_pubsub_event, mark_drop_claimed, merge_progress_anchors, minutes_update,
+    patched_anchor_ids, progress_anchors_for, reconcile_fetched_items, InventoryState,
+    ReconcilePolicy,
+};
+use super::rules::same_game_name;
+use super::state::{derive, EngineState};
+use super::watch_session::count_watch_ping;
+use crate::twitch::errors::TwitchError;
+use crate::twitch::service::{ChannelInfo, DropProgress, InventoryBundle};
+use crate::twitch::tracker::DiffEvent;
+use crate::twitch::user_pubsub::{EventKind, UserPubSubEvent};
+
+fn auth_message(err: &TwitchError) -> Option<String> {
+    match err {
+        TwitchError::Auth { message, .. } => Some(message.clone()),
+        _ => None,
+    }
+}
+
+/// A finished `Io::FetchInventory`.
+pub fn inventory_fetched(
+    s: &mut EngineState,
+    result: Result<InventoryBundle, TwitchError>,
+    now: i64,
+    out: &mut Settled,
+) {
+    s.inventory_fetch_in_flight = false;
+    if s.timers.refresh_in_flight {
+        s.timers.refresh_in_flight = false;
+        s.timers.refresh_next_at = now + s.timers.refresh_delay(&s.settings);
+    }
+    let prev_items = s.inventory_items().to_vec();
+    match result {
+        Err(err) => {
+            if let Some(message) = auth_message(&err) {
+                out.log("inventory: auth error", json!({"message": message}));
+                out.notices.push(Notice::AuthError(message));
+                s.inventory = InventoryState::Idle;
+            } else {
+                out.log(
+                    "inventory: fetch error",
+                    json!({"message": err.to_string()}),
+                );
+                s.inventory = InventoryState::Error {
+                    message: err.to_string(),
+                    code: err.code().map(str::to_string),
+                    items: (!prev_items.is_empty()).then_some(prev_items),
+                };
+            }
+        }
+        Ok(bundle) => {
+            let items = reconcile_fetched_items(&prev_items, bundle.items);
+            s.campaigns = bundle.campaigns;
+            let (total, delta) = minutes_update(s.inventory_total_minutes, &items);
+            out.log(
+                "inventory: fetch success",
+                json!({"items": items.len(), "totalMinutes": total}),
+            );
+            if delta > 0.0 {
+                out.notices.push(Notice::MinutesEarned(delta));
+            }
+            s.inventory_total_minutes = Some(total);
+            s.progress_anchors = progress_anchors_for(&items, now);
+            s.inventory_fetched_at = Some(now);
+            if s.settings.auto_claim {
+                out.io.push(Io::AutoClaim {
+                    items: items.clone(),
+                });
+            }
+            s.inventory = InventoryState::Ready { items };
+        }
+    }
+    if let Some(force) = s.inventory_fetch_queued.take() {
+        request_inventory_fetch(s, force, out);
+    }
+}
+
+/// A finished `Io::FetchChannels`. Stale answers (other game, older request)
+/// are dropped, and stop the tracker when tracking is off by now.
+pub fn channels_fetched(
+    s: &mut EngineState,
+    game: &str,
+    request_id: u64,
+    result: Result<Vec<ChannelInfo>, TwitchError>,
+    now: i64,
+    out: &mut Settled,
+) {
+    s.channels.in_flight.retain(|g| g != game);
+    let d = derive(s, now);
+    let current = d.display_target_game.clone();
+    let finish = |s: &mut EngineState| {
+        if game == current {
+            s.channels.loading = false;
+            s.channels.refreshing = false;
+        }
+    };
+    if game != current || request_id < s.channels.latest_applied_request {
+        out.log(
+            "channels: ignore stale response",
+            json!({"game": game, "current": current, "requestId": request_id}),
+        );
+        let watching = s.watching.clone();
+        let auto_select = s.auto_select_enabled;
+        if !should_track_channels(s, &d, watching.as_ref(), auto_select) {
+            out.io.push(Io::ClearTracker);
+        }
+        finish(s);
+        return;
+    }
+    s.channels.latest_applied_request = request_id;
+    let prev = s.channels.channels.clone();
+    match result {
+        Err(err) => {
+            if let Some(message) = auth_message(&err) {
+                out.notices.push(Notice::AuthError(message));
+                s.channels.diff = None;
+                s.channels.channels.clear();
+                s.channels.error = None;
+            } else {
+                out.log("channels: fetch error", json!({"message": err.to_string()}));
+                s.channels.error = Some(err.to_string());
+                s.channels.diff = None;
+                s.channels.channels = channels_after_fetch_failure(&prev, &s.channels.game, game);
+            }
+        }
+        Ok(list) => {
+            let list = prioritize_channels_by_allowlist(&list, d.channel_allowlist.as_ref());
+            out.log(
+                "channels: fetch success",
+                json!({"game": game, "count": list.len()}),
+            );
+            s.channels.diff = build_channel_diff(&prev, &list, now);
+            s.channels.channels = list;
+            s.channels.fetched_at = Some(now);
+            s.channels.game = game.to_string();
+        }
+    }
+    finish(s);
+}
+
+/// A tracker push (`onChannelsDiff`). Viewer-only diffs are applied right away
+/// here; the 350 ms batching of the renderer only saved re-renders.
+pub fn channels_diff_pushed(s: &mut EngineState, diff: &DiffEvent, now: i64) {
+    let d = derive(s, now);
+    let watching = s.watching.clone();
+    let auto_select = s.auto_select_enabled;
+    if !s.is_linked()
+        || !should_track_channels(s, &d, watching.as_ref(), auto_select)
+        || d.display_target_game.is_empty()
+        || !same_game_name(&diff.game, &d.display_target_game)
+    {
+        return;
+    }
+    let prev = s.channels.channels.clone();
+    let next = prioritize_channels_by_allowlist(
+        &apply_live_diff(&prev, diff),
+        d.channel_allowlist.as_ref(),
+    );
+    let Some(change) = build_channel_diff(&prev, &next, diff.at) else {
+        return;
+    };
+    s.channels.channels = next;
+    s.channels.diff = Some(change);
+    s.channels.fetched_at = Some(diff.at);
+    s.channels.game = diff.game.clone();
+    s.channels.loading = false;
+    s.channels.refreshing = false;
+}
+
+/// A finished `Io::WatchPing` for the loop `key` it was started for.
+pub fn watch_ping_done(
+    s: &mut EngineState,
+    key: &str,
+    result: Result<(), TwitchError>,
+    now: i64,
+    out: &mut Settled,
+) {
+    if key != s.timers.ping_key || s.watching.is_none() {
+        return; // the loop was restarted or stopped meanwhile
+    }
+    s.timers.ping_in_flight = false;
+    s.timers.ping_next_at = now + s.timers.ping_delay();
+    match result {
+        Ok(()) => {
+            let (credit, next) = count_watch_ping(s.watch_stats.ok_pings_since_credit);
+            s.watch_stats.ok_pings_since_credit = next;
+            let game = s
+                .watching
+                .as_ref()
+                .map_or(String::new(), |w| w.game.clone());
+            if credit && !game.is_empty() {
+                out.notices.push(Notice::WatchMinute { game });
+            }
+            s.watch_stats.last_ok = now;
+            s.watch_stats.last_error = None;
+            s.watch_stats.next_at = now + super::stall::WATCH_INTERVAL_MS;
+        }
+        Err(err) => {
+            if let Some(message) = auth_message(&err) {
+                // The hook forwards the auth error and does not reschedule stats.
+                out.notices.push(Notice::AuthError(message));
+                return;
+            }
+            out.log("watch: ping error", json!({"message": err.to_string()}));
+            s.watch_stats.last_error = Some(err.to_string());
+            s.watch_stats.last_error_code = err.code();
+            s.watch_stats.next_at = now + super::stall::WATCH_INTERVAL_MS;
+        }
+    }
+}
+
+fn apply_patch(
+    s: &mut EngineState,
+    ev: &UserPubSubEvent,
+    now: i64,
+    out: &mut Settled,
+) -> Option<Option<crate::twitch::service::InventoryItem>> {
+    let r = apply_pubsub_event(&s.inventory, ev)?;
+    s.inventory = r.next_inventory;
+    s.inventory_total_minutes = Some(r.next_total_minutes);
+    if r.delta_minutes > 0.0 {
+        out.notices.push(Notice::MinutesEarned(r.delta_minutes));
+    }
+    let at = if ev.at > 0 { ev.at } else { now };
+    let ids = patched_anchor_ids(r.updated_id.as_deref(), &r.updated_ids);
+    merge_progress_anchors(&mut s.progress_anchors, &ids, at);
+    Some(r.claimable_item)
+}
+
+/// A user PubSub event (drop progress, drop ready to claim, notification).
+pub fn user_pubsub_event(s: &mut EngineState, ev: &UserPubSubEvent, now: i64, out: &mut Settled) {
+    if !s.is_linked() {
+        return;
+    }
+    match ev.kind {
+        EventKind::DropProgress => {
+            s.last_progress_update_at = now;
+            if let (Some(id), Some(progress)) = (
+                ev.drop_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty()),
+                ev.current_progress_min.filter(|n| n.is_finite()),
+            ) {
+                if !s.reconciler.should_apply_progress(id, progress.max(0.0)) {
+                    return;
+                }
+            }
+            apply_patch(s, ev, now, out);
+        }
+        EventKind::DropClaim => {
+            let Some(claimable) = apply_patch(s, ev, now, out) else {
+                return;
+            };
+            if s.settings.auto_claim {
+                out.io.push(Io::ClaimFromEvent {
+                    event: DropClaimEvent {
+                        drop_id: ev.drop_id.clone(),
+                        drop_instance_id: ev.drop_instance_id.clone(),
+                    },
+                    item: claimable.map(Box::new),
+                });
+            }
+            // Claim availability and unlocks lag a few seconds behind the event.
+            s.reconciler.schedule(
+                ReconcilePolicy {
+                    force_loading: true,
+                    min_gap_ms: 2_000,
+                    base_delay_ms: 4_000,
+                },
+                now,
+            );
+        }
+        EventKind::Notification => s.reconciler.schedule(
+            ReconcilePolicy {
+                force_loading: true,
+                min_gap_ms: 2_000,
+                base_delay_ms: 450,
+            },
+            now,
+        ),
+    }
+}
+
+/// A finished `Io::DropProgress` (`pollDropProgressOnce`). `None` = no answer
+/// or no active session.
+pub fn drop_progress_polled(
+    s: &mut EngineState,
+    channel_id: &str,
+    progress: Option<DropProgress>,
+    now: i64,
+    out: &mut Settled,
+) {
+    s.timers.poll_in_flight = false;
+    let Some(p) = progress else { return };
+    s.last_progress_update_at = now;
+    // The session can still point at a previously watched channel: ignore it.
+    if p.channel_id
+        .as_deref()
+        .is_some_and(|c| !c.is_empty() && c != channel_id)
+    {
+        return;
+    }
+    let id = p.drop_id.trim();
+    if id.is_empty() {
+        return;
+    }
+    let current = p.current_minutes_watched.max(0.0);
+    if !s.reconciler.should_apply_progress(id, current) {
+        return;
+    }
+    let ev = UserPubSubEvent {
+        kind: EventKind::DropProgress,
+        at: now,
+        topic: "drop-progress-poll".into(),
+        message_type: "drop-progress".into(),
+        drop_id: Some(id.to_string()),
+        drop_instance_id: None,
+        current_progress_min: Some(current),
+        required_progress_min: Some(p.required_minutes_watched.max(0.0)),
+        notification_type: None,
+    };
+    apply_patch(s, &ev, now, out);
+}
+
+/// Results of `Io::AutoClaim` / `Io::ClaimFromEvent`.
+pub fn claim_events(s: &mut EngineState, events: Vec<ClaimEvent>, out: &mut Settled) {
+    for event in events {
+        match &event {
+            ClaimEvent::Claimed(item) => {
+                if let Some(next) = mark_drop_claimed(&s.inventory, item) {
+                    s.inventory = next;
+                }
+            }
+            ClaimEvent::AuthError(message) => out.notices.push(Notice::AuthError(message.clone())),
+            ClaimEvent::Log { message, data, .. } => out.log(message, data.clone()),
+            ClaimEvent::Status(_) => {}
+        }
+        if !matches!(event, ClaimEvent::Log { .. } | ClaimEvent::AuthError(_)) {
+            out.notices.push(Notice::Claim(event));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::effects::settle;
+    use crate::engine::rules::test_support::raw_item;
+    use crate::engine::state::{AuthStatus, EngineSettings};
+    use crate::twitch::service::InventoryItem;
+
+    fn item(id: &str, game: &str, earned: i64) -> InventoryItem {
+        raw_item(
+            json!({"id": id, "game": game, "title": id, "requiredMinutes": 60,
+            "earnedMinutes": earned, "status": "progress", "linked": true, "campaignId": format!("c-{id}")}),
+        )
+    }
+
+    fn channel(id: &str, game: &str) -> ChannelInfo {
+        ChannelInfo {
+            id: id.into(),
+            login: id.into(),
+            display_name: id.to_uppercase(),
+            game: game.into(),
+            ..Default::default()
+        }
+    }
+
+    fn logged_in() -> EngineState {
+        let mut s = EngineState::new(EngineSettings::default());
+        s.auth = AuthStatus::Ok;
+        s
+    }
+
+    fn bundle(items: Vec<InventoryItem>) -> InventoryBundle {
+        InventoryBundle {
+            items,
+            campaigns: vec![],
+        }
+    }
+
+    /// Runs the engine like the runtime would, answering every Io with fixed data.
+    fn run_until_watching(s: &mut EngineState, channels: Vec<ChannelInfo>, now: i64) -> Settled {
+        let mut last = Settled::default();
+        for _ in 0..6 {
+            let out = settle(s, now);
+            let mut next = Settled::default();
+            for io in &out.io {
+                match io {
+                    Io::FetchChannels {
+                        game, request_id, ..
+                    } => {
+                        channels_fetched(s, game, *request_id, Ok(channels.clone()), now, &mut next)
+                    }
+                    Io::FetchInventory { .. } => {
+                        let items = s.inventory_items().to_vec();
+                        inventory_fetched(s, Ok(bundle(items)), now, &mut next)
+                    }
+                    _ => {}
+                }
+            }
+            last = out;
+            if s.watching.is_some() {
+                break;
+            }
+        }
+        last
+    }
+
+    #[test]
+    fn first_fetch_to_watching() {
+        let mut s = logged_in();
+        let mut out = Settled::default();
+        inventory_fetched(
+            &mut s,
+            Ok(bundle(vec![item("a", "A", 10)])),
+            1_000,
+            &mut out,
+        );
+        assert!(s.inventory_ready());
+        assert!(matches!(out.io[0], Io::AutoClaim { .. }));
+        assert!(out.notices.is_empty(), "first fetch credits no minutes");
+        let out = run_until_watching(&mut s, vec![channel("x", "A")], 1_000);
+        assert_eq!(s.watching.as_ref().unwrap().id, "x");
+        // the ping loop and the baseline progress poll start with watching
+        assert!(out
+            .io
+            .iter()
+            .any(|io| matches!(io, Io::WatchPing { login, .. } if login == "x")));
+        assert!(out
+            .io
+            .iter()
+            .any(|io| matches!(io, Io::DropProgress { .. })));
+    }
+
+    #[test]
+    fn ping_results_credit_minutes_and_reschedule() {
+        let mut s = logged_in();
+        let mut out = Settled::default();
+        inventory_fetched(&mut s, Ok(bundle(vec![item("a", "A", 10)])), 0, &mut out);
+        run_until_watching(&mut s, vec![channel("x", "A")], 0);
+        let key = s.timers.ping_key.clone();
+        let mut minutes = 0;
+        let mut t = 0;
+        let mut done_at = 0;
+        for _ in 0..6 {
+            let mut out = Settled::default();
+            watch_ping_done(&mut s, &key, Ok(()), t, &mut out);
+            done_at = t;
+            minutes += out
+                .notices
+                .iter()
+                .filter(|n| matches!(n, Notice::WatchMinute { .. }))
+                .count();
+            let delay = s.timers.ping_next_at - t;
+            assert!((18_000..=22_000).contains(&delay), "jittered delay {delay}");
+            t = s.timers.ping_next_at;
+            let out = settle(&mut s, t);
+            assert!(out.io.iter().any(|io| matches!(io, Io::WatchPing { .. })));
+        }
+        assert_eq!(minutes, 2);
+        assert_eq!(s.watch_stats.last_ok, done_at);
+        // a result for an old loop is ignored
+        let mut out = Settled::default();
+        watch_ping_done(
+            &mut s,
+            "old",
+            Err(TwitchError::Other("x".into())),
+            t,
+            &mut out,
+        );
+        assert!(s.watch_stats.last_error.is_none());
+    }
+
+    #[test]
+    fn stale_channel_answers_are_dropped() {
+        let mut s = logged_in();
+        let mut out = Settled::default();
+        inventory_fetched(&mut s, Ok(bundle(vec![item("a", "A", 10)])), 0, &mut out);
+        settle(&mut s, 0);
+        let mut out = Settled::default();
+        channels_fetched(
+            &mut s,
+            "Other",
+            1,
+            Ok(vec![channel("z", "Other")]),
+            0,
+            &mut out,
+        );
+        assert!(s.channels.channels.is_empty());
+        assert!(out
+            .logs
+            .iter()
+            .any(|l| l.message == "channels: ignore stale response"));
+    }
+
+    #[test]
+    fn pubsub_progress_and_claim_flow() {
+        let mut s = logged_in();
+        let mut out = Settled::default();
+        inventory_fetched(&mut s, Ok(bundle(vec![item("a", "A", 10)])), 0, &mut out);
+        let progress = UserPubSubEvent {
+            kind: EventKind::DropProgress,
+            at: 5_000,
+            topic: "t".into(),
+            message_type: "drop-progress".into(),
+            drop_id: Some("a".into()),
+            drop_instance_id: None,
+            current_progress_min: Some(20.0),
+            required_progress_min: Some(60.0),
+            notification_type: None,
+        };
+        let mut out = Settled::default();
+        user_pubsub_event(&mut s, &progress, 5_000, &mut out);
+        assert_eq!(s.inventory_items()[0].earned_minutes, 20.0);
+        assert_eq!(out.notices, [Notice::MinutesEarned(10.0)]);
+        assert_eq!(s.progress_anchors["a"], 5_000);
+        // the same progress again is ignored
+        let mut out = Settled::default();
+        user_pubsub_event(&mut s, &progress, 6_000, &mut out);
+        assert!(out.notices.is_empty());
+
+        let claim = UserPubSubEvent {
+            kind: EventKind::DropClaim,
+            drop_instance_id: Some("inst".into()),
+            current_progress_min: None,
+            ..progress
+        };
+        let mut out = Settled::default();
+        user_pubsub_event(&mut s, &claim, 7_000, &mut out);
+        assert!(s.inventory_items()[0].is_claimable);
+        assert!(matches!(&out.io[0], Io::ClaimFromEvent { item: Some(i), .. } if i.id == "a"));
+        assert_eq!(s.reconciler.deadline(), Some(11_000));
+        let out = settle(&mut s, 11_000);
+        assert!(out.io.iter().any(|io| matches!(
+            io,
+            Io::FetchInventory {
+                force_loading: true
+            }
+        )));
+
+        let claimed = s.inventory_items()[0].clone();
+        let mut out = Settled::default();
+        claim_events(
+            &mut s,
+            vec![ClaimEvent::Claimed(Box::new(claimed))],
+            &mut out,
+        );
+        assert_eq!(
+            s.inventory_items()[0].status,
+            crate::twitch::utils::InventoryStatus::Claimed
+        );
+    }
+
+    #[test]
+    fn auth_error_from_inventory_goes_idle() {
+        let mut s = logged_in();
+        let mut out = Settled::default();
+        inventory_fetched(&mut s, Ok(bundle(vec![item("a", "A", 10)])), 0, &mut out);
+        let mut out = Settled::default();
+        inventory_fetched(&mut s, Err(TwitchError::unauthorized()), 1, &mut out);
+        assert_eq!(s.inventory, InventoryState::Idle);
+        assert_eq!(out.notices, [Notice::AuthError("Unauthorized".into())]);
+    }
+}

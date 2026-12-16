@@ -1,0 +1,46 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "DropPilot",
+  "version": "../package.json",
+  "identifier": "com.droppilot.app",
+  "build": {
+    "beforeDevCommand": "npm run dev:tauri-ui",
+    "devUrl": "http://127.0.0.1:5174",
+    "beforeBuildCommand": "npm run build:tauri-ui",
+    "frontendDist": "../dist/tauri-ui"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "targets": [
+      "nsis"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "./windows/hooks.nsh"
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ5RjYzMjkyMkUzQjgwQkUKUldTK2dEc3VrakwyU1U1amdEblR0UktvZ1dGWmV0QWZBWGVONEs0RnBTLzNjcDNHU0JyQmJsT0cK",
+      "endpoints": [
+        "https://github.com/rxm96/droppilot/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

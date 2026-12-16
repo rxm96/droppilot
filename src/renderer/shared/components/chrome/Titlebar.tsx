@@ -104,6 +104,8 @@ export function Titlebar({
         "app-drag",
         className,
       )}
+      // Tauri's equivalent of -webkit-app-region (ignored by Electron).
+      data-tauri-drag-region
     >
       {/* Brand */}
       <div className="flex items-center gap-2">

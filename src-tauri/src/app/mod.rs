@@ -1,0 +1,241 @@
+//! Phase 4: the app shell around the engine. Owns storage, the Twitch layer and
+//! the engine task, and answers the UI's commands (see `commands.rs`). The
+//! engine keeps running while the window is closed (tray).
+
+pub mod alerts;
+pub mod autostart;
+pub mod commands;
+pub mod login;
+pub mod logs;
+pub mod stats;
+pub mod updates;
+pub mod webhook;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use serde_json::{json, Value};
+use tauri::{window::Color, AppHandle, Emitter};
+
+use crate::engine::alerts::Alert;
+use crate::engine::claim::ClaimEvent;
+use crate::engine::commands::Command;
+use crate::engine::effects::Notice;
+use crate::engine::runtime::{self, EngineHandle, LiveIo};
+use crate::engine::state::{AuthStatus, EngineSettings, EngineState};
+use crate::storage::{
+    JsonStore, SETTINGS_BACKUP_FILE, SETTINGS_FILE, STATS_BACKUP_FILE, STATS_FILE,
+};
+use crate::twitch::client::TwitchClient;
+use crate::twitch::profile::ProfileEnv;
+use crate::twitch::service::TwitchService;
+use crate::twitch::session::SessionStore;
+use crate::twitch::tracker::{ChannelTracker, TrackerOptions};
+use crate::twitch::user_pubsub::UserPubSub;
+
+/// Event with the engine snapshot (`snapshot::engine_snapshot`).
+pub const SNAPSHOT_EVENT: &str = "engine/snapshot";
+/// Event with UI-relevant engine notices (claims, watch minutes).
+pub const NOTICE_EVENT: &str = "engine/notice";
+
+pub struct AppState {
+    pub dir: PathBuf,
+    pub settings: JsonStore,
+    pub stats: JsonStore,
+    pub sessions: SessionStore,
+    pub service: Arc<TwitchService>,
+    pub tracker: Arc<ChannelTracker>,
+    pub pubsub: Arc<UserPubSub>,
+    pub engine: EngineHandle,
+    pub snapshot: Arc<Mutex<Value>>,
+}
+
+pub fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+/// Data directory: `DROPPILOT_DATA_DIR` (tests on a copy), else the app's own.
+pub fn data_dir(app_data_dir: PathBuf) -> PathBuf {
+    std::env::var("DROPPILOT_DATA_DIR")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or(app_data_dir)
+}
+
+/// `--dp-bg-app` of the two themes in `src/renderer/app.css`.
+pub const DARK_BACKGROUND: Color = Color(0x0a, 0x0b, 0x0d, 0xff);
+const LIGHT_BACKGROUND: Color = Color(0xfa, 0xfa, 0xf9, 0xff);
+
+/// What the window shows before the page draws: the theme's own background.
+pub fn window_background(settings: &JsonStore) -> Color {
+    background_for_theme(&settings.load().unwrap_or(Value::Null))
+}
+
+fn background_for_theme(settings: &Value) -> Color {
+    match settings["theme"].as_str() {
+        Some("light") => LIGHT_BACKGROUND,
+        _ => DARK_BACKGROUND,
+    }
+}
+
+/// The engine's part of `settings.json`.
+pub fn engine_settings(store: &JsonStore) -> EngineSettings {
+    EngineSettings::from_settings_json(&store.load().unwrap_or(Value::Null))
+}
+
+/// Builds the Twitch layer and starts the engine. Must run inside the tokio runtime.
+pub fn start(app: AppHandle, dir: &Path) -> AppState {
+    let _ = std::fs::create_dir_all(dir);
+    let settings = JsonStore::new(dir, SETTINGS_FILE, Some(SETTINGS_BACKUP_FILE));
+    let stats = JsonStore::new(dir, STATS_FILE, Some(STATS_BACKUP_FILE));
+    let sessions = SessionStore::new(dir);
+    let client = TwitchClient::new(sessions.clone(), ProfileEnv::from_env());
+    let service = Arc::new(TwitchService::new(client));
+    let tracker = ChannelTracker::new(service.clone(), TrackerOptions::default());
+    let pubsub = UserPubSub::start(sessions.clone(), reqwest::Client::new(), Default::default());
+
+    let live = LiveIo {
+        service: service.clone(),
+        tracker: Some(tracker.clone()),
+    };
+    let sources = live.sources(Some(&pubsub));
+    let (engine, mut updates) = runtime::spawn(
+        EngineState::new(engine_settings(&settings)),
+        Arc::new(live),
+        sources,
+        runtime::tokio_clock(),
+    );
+    if sessions
+        .load()
+        .is_some_and(|s| !s.access_token.trim().is_empty())
+    {
+        engine.send(Command::SetAuth(AuthStatus::Ok));
+    }
+
+    let snapshot = Arc::new(Mutex::new(Value::Null));
+    let state = AppState {
+        dir: dir.to_path_buf(),
+        settings,
+        stats,
+        sessions,
+        service,
+        tracker,
+        pubsub,
+        engine,
+        snapshot: snapshot.clone(),
+    };
+
+    let handle = app.clone();
+    let log_dir = logs::log_dir(dir);
+    tokio::spawn(async move {
+        while let Some(update) = updates.recv().await {
+            if !update.logs.is_empty() {
+                let now = now_ms();
+                let mut lines = String::new();
+                for log in &update.logs {
+                    let _ = handle.emit(logs::MAIN_LOG_EVENT, logs::main_log_payload(log));
+                    lines.push_str(&logs::format_line(now, log));
+                }
+                let _ = logs::append(&log_dir, &lines, logs::MAX_BYTES);
+            }
+            if let Some(snap) = update.snapshot {
+                let _ = handle.emit(SNAPSHOT_EVENT, &snap);
+                *snapshot.lock().unwrap_or_else(|e| e.into_inner()) = snap;
+            }
+            for notice in &update.notices {
+                handle_notice(&handle, notice).await;
+            }
+        }
+    });
+    state
+}
+
+/// Stats and auth follow-ups of engine notices (`useWatchPing`, `useDropClaimAlerts`,
+/// `handleAuthError`). The window, when open, also gets the notice for alerts.
+async fn handle_notice(app: &AppHandle, notice: &Notice) {
+    use tauri::Manager;
+    let state = app.state::<AppState>();
+    let ui = match notice {
+        Notice::WatchMinute { game } => {
+            bump_stats(
+                &state,
+                &stats::StatsDelta {
+                    minutes: Some(1.0),
+                    last_game: Some(game.clone()),
+                    ..Default::default()
+                },
+            );
+            Some(json!({"kind": "watch-minute", "game": game}))
+        }
+        Notice::Claim(ClaimEvent::Claimed(item)) => {
+            bump_stats(
+                &state,
+                &stats::StatsDelta {
+                    claims: Some(1.0),
+                    last_drop_title: Some(item.title.clone()),
+                    last_game: Some(item.game.clone()),
+                    ..Default::default()
+                },
+            );
+            alerts::send(
+                app,
+                &Alert::DropClaimed {
+                    title: item.title.clone(),
+                    game: item.game.clone(),
+                },
+            );
+            Some(json!({"kind": "drop-claimed", "title": item.title, "game": item.game}))
+        }
+        Notice::Claim(ClaimEvent::Status(status)) => {
+            Some(json!({"kind": "claim-status", "status": status}))
+        }
+        Notice::Alert(alert) => {
+            alerts::send(app, alert);
+            None
+        }
+        Notice::AuthError(message) => {
+            let result = state.service.client().revalidate_session().await;
+            if !result.ok() {
+                state.engine.send(Command::SetAuth(AuthStatus::Error));
+            } else {
+                state.pubsub.notify_session_changed();
+            }
+            Some(json!({"kind": "auth-error", "message": message, "loggedOut": !result.ok()}))
+        }
+        _ => None,
+    };
+    if let Some(payload) = ui {
+        let _ = app.emit(NOTICE_EVENT, payload);
+    }
+}
+
+pub fn bump_stats(state: &AppState, delta: &stats::StatsDelta) -> Value {
+    let now = now_ms();
+    state
+        .stats
+        .mutate(|cur| {
+            Some(stats::bump(
+                stats::parse_stats(cur.as_ref(), now),
+                delta,
+                now,
+            ))
+        })
+        .ok()
+        .flatten()
+        .unwrap_or(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_background_follows_the_theme() {
+        let of = |v: Value| background_for_theme(&v);
+        assert_eq!(of(json!({"theme": "light"})), LIGHT_BACKGROUND);
+        assert_eq!(of(json!({"theme": "dark"})), DARK_BACKGROUND);
+        assert_eq!(of(json!({"theme": null})), DARK_BACKGROUND);
+        assert_eq!(of(Value::Null), DARK_BACKGROUND);
+    }
+}
