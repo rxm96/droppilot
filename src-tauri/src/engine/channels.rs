@@ -444,13 +444,17 @@ pub fn compute_auto_switch(
     if !auto_switch_enabled && !force {
         return AutoSwitch::None;
     }
+    let next = preferred.unwrap_or(&channels[0]);
+    // The watched channel left the list. Within the same game that means it went
+    // offline; only another game can have a higher priority.
+    let other_game = !same_game_name(&watching.game, &next.game);
     AutoSwitch::Switch {
-        reason: if force {
+        reason: if force && other_game {
             SwitchReason::Priority
         } else {
             SwitchReason::Offline
         },
-        next: Box::new(preferred.unwrap_or(&channels[0]).clone()),
+        next: Box::new(next.clone()),
     }
 }
 

@@ -53,6 +53,8 @@ pub enum Io {
     },
     ClearTracker,
     WatchPing {
+        /// Start a new playback session instead of going on with the current one.
+        renew: bool,
         login: String,
         channel_id: String,
         stream_id: Option<String>,

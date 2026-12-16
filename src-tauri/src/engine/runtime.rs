@@ -40,7 +40,7 @@ pub trait EngineIo: Send + Sync + 'static {
     fn fetch_inventory(&self) -> BoxFuture<'_, TwitchResult<InventoryBundle>>;
     fn fetch_channels(&self, game: String) -> BoxFuture<'_, TwitchResult<Vec<ChannelInfo>>>;
     fn clear_tracker(&self);
-    fn watch_ping(&self, login: String) -> BoxFuture<'_, TwitchResult<()>>;
+    fn watch_ping(&self, login: String, renew: bool) -> BoxFuture<'_, TwitchResult<()>>;
     fn drop_progress(&self, channel_id: String) -> BoxFuture<'_, Option<DropProgress>>;
     fn claim(&self, payload: ClaimPayload) -> BoxFuture<'_, TwitchResult<ClaimResult>>;
 }
@@ -312,10 +312,10 @@ impl Runner {
                 }
             }),
             Io::ClearTracker => net.clear_tracker(),
-            Io::WatchPing { login, .. } => {
+            Io::WatchPing { login, renew, .. } => {
                 let key = self.state.timers.ping_key.clone();
                 self.background(async move {
-                    let result = net.watch_ping(login).await;
+                    let result = net.watch_ping(login, renew).await;
                     Input::WatchPingDone { key, result }
                 })
             }
@@ -393,8 +393,8 @@ impl EngineIo for LiveIo {
         }
     }
 
-    fn watch_ping(&self, login: String) -> BoxFuture<'_, TwitchResult<()>> {
-        Box::pin(async move { self.service.send_watch_ping(&login).await })
+    fn watch_ping(&self, login: String, renew: bool) -> BoxFuture<'_, TwitchResult<()>> {
+        Box::pin(async move { self.service.send_watch_ping(&login, renew).await })
     }
 
     fn drop_progress(&self, channel_id: String) -> BoxFuture<'_, Option<DropProgress>> {
@@ -431,6 +431,7 @@ mod tests {
         channel_calls: AtomicUsize,
         pings: AtomicUsize,
         polls: AtomicUsize,
+        renewals: AtomicUsize,
         /// Pings fail and every inventory after the first has one drop more.
         troubled: bool,
         /// The first inventory request fails.
@@ -478,7 +479,10 @@ mod tests {
 
         fn clear_tracker(&self) {}
 
-        fn watch_ping(&self, _login: String) -> BoxFuture<'_, TwitchResult<()>> {
+        fn watch_ping(&self, _login: String, renew: bool) -> BoxFuture<'_, TwitchResult<()>> {
+            if renew {
+                self.renewals.fetch_add(1, Ordering::SeqCst);
+            }
             self.pings.fetch_add(1, Ordering::SeqCst);
             let troubled = self.troubled;
             Box::pin(async move {
@@ -646,6 +650,28 @@ mod tests {
         handle.send(Command::SetAuth(AuthStatus::Ok));
         wait_for(&mut updates, |u| u.view.watching.is_some()).await;
         assert!((119..=125).contains(&start.elapsed().as_secs()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_watch_session_is_renewed_while_nothing_counts() {
+        let io = Arc::new(FakeIo::default());
+        let (handle, mut updates) = spawn(
+            EngineState::new(EngineSettings::default()),
+            io.clone(),
+            Sources::default(),
+            tokio_clock(),
+        );
+        handle.send(Command::SetAuth(AuthStatus::Ok));
+        wait_for(&mut updates, |u| u.view.watching.is_some()).await;
+        let renewals = || io.renewals.load(Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_secs(235)).await;
+        assert_eq!(renewals(), 0);
+        tokio::time::sleep(Duration::from_secs(35)).await;
+        assert_eq!(renewals(), 1);
+        tokio::time::sleep(Duration::from_secs(180)).await;
+        assert_eq!(renewals(), 1);
+        tokio::time::sleep(Duration::from_secs(90)).await;
+        assert_eq!(renewals(), 2);
     }
 
     #[tokio::test(start_paused = true)]

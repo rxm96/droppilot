@@ -10,6 +10,8 @@
 //!   then a check every 15 s that polls only after 60 s without confirmation;
 //! - PubSub reconcile deadline (`PubSubReconciler`).
 
+use serde_json::json;
+
 use super::effects::{request_inventory_fetch, Io, Settled};
 use super::policy::next_cooldown_expiry;
 use super::stall::{NO_FARMABLE_DROP_GRACE_MS, WATCH_INTERVAL_MS};
@@ -35,6 +37,8 @@ pub struct Timers {
     pub ping_in_flight: bool,
     /// Next ping (0 = right away once the loop runs).
     pub ping_next_at: i64,
+    /// When the current playback session started.
+    pub session_started_at: i64,
 
     pub refresh_mode: Option<RefreshMode>,
     /// The watching value the refresh schedule was made for (the hook restarts on change).
@@ -57,6 +61,7 @@ impl Default for Timers {
             ping_key: String::new(),
             ping_in_flight: false,
             ping_next_at: 0,
+            session_started_at: 0,
             refresh_mode: None,
             refresh_watching: None,
             refresh_next_at: 0,
@@ -98,8 +103,21 @@ impl Timers {
     }
 }
 
-fn ping_target(w: &Watching) -> Io {
+/// Without progress for this long, the next ping starts a new playback session.
+pub const SESSION_RENEW_MS: i64 = 4 * 60_000;
+
+/// Twitch sometimes stops crediting a session while its pings still succeed, e.g.
+/// when the user watches another stream in the browser; a new session was credited
+/// again. Milliseconds without progress if it is time for one.
+fn session_renewal_due(s: &EngineState, now: i64) -> Option<i64> {
+    let idle = now - s.stall_tracker.as_ref()?.last_progress_at;
+    let due = idle >= SESSION_RENEW_MS && now - s.timers.session_started_at >= SESSION_RENEW_MS;
+    due.then_some(idle)
+}
+
+fn ping_target(w: &Watching, renew: bool) -> Io {
     Io::WatchPing {
+        renew,
         login: w.login.clone().unwrap_or_else(|| w.name.clone()),
         channel_id: w.channel_id.clone().unwrap_or_else(|| w.id.clone()),
         stream_id: w.stream_id.clone(),
@@ -124,6 +142,7 @@ pub fn timer_effects(
         s.timers.ping_key = key.clone();
         s.watch_stats.ok_pings_since_credit = 0;
         s.timers.ping_next_at = now;
+        s.timers.session_started_at = now;
         // A result of the old loop is dropped (the hook's `cancelled`).
         s.timers.ping_in_flight = false;
     }
@@ -135,7 +154,12 @@ pub fn timer_effects(
     if let Some(w) = watching {
         if !key.is_empty() && !s.timers.ping_in_flight && now >= s.timers.ping_next_at {
             s.timers.ping_in_flight = true;
-            out.io.push(ping_target(w));
+            let idle = session_renewal_due(s, now);
+            if let Some(idle) = idle {
+                s.timers.session_started_at = now;
+                out.log("watch: new session", json!({"noProgressMs": idle}));
+            }
+            out.io.push(ping_target(w, idle.is_some()));
         }
     }
 

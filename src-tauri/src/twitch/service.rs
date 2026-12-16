@@ -725,7 +725,8 @@ impl TwitchService {
 
     /// Simulates watching `login` so Twitch credits drop minutes. Call every ~20s.
     /// Fetches the lowest-quality media playlist and sends a HEAD per segment.
-    pub async fn send_watch_ping(&self, login: &str) -> TwitchResult<()> {
+    /// `renew` drops the cached playlist, so Twitch sees a new playback session.
+    pub async fn send_watch_ping(&self, login: &str, renew: bool) -> TwitchResult<()> {
         let login = login.trim().to_lowercase();
         if login.is_empty() {
             return Err(TwitchError::service(
@@ -735,7 +736,7 @@ impl TwitchService {
         }
         // A cached playlist dies when the stream restarts or the token expires:
         // on failure resolve a fresh one once before giving up.
-        let segments = match self.watch_segments(&login, false).await? {
+        let segments = match self.watch_segments(&login, renew).await? {
             Some(s) => Some(s),
             None => self.watch_segments(&login, true).await?,
         };
