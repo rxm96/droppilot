@@ -10,6 +10,7 @@ pub mod policy;
 pub mod priority;
 pub mod rules;
 pub mod stall;
+pub mod target;
 pub mod watch_engine;
 
 use crate::twitch::service::InventoryItem;

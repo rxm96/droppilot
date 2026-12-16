@@ -75,7 +75,8 @@ impl StallAction {
 }
 
 /// The drop currently being farmed (`ActiveDropInfo` from `useTargetDrops.ts`).
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ActiveDropInfo {
     pub id: String,
     pub title: String,
