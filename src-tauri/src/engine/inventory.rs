@@ -426,6 +426,115 @@ impl PubSubReconciler {
     }
 }
 
+// --- fetch reconciliation (inventoryFetchState.ts) ----------------------------
+// Demo-mode helpers and UI change highlights stay in the renderer.
+
+fn item_key(item: &InventoryItem) -> String {
+    let id = item.id.trim();
+    match trimmed(item.campaign_id.as_deref()) {
+        Some(campaign) => format!("{campaign}::{id}"),
+        None => id.to_string(),
+    }
+}
+
+fn status_rank(s: InventoryStatus) -> u8 {
+    match s {
+        InventoryStatus::Claimed => 2,
+        InventoryStatus::Progress => 1,
+        InventoryStatus::Locked => 0,
+    }
+}
+
+/// A fresh fetch can be older than what live events already told us: never let
+/// earned minutes, required minutes or the status go backwards.
+pub fn reconcile_fetched_items(
+    previous: &[InventoryItem],
+    fetched: Vec<InventoryItem>,
+) -> Vec<InventoryItem> {
+    let mut by_key: HashMap<String, &InventoryItem> = HashMap::new();
+    let mut by_id: HashMap<&str, &InventoryItem> = HashMap::new();
+    for item in previous {
+        let id = item.id.trim();
+        if id.is_empty() {
+            continue;
+        }
+        by_key.insert(item_key(item), item);
+        by_id.entry(id).or_insert(item);
+    }
+    fetched
+        .into_iter()
+        .map(|mut next| {
+            let id = next.id.trim();
+            if id.is_empty() {
+                return next;
+            }
+            let prev = by_key
+                .get(&item_key(&next))
+                .or_else(|| by_id.get(id))
+                .copied();
+            let fetched_required = non_neg(next.required_minutes);
+            let required = fetched_required.max(prev.map_or(0.0, |p| non_neg(p.required_minutes)));
+            let fetched_earned = non_neg(next.earned_minutes);
+            let raw = fetched_earned.max(prev.map_or(0.0, |p| non_neg(p.earned_minutes)));
+            let merged = if required > 0.0 {
+                required.min(raw)
+            } else {
+                raw
+            };
+            let status = match prev {
+                Some(p) if status_rank(p.status) >= status_rank(next.status) => p.status,
+                _ => next.status,
+            };
+            let earned = if status == InventoryStatus::Claimed && required > 0.0 {
+                merged.max(required)
+            } else {
+                merged
+            };
+            if required != fetched_required || earned != fetched_earned || status != next.status {
+                next.required_minutes = required;
+                next.earned_minutes = earned;
+                next.status = status;
+            }
+            next
+        })
+        .collect()
+}
+
+pub fn elapsed_whole_minutes(from_ms: i64, to_ms: i64) -> i64 {
+    ((to_ms - from_ms).max(0)) / 60_000
+}
+
+/// New total earned minutes and the growth since the previous total (0 on the first fetch).
+pub fn minutes_update(previous_total: Option<f64>, items: &[InventoryItem]) -> (f64, f64) {
+    let total = total_earned_minutes(items);
+    (total, previous_total.map_or(0.0, |p| (total - p).max(0.0)))
+}
+
+/// Drops that are claimed now but were not claimed before.
+pub fn newly_claimed_items<'a>(
+    previous: &[InventoryItem],
+    next: &'a [InventoryItem],
+) -> Vec<&'a InventoryItem> {
+    let prev: HashMap<&str, InventoryStatus> =
+        previous.iter().map(|i| (i.id.as_str(), i.status)).collect();
+    next.iter()
+        .filter(|i| {
+            i.status == InventoryStatus::Claimed
+                && prev.get(i.id.as_str()) != Some(&InventoryStatus::Claimed)
+        })
+        .collect()
+}
+
+/// Every drop's progress anchor set to `at` (after a full fetch).
+pub fn progress_anchors_for(items: &[InventoryItem], at: i64) -> BTreeMap<String, i64> {
+    items
+        .iter()
+        .map(|i| i.id.trim())
+        .filter(|id| !id.is_empty())
+        .map(|id| (id.to_string(), at))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -620,5 +729,91 @@ mod tests {
         r.reset();
         assert_eq!(r.take_due(200), None);
         assert!(r.should_apply_progress("drop-1", 3.0));
+    }
+
+    #[test]
+    fn whole_minutes_and_totals() {
+        assert_eq!(elapsed_whole_minutes(0, 119_999), 1);
+        assert_eq!(elapsed_whole_minutes(10_000, 0), 0);
+        let items = vec![
+            item(json!({"earnedMinutes": 10})),
+            item(json!({"id": "b", "earnedMinutes": 5})),
+        ];
+        assert_eq!(minutes_update(None, &items), (15.0, 0.0));
+        assert_eq!(minutes_update(Some(12.0), &items), (15.0, 3.0));
+        assert_eq!(minutes_update(Some(20.0), &items), (15.0, 0.0));
+    }
+
+    #[test]
+    fn newly_claimed_only() {
+        let prev = vec![
+            item(json!({"id": "a", "status": "claimed"})),
+            item(json!({"id": "b"})),
+        ];
+        let next = vec![
+            item(json!({"id": "a", "status": "claimed"})),
+            item(json!({"id": "b", "status": "claimed"})),
+            item(json!({"id": "c", "status": "claimed"})),
+        ];
+        let ids: Vec<&str> = newly_claimed_items(&prev, &next)
+            .iter()
+            .map(|i| i.id.as_str())
+            .collect();
+        assert_eq!(ids, ["b", "c"]);
+    }
+
+    #[test]
+    fn fetch_reconcile_never_goes_backwards() {
+        // claimed on first snapshot: earned = required
+        let m = reconcile_fetched_items(
+            &[],
+            vec![item(
+                json!({"status": "claimed", "earnedMinutes": 0, "requiredMinutes": 240}),
+            )],
+        );
+        assert_eq!(
+            (m[0].status, m[0].required_minutes, m[0].earned_minutes),
+            (InventoryStatus::Claimed, 240.0, 240.0)
+        );
+
+        let prev = |over| vec![item(merge_into(json!({"campaignId": "camp-1"}), over))];
+        // claimed does not regress to an older progress snapshot
+        let m = reconcile_fetched_items(
+            &prev(json!({"status": "claimed", "earnedMinutes": 240, "requiredMinutes": 240})),
+            prev(json!({"earnedMinutes": 0, "requiredMinutes": 240})),
+        );
+        assert_eq!(
+            (m[0].status, m[0].earned_minutes),
+            (InventoryStatus::Claimed, 240.0)
+        );
+        // required minutes survive a snapshot that lost them
+        let m = reconcile_fetched_items(
+            &prev(json!({"earnedMinutes": 120, "requiredMinutes": 240})),
+            prev(json!({"earnedMinutes": 120, "requiredMinutes": 0})),
+        );
+        assert_eq!((m[0].required_minutes, m[0].earned_minutes), (240.0, 120.0));
+        // higher earned minutes survive a stale snapshot
+        let m = reconcile_fetched_items(
+            &prev(json!({"earnedMinutes": 88, "requiredMinutes": 120})),
+            prev(json!({"earnedMinutes": 12, "requiredMinutes": 120})),
+        );
+        assert_eq!(
+            (m[0].status, m[0].earned_minutes),
+            (InventoryStatus::Progress, 88.0)
+        );
+    }
+
+    fn merge_into(mut base: serde_json::Value, over: serde_json::Value) -> serde_json::Value {
+        crate::engine::rules::test_support::merge(&mut base, over);
+        base
+    }
+
+    #[test]
+    fn anchors_after_fetch() {
+        let items = vec![item(json!({"id": " a "})), item(json!({"id": ""}))];
+        assert_eq!(
+            progress_anchors_for(&items, 7),
+            BTreeMap::from([("a".to_string(), 7)])
+        );
     }
 }
