@@ -188,6 +188,7 @@ fn main() {
             app::commands::twitch_profile,
             app::commands::twitch_tracker_status,
             app::commands::twitch_user_pub_sub_status,
+            app::commands::twitch_debug_emit_user_pub_sub_event,
             app::commands::app_get_version,
             app::commands::app_is_maximized,
             app::commands::app_window_control,
