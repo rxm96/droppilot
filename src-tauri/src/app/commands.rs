@@ -86,6 +86,9 @@ pub fn settings_read(state: State<'_, AppState>) -> Value {
 #[tauri::command]
 pub fn settings_write(state: State<'_, AppState>, settings: Value) -> Result<(), String> {
     state.settings.save(&settings).map_err(|e| e.to_string())?;
+    if let Err(err) = super::autostart::apply(super::autostart::wants_autostart(&settings)) {
+        eprintln!("[autostart] {err}");
+    }
     state
         .engine
         .send(Command::UpdateSettings(engine_settings(&state.settings)));

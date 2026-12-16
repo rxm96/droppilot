@@ -2,6 +2,7 @@
 //! the engine task, and answers the UI's commands (see `commands.rs`). The
 //! engine keeps running while the window is closed (tray).
 
+pub mod autostart;
 pub mod commands;
 pub mod login;
 pub mod stats;

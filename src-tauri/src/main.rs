@@ -102,7 +102,7 @@ fn main() {
         // First plugin, as its docs ask: a second start shows the running app
         // instead of a second engine watching next to it.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if !args.iter().any(|a| a == "--hidden") {
+            if !app::autostart::is_hidden_start(&args) {
                 open_main(app);
             }
         }))
@@ -154,7 +154,17 @@ fn main() {
             state.engine.set_snapshots(false);
             app.manage(state);
             app::updates::start(app.handle());
-            if !std::env::args().any(|a| a == "--hidden") {
+            // Re-point "start with Windows" at this exe (it also takes over the
+            // Electron app's entry after the bridge update).
+            if let Err(err) = app::autostart::apply(app::autostart::wants_autostart(
+                &app.state::<app::AppState>()
+                    .settings
+                    .load()
+                    .unwrap_or_default(),
+            )) {
+                eprintln!("[autostart] {err}");
+            }
+            if !app::autostart::is_hidden_start(&std::env::args().collect::<Vec<_>>()) {
                 open_main(app.handle());
             }
             Ok(())
