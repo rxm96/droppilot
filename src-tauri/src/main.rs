@@ -5,6 +5,13 @@
 //      cookies (incl. HttpOnly) the way the Electron AuthController does.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// Phase 1: ported, tested storage + Electron import. Not wired into startup yet
+// on purpose: running the import now on a dev machine would set the
+// "already migrated" marker and copy a session that is stale by the time the
+// real bridge release ships (phase 5).
+#[allow(dead_code)]
+mod storage;
+
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -14,7 +21,10 @@ use tauri::{
     AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder,
 };
 
-const TWITCH_CLIENT_ID: &str = "kd1unb4b3q4t58fwlpcbzcbnm76a8fp";
+// The Android client id the Electron app uses ("kd1unb4b...") is rejected by
+// the device endpoint as of 2026-12-16 ("invalid client"); the TV client id
+// still works. The spike only checks the login window + cookie capture.
+const TWITCH_CLIENT_ID: &str = "ue6666qo983tsx6so1t0vnawi233wa";
 const DEVICE_URL: &str = "https://id.twitch.tv/oauth2/device";
 const TOKEN_URL: &str = "https://id.twitch.tv/oauth2/token";
 
@@ -113,7 +123,11 @@ async fn login_spike(app: AppHandle) -> Result<String, String> {
     // Names only: values include the web auth-token.
     let mut names: Vec<String> = cookies.iter().map(|c| c.name().to_string()).collect();
     names.sort();
-    Ok(format!("{} Cookies gelesen: {}", names.len(), names.join(", ")))
+    Ok(format!(
+        "{} Cookies gelesen: {}",
+        names.len(),
+        names.join(", ")
+    ))
 }
 
 fn main() {
@@ -168,7 +182,10 @@ fn main() {
     app.run(|_app, event| {
         // Closing the last window destroys its webview; keep the process alive in
         // the tray. Only an explicit exit (tray "Beenden") carries a code.
-        if let RunEvent::ExitRequested { code: None, api, .. } = event {
+        if let RunEvent::ExitRequested {
+            code: None, api, ..
+        } = event
+        {
             api.prevent_exit();
         }
     });
