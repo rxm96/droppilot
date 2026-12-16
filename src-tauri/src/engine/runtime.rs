@@ -84,6 +84,8 @@ pub struct EngineView {
 #[derive(Debug, Clone)]
 pub struct EngineUpdate {
     pub view: EngineView,
+    /// Full UI state (`snapshot::engine_snapshot`).
+    pub snapshot: serde_json::Value,
     pub notices: Vec<Notice>,
     pub logs: Vec<EngineLog>,
 }
@@ -202,7 +204,9 @@ impl Runner {
             self.dispatch(io, now);
         }
         let d = derive(&self.state, now);
+        let snapshot = super::snapshot::engine_snapshot(&self.state, &d);
         let _ = self.updates.send(EngineUpdate {
+            snapshot,
             view: EngineView {
                 watching: self.state.watching.clone(),
                 target_game: d.display_target_game,

@@ -1,4 +1,9 @@
 import type { ElectronAPI } from "../../../preload";
+import {
+  applySettingsPatch,
+  normalizeSettings,
+  type AppSettings,
+} from "../../../shared/settingsSchema";
 
 /**
  * Builds `window.electronAPI` for the Tauri app, so the UI keeps one API shape
@@ -36,6 +41,25 @@ export function subscribe(
     unlisten?.();
     unlisten = null;
   };
+}
+
+/**
+ * Settings like `src/main/core/settings.ts`: Rust only stores the JSON, the
+ * schema rules run here. Saves are chained so read-modify-writes never overlap.
+ */
+export function createSettingsApi(invoke: InvokeFn) {
+  let queue: Promise<unknown> = Promise.resolve();
+  const load = async (): Promise<AppSettings> => normalizeSettings(await invoke("settings_read"));
+  const save = (patch: unknown): Promise<AppSettings> => {
+    const run = queue.then(async () => {
+      const next = applySettingsPatch(await load(), patch);
+      await invoke("settings_write", { settings: next });
+      return next;
+    });
+    queue = run.catch(() => undefined);
+    return run;
+  };
+  return { get: load, save, export: load, import: save };
 }
 
 export function createTauriApi(invoke: InvokeFn, listen: ListenFn): ElectronAPI {
@@ -77,12 +101,7 @@ export function createTauriApi(invoke: InvokeFn, listen: ListenFn): ElectronAPI 
       onChannelsDiff: on("twitch/channelsDiff"),
       onUserPubSubEvent: on("twitch/userPubSubEvent"),
     },
-    settings: {
-      get: call("settings/get"),
-      save: call("settings/save"),
-      export: call("settings/export"),
-      import: call("settings/import"),
-    },
+    settings: createSettingsApi(invoke) as unknown as ElectronAPI["settings"],
     stats: {
       get: call("stats/get"),
       save: call("stats/save"),

@@ -1,0 +1,179 @@
+//! Phase 4: the app shell around the engine. Owns storage, the Twitch layer and
+//! the engine task, and answers the UI's commands (see `commands.rs`). The
+//! engine keeps running while the window is closed (tray).
+
+pub mod commands;
+pub mod stats;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter};
+
+use crate::engine::claim::ClaimEvent;
+use crate::engine::commands::Command;
+use crate::engine::effects::Notice;
+use crate::engine::runtime::{self, EngineHandle, LiveIo};
+use crate::engine::state::{AuthStatus, EngineSettings, EngineState};
+use crate::storage::{
+    JsonStore, SETTINGS_BACKUP_FILE, SETTINGS_FILE, STATS_BACKUP_FILE, STATS_FILE,
+};
+use crate::twitch::client::TwitchClient;
+use crate::twitch::profile::ProfileEnv;
+use crate::twitch::service::TwitchService;
+use crate::twitch::session::SessionStore;
+use crate::twitch::tracker::{ChannelTracker, TrackerOptions};
+use crate::twitch::user_pubsub::UserPubSub;
+
+/// Event with the engine snapshot (`snapshot::engine_snapshot`).
+pub const SNAPSHOT_EVENT: &str = "engine/snapshot";
+/// Event with UI-relevant engine notices (claims, watch minutes).
+pub const NOTICE_EVENT: &str = "engine/notice";
+
+pub struct AppState {
+    pub settings: JsonStore,
+    pub stats: JsonStore,
+    pub sessions: SessionStore,
+    pub service: Arc<TwitchService>,
+    pub tracker: Arc<ChannelTracker>,
+    pub pubsub: Arc<UserPubSub>,
+    pub engine: EngineHandle,
+    pub snapshot: Arc<Mutex<Value>>,
+}
+
+pub fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+/// Data directory: `DROPPILOT_DATA_DIR` (tests on a copy), else the app's own.
+pub fn data_dir(app_data_dir: PathBuf) -> PathBuf {
+    std::env::var("DROPPILOT_DATA_DIR")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or(app_data_dir)
+}
+
+/// The engine's part of `settings.json`.
+pub fn engine_settings(store: &JsonStore) -> EngineSettings {
+    EngineSettings::from_settings_json(&store.load().unwrap_or(Value::Null))
+}
+
+/// Builds the Twitch layer and starts the engine. Must run inside the tokio runtime.
+pub fn start(app: AppHandle, dir: &Path) -> AppState {
+    let _ = std::fs::create_dir_all(dir);
+    let settings = JsonStore::new(dir, SETTINGS_FILE, Some(SETTINGS_BACKUP_FILE));
+    let stats = JsonStore::new(dir, STATS_FILE, Some(STATS_BACKUP_FILE));
+    let sessions = SessionStore::new(dir);
+    let client = TwitchClient::new(sessions.clone(), ProfileEnv::from_env());
+    let service = Arc::new(TwitchService::new(client));
+    let tracker = ChannelTracker::new(service.clone(), TrackerOptions::default());
+    let pubsub = UserPubSub::start(sessions.clone(), reqwest::Client::new(), Default::default());
+
+    let live = LiveIo {
+        service: service.clone(),
+        tracker: Some(tracker.clone()),
+    };
+    let sources = live.sources(Some(&pubsub));
+    let (engine, mut updates) = runtime::spawn(
+        EngineState::new(engine_settings(&settings)),
+        Arc::new(live),
+        sources,
+        runtime::tokio_clock(),
+    );
+    if sessions
+        .load()
+        .is_some_and(|s| !s.access_token.trim().is_empty())
+    {
+        engine.send(Command::SetAuth(AuthStatus::Ok));
+    }
+
+    let snapshot = Arc::new(Mutex::new(Value::Null));
+    let state = AppState {
+        settings,
+        stats,
+        sessions,
+        service,
+        tracker,
+        pubsub,
+        engine,
+        snapshot: snapshot.clone(),
+    };
+
+    let handle = app.clone();
+    tokio::spawn(async move {
+        while let Some(update) = updates.recv().await {
+            *snapshot.lock().unwrap_or_else(|e| e.into_inner()) = update.snapshot.clone();
+            let _ = handle.emit(SNAPSHOT_EVENT, &update.snapshot);
+            for notice in &update.notices {
+                handle_notice(&handle, notice).await;
+            }
+        }
+    });
+    state
+}
+
+/// Stats and auth follow-ups of engine notices (`useWatchPing`, `useDropClaimAlerts`,
+/// `handleAuthError`). The window, when open, also gets the notice for alerts.
+async fn handle_notice(app: &AppHandle, notice: &Notice) {
+    use tauri::Manager;
+    let state = app.state::<AppState>();
+    let ui = match notice {
+        Notice::WatchMinute { game } => {
+            bump_stats(
+                &state,
+                &stats::StatsDelta {
+                    minutes: Some(1.0),
+                    last_game: Some(game.clone()),
+                    ..Default::default()
+                },
+            );
+            Some(json!({"kind": "watch-minute", "game": game}))
+        }
+        Notice::Claim(ClaimEvent::Claimed(item)) => {
+            bump_stats(
+                &state,
+                &stats::StatsDelta {
+                    claims: Some(1.0),
+                    last_drop_title: Some(item.title.clone()),
+                    last_game: Some(item.game.clone()),
+                    ..Default::default()
+                },
+            );
+            Some(json!({"kind": "drop-claimed", "title": item.title, "game": item.game}))
+        }
+        Notice::Claim(ClaimEvent::Status(status)) => {
+            Some(json!({"kind": "claim-status", "status": status}))
+        }
+        Notice::AuthError(message) => {
+            let result = state.service.client().revalidate_session().await;
+            if !result.ok() {
+                state.engine.send(Command::SetAuth(AuthStatus::Error));
+            } else {
+                state.pubsub.notify_session_changed();
+            }
+            Some(json!({"kind": "auth-error", "message": message, "loggedOut": !result.ok()}))
+        }
+        _ => None,
+    };
+    if let Some(payload) = ui {
+        let _ = app.emit(NOTICE_EVENT, payload);
+    }
+}
+
+pub fn bump_stats(state: &AppState, delta: &stats::StatsDelta) -> Value {
+    let now = now_ms();
+    state
+        .stats
+        .mutate(|cur| {
+            Some(stats::bump(
+                stats::parse_stats(cur.as_ref(), now),
+                delta,
+                now,
+            ))
+        })
+        .ok()
+        .flatten()
+        .unwrap_or(Value::Null)
+}

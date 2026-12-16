@@ -17,6 +17,9 @@ mod twitch;
 // Phase 3: engine (pure logic first). Same reason.
 #[allow(dead_code)]
 mod engine;
+// Phase 4: app shell (storage, commands, engine task) for the React UI.
+#[allow(dead_code)]
+mod app;
 
 use std::time::{Duration, Instant};
 
@@ -180,6 +183,11 @@ async fn gql_probe(http: &reqwest::Client, token: &str) -> String {
     )
 }
 
+/// `%APPDATA%` (Roaming) on Windows; the parent of the app's config dir elsewhere.
+fn dirs_roaming(app: &tauri::App) -> Option<std::path::PathBuf> {
+    app.path().config_dir().ok()
+}
+
 fn main() {
     let app = tauri::Builder::default()
         .setup(|app| {
@@ -221,11 +229,50 @@ fn main() {
                     }
                 })
                 .build(app)?;
+            let dir = app::data_dir(app.path().app_data_dir()?);
+            // Importing the Electron data is the bridge release's job (phase 5);
+            // until then only on request, so dev runs never set the marker.
+            if std::env::var("DROPPILOT_IMPORT_LEGACY").as_deref() == Ok("1") {
+                if let Some(roaming) = dirs_roaming(app) {
+                    let legacy = storage::migrate::legacy_dir(&roaming);
+                    println!(
+                        "[import] {:?}",
+                        storage::migrate::import_legacy(&legacy, &dir)
+                    );
+                }
+            }
+            let handle = app.handle().clone();
+            let state = tauri::async_runtime::block_on(async move { app::start(handle, &dir) });
+            app.manage(state);
             if !std::env::args().any(|a| a == "--hidden") {
                 open_main(app.handle());
             }
             Ok(())
         })
+        .invoke_handler(tauri::generate_handler![
+            app::commands::engine_command,
+            app::commands::engine_snapshot,
+            app::commands::settings_read,
+            app::commands::settings_write,
+            app::commands::stats_get,
+            app::commands::stats_save,
+            app::commands::stats_bump,
+            app::commands::stats_reset,
+            app::commands::auth_session,
+            app::commands::auth_revalidate,
+            app::commands::auth_logout,
+            app::commands::twitch_profile,
+            app::commands::twitch_tracker_status,
+            app::commands::twitch_user_pub_sub_status,
+            app::commands::app_get_version,
+            app::commands::app_is_maximized,
+            app::commands::app_window_control,
+            app::commands::app_check_updates,
+            app::commands::app_release_history,
+            app::commands::app_notify,
+            app::commands::open_external,
+            app::commands::webhook_send,
+        ])
         .build(tauri::generate_context!())
         .expect("failed to build app");
 

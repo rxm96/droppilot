@@ -13,6 +13,7 @@ pub mod policy;
 pub mod priority;
 pub mod rules;
 pub mod runtime;
+pub mod snapshot;
 pub mod stall;
 pub mod state;
 pub mod target;

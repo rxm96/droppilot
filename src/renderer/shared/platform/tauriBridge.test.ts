@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { createTauriApi, ipcChannelToCommand, subscribe, type ListenFn } from "./tauriBridge";
+import {
+  createSettingsApi,
+  createTauriApi,
+  ipcChannelToCommand,
+  subscribe,
+  type ListenFn,
+} from "./tauriBridge";
+import { SETTINGS_DEFAULTS } from "../../../shared/settingsSchema";
 
 describe("ipcChannelToCommand", () => {
   it("maps Electron channels to snake_case commands", () => {
@@ -16,12 +23,10 @@ describe("createTauriApi", () => {
   it("wraps payloads and leaves argument-free calls empty", async () => {
     const invoke = vi.fn().mockResolvedValue("ok");
     const api = createTauriApi(invoke, vi.fn());
-    await api.settings.get();
     await api.stats.bump({ minutes: 1 });
     await api.app.windowControl("hide-to-tray");
     await api.openExternal("https://twitch.tv");
     expect(invoke.mock.calls).toEqual([
-      ["settings_get", {}],
       ["stats_bump", { payload: { minutes: 1 } }],
       ["app_window_control", { payload: { action: "hide-to-tray" } }],
       ["open_external", { url: "https://twitch.tv" }],
@@ -40,5 +45,22 @@ describe("subscribe", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(unlisten).toHaveBeenCalledOnce();
+  });
+});
+
+describe("createSettingsApi", () => {
+  it("normalizes on read and merges patches in order", async () => {
+    let stored: unknown = { obeyPriority: true, priorityGames: "bad" };
+    const invoke = vi.fn(async (command: string, args?: Record<string, unknown>) => {
+      if (command === "settings_read") return stored;
+      stored = args?.settings;
+      return undefined;
+    });
+    const settings = createSettingsApi(invoke);
+    const loaded = await settings.get();
+    expect(loaded.obeyPriority).toBe(true);
+    expect(loaded.priorityGames).toEqual(SETTINGS_DEFAULTS.priorityGames);
+    await Promise.all([settings.save({ autoClaim: false }), settings.save({ autoSelect: false })]);
+    expect(stored).toMatchObject({ obeyPriority: true, autoClaim: false, autoSelect: false });
   });
 });
