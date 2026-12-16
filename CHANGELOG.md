@@ -11,6 +11,14 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+### Changed
+
+- DropPilot for Windows is rebuilt and much lighter: about 30 MB of memory in the tray instead of
+  almost 400 MB, and a download of 3 MB instead of 114 MB. Your login, settings and stats move
+  over by themselves, and the old version is removed.
+- Notifications and webhook messages also arrive while the window is closed.
+- Logging in shows the Twitch login first and then the page with your code.
+
 ## [4.2.3] - 2026-12-16
 
 ### Fixed

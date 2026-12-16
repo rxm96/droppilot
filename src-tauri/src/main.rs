@@ -144,7 +144,10 @@ fn main() {
             if import {
                 // `%APPDATA%` (Roaming) on Windows.
                 if let Ok(roaming) = app.path().config_dir() {
-                    let legacy = storage::migrate::legacy_dir(&roaming);
+                    // Overridable to try the bridge update on a copy.
+                    let legacy = std::env::var_os("DROPPILOT_LEGACY_DIR")
+                        .map(std::path::PathBuf::from)
+                        .unwrap_or_else(|| storage::migrate::legacy_dir(&roaming));
                     println!(
                         "[import] {:?}",
                         storage::migrate::import_legacy(&legacy, &dir)
