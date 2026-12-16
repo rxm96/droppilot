@@ -7,6 +7,7 @@ pub mod autostart;
 pub mod commands;
 pub mod login;
 pub mod logs;
+pub mod power;
 pub mod stats;
 pub mod updates;
 pub mod webhook;

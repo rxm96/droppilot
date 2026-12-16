@@ -92,6 +92,7 @@ fn open_main(app: &AppHandle) {
             let _ = win.show();
         }
     });
+    app::power::set_efficient(false);
     if let Some(state) = app.try_state::<app::AppState>() {
         state.engine.set_snapshots(true);
     }
@@ -158,6 +159,7 @@ fn main() {
             let state = tauri::async_runtime::block_on(async move { app::start(handle, &dir) });
             // Snapshots only once a window exists (`open_main` turns them on).
             state.engine.set_snapshots(false);
+            app::power::set_efficient(true);
             app.manage(state);
             app::updates::start(app.handle());
             // Re-point "start with Windows" at this exe (it also takes over the
@@ -217,6 +219,7 @@ fn main() {
         } = &event
         {
             if label == "main" {
+                app::power::set_efficient(true);
                 if let Some(state) = app.try_state::<app::AppState>() {
                     state.engine.set_snapshots(false);
                     *state.snapshot.lock().unwrap_or_else(|e| e.into_inner()) =

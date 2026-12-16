@@ -151,8 +151,8 @@ pub fn channels_fetched(
     finish(s);
 }
 
-/// A tracker push (`onChannelsDiff`). Viewer-only diffs are applied right away
-/// here; the 350 ms batching of the renderer only saved re-renders.
+/// A tracker push (`onChannelsDiff`). The engine loop collects viewer-only diffs
+/// before they get here (`runtime.rs`).
 pub fn channels_diff_pushed(s: &mut EngineState, diff: &DiffEvent, now: i64) {
     let d = derive(s, now);
     let watching = s.watching.clone();

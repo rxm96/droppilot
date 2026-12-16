@@ -5,6 +5,8 @@
 //! orchestration loop executes in order. Log actions carry the same messages and
 //! data as the TS version so logs stay comparable.
 
+use std::sync::Arc;
+
 use serde_json::{json, Value};
 
 use super::channels::{ChannelAllowlist, Restriction};
@@ -88,8 +90,8 @@ pub struct ActiveDropInfo {
     pub progress_anchor_at: Option<i64>,
     pub drop_instance_id: Option<String>,
     pub campaign_id: Option<String>,
-    pub allowed_channel_ids: Option<Vec<String>>,
-    pub allowed_channel_logins: Option<Vec<String>>,
+    pub allowed_channel_ids: Option<Arc<[String]>>,
+    pub allowed_channel_logins: Option<Arc<[String]>>,
 }
 
 /// "Watching with no farmable drop" grace-period marker.
@@ -1229,7 +1231,7 @@ mod tests {
             earned_minutes: 10.0,
             virtual_earned: 10.0,
             remaining_minutes: remaining,
-            allowed_channel_logins: logins.map(strings),
+            allowed_channel_logins: logins.map(|l| strings(l).into()),
             ..Default::default()
         }
     }

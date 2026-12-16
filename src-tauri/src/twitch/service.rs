@@ -2,7 +2,7 @@
 //! operations (inventory, channels, claim, watch ping, live drop progress).
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -69,10 +69,12 @@ pub struct InventoryItem {
     pub is_claimable: bool,
     pub blocked: bool,
     pub blocking_reason_hints: Vec<String>,
+    /// Shared, not copied: the engine clones items a lot, and a drop can allow
+    /// thousands of channels.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub allowed_channel_ids: Option<Vec<String>>,
+    pub allowed_channel_ids: Option<Arc<[String]>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub allowed_channel_logins: Option<Vec<String>>,
+    pub allowed_channel_logins: Option<Arc<[String]>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
@@ -456,8 +458,8 @@ pub fn build_inventory_items(
                 is_claimable,
                 blocked,
                 blocking_reason_hints: hints,
-                allowed_channel_ids: (!filters.ids.is_empty()).then_some(filters.ids),
-                allowed_channel_logins: (!filters.logins.is_empty()).then_some(filters.logins),
+                allowed_channel_ids: (!filters.ids.is_empty()).then(|| filters.ids.into()),
+                allowed_channel_logins: (!filters.logins.is_empty()).then(|| filters.logins.into()),
             });
         }
     }
@@ -1121,10 +1123,13 @@ mod tests {
         assert_eq!(items.len(), 3);
         assert!(items[0].is_claimable);
         assert_eq!(items[0].status, InventoryStatus::Progress);
-        assert_eq!(items[0].allowed_channel_ids, Some(vec!["9".to_string()]));
+        assert_eq!(
+            items[0].allowed_channel_ids,
+            Some(vec!["9".to_string()].into())
+        );
         assert_eq!(
             items[0].allowed_channel_logins,
-            Some(vec!["chan".to_string()])
+            Some(vec!["chan".to_string()].into())
         );
         assert_eq!(
             items[0].campaign_image_url.as_deref(),

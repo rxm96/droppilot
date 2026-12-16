@@ -15,6 +15,7 @@ use futures_util::future::BoxFuture;
 use tokio::sync::{broadcast, mpsc};
 
 use super::alerts::AlertTracker;
+use super::channels::merge_viewer_live_diff;
 use super::claim::{
     auto_claim_from_inventory, claim_from_drop_claim_event, ClaimEvent, ClaimPayload,
 };
@@ -31,7 +32,7 @@ use crate::twitch::errors::TwitchResult;
 use crate::twitch::service::{
     ChannelInfo, ClaimResult, DropProgress, InventoryBundle, TwitchService,
 };
-use crate::twitch::tracker::{ChannelTracker, DiffEvent};
+use crate::twitch::tracker::{ChannelTracker, DiffEvent, DiffReason};
 use crate::twitch::user_pubsub::{UserPubSub, UserPubSubEvent};
 
 /// The network side of the engine.
@@ -173,27 +174,58 @@ async fn recv_opt<T: Clone>(rx: &mut Option<broadcast::Receiver<T>>) -> T {
     }
 }
 
+/// How long an open window may lag behind the viewer counts.
+const VIEWERS_REFRESH_MS: i64 = 1_000;
+
 impl Runner {
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Input>, mut sources: Sources) {
         let mut pending = Settled::default();
-        loop {
-            let now = (self.clock)();
-            self.step(now, std::mem::take(&mut pending));
-            let wake = next_wake(&self.state, &derive(&self.state, now));
-            let sleep = wake.map(|at| Duration::from_millis((at - now).max(0) as u64));
-            tokio::select! {
-                input = rx.recv() => {
-                    let Some(input) = input else { break };
-                    self.apply(input, (self.clock)(), &mut pending);
+        'steps: loop {
+            let mut wake = self.step((self.clock)(), std::mem::take(&mut pending));
+            // Viewer counts change every few hundred milliseconds and decide nothing
+            // by themselves. They are collected and applied with the next step, which
+            // only an open window asks for early.
+            let mut viewers: Option<DiffEvent> = None;
+            loop {
+                let now = (self.clock)();
+                let sleep = wake.map(|at| Duration::from_millis((at - now).max(0) as u64));
+                tokio::select! {
+                    input = rx.recv() => {
+                        let Some(input) = input else { break 'steps };
+                        self.apply_viewers(viewers.take());
+                        self.apply(input, (self.clock)(), &mut pending);
+                        break;
+                    }
+                    diff = recv_opt(&mut sources.diffs) => {
+                        if diff.reason == DiffReason::Viewers {
+                            if viewers.is_none() && self.snapshots.load(Ordering::Relaxed) {
+                                let refresh = (self.clock)() + VIEWERS_REFRESH_MS;
+                                wake = Some(wake.map_or(refresh, |at| at.min(refresh)));
+                            }
+                            viewers = Some(merge_viewer_live_diff(viewers.as_ref(), &diff));
+                            continue;
+                        }
+                        self.apply_viewers(viewers.take());
+                        channels_diff_pushed(&mut self.state, &diff, (self.clock)());
+                        break;
+                    }
+                    ev = recv_opt(&mut sources.pubsub) => {
+                        self.apply_viewers(viewers.take());
+                        user_pubsub_event(&mut self.state, &ev, (self.clock)(), &mut pending);
+                        break;
+                    }
+                    _ = tokio::time::sleep(sleep.unwrap_or_default()), if sleep.is_some() => {
+                        self.apply_viewers(viewers.take());
+                        break;
+                    }
                 }
-                diff = recv_opt(&mut sources.diffs) => {
-                    channels_diff_pushed(&mut self.state, &diff, (self.clock)());
-                }
-                ev = recv_opt(&mut sources.pubsub) => {
-                    user_pubsub_event(&mut self.state, &ev, (self.clock)(), &mut pending);
-                }
-                _ = tokio::time::sleep(sleep.unwrap_or_default()), if sleep.is_some() => {}
             }
+        }
+    }
+
+    fn apply_viewers(&mut self, diff: Option<DiffEvent>) {
+        if let Some(diff) = diff {
+            channels_diff_pushed(&mut self.state, &diff, (self.clock)());
         }
     }
 
@@ -217,8 +249,9 @@ impl Runner {
         }
     }
 
-    /// Settles the engine, runs its Io and reports what changed.
-    fn step(&mut self, now: i64, mut out: Settled) {
+    /// Settles the engine, runs its Io and reports what changed. Returns when the
+    /// next timer is due.
+    fn step(&mut self, now: i64, mut out: Settled) -> Option<i64> {
         let settled = settle(&mut self.state, now);
         out.io.extend(settled.io);
         out.notices.extend(settled.notices);
@@ -233,6 +266,7 @@ impl Runner {
             .snapshots
             .load(Ordering::Relaxed)
             .then(|| super::snapshot::engine_snapshot(&self.state, &d));
+        let wake = next_wake(&self.state, &d);
         let _ = self.updates.send(EngineUpdate {
             snapshot,
             view: EngineView {
@@ -244,6 +278,7 @@ impl Runner {
             notices: out.notices,
             logs: out.logs,
         });
+        wake
     }
 
     /// Runs `fut` in the background and feeds its result back as an input.
@@ -386,6 +421,7 @@ mod tests {
     use crate::engine::rules::test_support::raw_item;
     use crate::engine::state::{AuthStatus, EngineSettings};
     use crate::twitch::errors::{codes, TwitchError};
+    use crate::twitch::tracker::DiffSource;
     use serde_json::json;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -534,6 +570,62 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn viewer_counts_wait_for_the_next_step() {
+        let (diffs, rx) = broadcast::channel(64);
+        let sources = Sources {
+            diffs: Some(rx),
+            pubsub: None,
+        };
+        let (handle, mut updates) = spawn(
+            EngineState::new(EngineSettings::default()),
+            Arc::new(FakeIo::default()),
+            sources,
+            tokio_clock(),
+        );
+        handle.send(Command::SetAuth(AuthStatus::Ok));
+        wait_for(&mut updates, |u| u.view.watching.is_some()).await;
+        let viewers = |n: i64| {
+            let channel =
+                json!({"id": "x", "login": "x", "displayName": "X", "game": "A", "viewers": n});
+            DiffEvent {
+                game: "A".into(),
+                at: chrono::Utc::now().timestamp_millis(),
+                source: DiffSource::Ws,
+                reason: DiffReason::Viewers,
+                added: vec![],
+                removed_ids: vec![],
+                updated: vec![serde_json::from_value(channel).unwrap()],
+            }
+        };
+        let shown = |u: &EngineUpdate| {
+            u.snapshot.as_ref().unwrap()["channels"]["channels"][0]["viewers"].as_i64()
+        };
+
+        // Open window: many changes, one update, about a second later, with the last count.
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        while updates.try_recv().is_ok() {}
+        let start = tokio::time::Instant::now();
+        for n in 1..=30 {
+            diffs.send(viewers(n)).unwrap();
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let u = wait_for(&mut updates, |_| true).await;
+        assert_eq!(shown(&u), Some(30));
+        assert!((900..=1_100).contains(&start.elapsed().as_millis()));
+
+        // Tray: nothing until something else needs a step, then they are not lost.
+        handle.set_snapshots(false);
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        while updates.try_recv().is_ok() {}
+        diffs.send(viewers(31)).unwrap();
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert!(updates.try_recv().is_err());
+        handle.set_snapshots(true);
+        let u = wait_for(&mut updates, |u| u.snapshot.is_some()).await;
+        assert_eq!(shown(&u), Some(31));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn pause_stops_pinging() {
         let io = Arc::new(FakeIo::default());
         let (handle, mut updates) = spawn(
@@ -625,6 +717,10 @@ async fn engine_probe() {
         sources,
         tokio_clock(),
     );
+    // Like the app in the tray (no window, no snapshots), to measure CPU and memory.
+    if std::env::var("DROPPILOT_PROBE_TRAY").as_deref() == Ok("1") {
+        handle.set_snapshots(false);
+    }
     handle.send(Command::SetAuth(AuthStatus::Ok));
 
     let started = std::time::Instant::now();
