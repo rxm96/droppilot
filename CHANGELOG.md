@@ -4,7 +4,12 @@ What changed in DropPilot, for the people who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-Every change users notice gets a short line under `## [Unreleased]
+Every change users notice gets a short line under `## [Unreleased]`, in the pull request that
+makes it, under `### Added`, `### Changed`, `### Fixed` or `### Removed`. Write what users see,
+not how the code changed. `npm run release:*` moves the lines under the next version, and the
+GitHub Release (which the app's update history shows) is built from that section.
+
+## [Unreleased]
 
 ### Changed
 
