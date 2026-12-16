@@ -17,6 +17,7 @@ import { usePriorityOrchestration } from "@renderer/shared/hooks/priority";
 import { isGameInCooldown } from "@renderer/shared/hooks/watch/gameCooldowns";
 import { deriveInventoryChanges } from "@renderer/shared/domain/inventory";
 import { getCategory } from "@renderer/shared/utils";
+import { isDemoShell } from "@renderer/shared/platform/demoShell";
 import { isTauri } from "@renderer/shared/platform/tauriBridge";
 import {
   onEngineNotice,
@@ -31,7 +32,8 @@ import { useStats } from "./useStats";
  * The hooks `useAppModel` gets its engine state from. In Electron these are the
  * React hooks that run the engine. In Tauri the Rust engine runs it, so the same
  * hooks only read its snapshot and turn user intents into engine commands; the
- * effect-only hooks do nothing. Picked once at load, so hook order never changes.
+ * effect-only hooks do nothing. The choice is fixed per window, so hook order never
+ * changes.
  */
 export const localEngineHooks = {
   useWatchEngine,
@@ -271,7 +273,12 @@ export const backendEngineHooks: Hooks = {
   useStats: useBackendStats,
 };
 
-/** True when the Rust engine drives (Tauri); user intents then go to it as commands. */
-export const ENGINE_IN_BACKEND = isTauri();
+/**
+ * True when the Rust engine drives (Tauri); user intents then go to it as commands.
+ * Not in a demo window, which runs the React engine on the sample data. Fixed
+ * before the first render, so it never changes between renders.
+ */
+export const isEngineInBackend = (): boolean => isTauri() && !isDemoShell();
 
-export const engineHooks: Hooks = ENGINE_IN_BACKEND ? backendEngineHooks : localEngineHooks;
+export const pickEngineHooks = (): Hooks =>
+  isEngineInBackend() ? backendEngineHooks : localEngineHooks;

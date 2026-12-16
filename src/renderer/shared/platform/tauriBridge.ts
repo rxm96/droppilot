@@ -154,7 +154,9 @@ export function createTauriApi(invoke: InvokeFn, listen: ListenFn): ElectronAPI 
       priorityPlan: call("twitch/priorityPlan"),
       channels: call("twitch/channels"),
       trackerStatus: call("twitch/trackerStatus"),
-      trackerClearChannels: call("twitch/trackerClearChannels"),
+      // Only the React engine of a demo window asks for this; the real tracker
+      // belongs to the Rust engine and must keep its channels.
+      trackerClearChannels: (async () => ({ ok: true })) as unknown as ReturnType<typeof call>,
       userPubSubStatus: call("twitch/userPubSubStatus"),
       debugEmitUserPubSubEvent: call("twitch/debugEmitUserPubSubEvent"),
       watch: call("twitch/watch"),

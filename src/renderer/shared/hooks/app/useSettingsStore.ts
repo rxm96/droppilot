@@ -1,3 +1,5 @@
+import { isDemoShell, useDemoShellSwitch } from "@renderer/shared/platform/demoShell";
+import { isTauri } from "@renderer/shared/platform/tauriBridge";
 import type { Language } from "@renderer/shared/i18n";
 import { useEffect, useState } from "react";
 import {
@@ -148,7 +150,8 @@ export function useSettingsStore(): SettingsHook {
   const [updateChannel, setUpdateChannel] = useState<UpdateChannel>(DEFAULT_UPDATE_CHANNEL);
   const [refreshMinMs, setRefreshMinMs] = useState<number>(DEFAULT_REFRESH_MIN);
   const [refreshMaxMs, setRefreshMaxMs] = useState<number>(DEFAULT_REFRESH_MAX);
-  const [demoMode, setDemoMode] = useState<boolean>(false);
+  const [demoMode, setDemoMode] = useState<boolean>(isDemoShell);
+  useDemoShellSwitch(isTauri(), demoMode);
   const [debugEnabled, setDebugEnabled] = useState<boolean>(false);
   const [alertsEnabled, setAlertsEnabled] = useState<boolean>(true);
   const [alertsNotifyWhileFocused, setAlertsNotifyWhileFocused] = useState<boolean>(false);

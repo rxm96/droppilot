@@ -29,7 +29,7 @@ import {
 import { buildPlanTable } from "@renderer/features/overview/planTable";
 import { useSettingsStore } from "./useSettingsStore";
 import { useSmartAlerts } from "./useSmartAlerts";
-import { ENGINE_IN_BACKEND, engineHooks } from "./engineHooks";
+import { isEngineInBackend, pickEngineHooks } from "./engineHooks";
 import { sendEngineCommand, useEngineSnapshot } from "@renderer/shared/platform/engineStore";
 import { useAccent, useFontPair, useTheme } from "@renderer/shared/theme";
 import { useInterval } from "@renderer/shared/hooks/useInterval";
@@ -37,6 +37,8 @@ import type { ChannelEntry, FilterKey, View } from "@renderer/shared/types";
 import { isVerboseLoggingEnabled } from "@renderer/shared/utils/logger";
 
 export function useAppModel() {
+  const engineInBackend = isEngineInBackend();
+  const engineHooks = pickEngineHooks();
   const { auth, startLogin, logout, markExpired } = useAuth();
   const { theme, setTheme } = useTheme();
   const { accent, setAccent } = useAccent();
@@ -124,10 +126,13 @@ export function useAppModel() {
   // The overview's "switch channel" popover; channels stay tracked while open.
   const [channelPickerOpen, setChannelPickerOpenLocal] = useState(false);
   // Tauri: the Rust engine keeps channels tracked while the picker is open.
-  const setChannelPickerOpen = useCallback((open: boolean) => {
-    setChannelPickerOpenLocal(open);
-    if (ENGINE_IN_BACKEND) sendEngineCommand({ type: "setChannelPickerOpen", open });
-  }, []);
+  const setChannelPickerOpen = useCallback(
+    (open: boolean) => {
+      setChannelPickerOpenLocal(open);
+      if (engineInBackend) sendEngineCommand({ type: "setChannelPickerOpen", open });
+    },
+    [engineInBackend],
+  );
   // Tauri: engine state from Rust (unused in Electron, where the store stays empty).
   const backendSnapshot = useEngineSnapshot();
   // Channel the user picked in that popover. "your pick" shows only while this
@@ -147,7 +152,7 @@ export function useAppModel() {
   // survives Overview tab remounts.
   const watchingSince = engineHooks.useWatchingSince(Boolean(watching));
   const [localAutoSelectEnabled, setAutoSelectEnabled] = useState<boolean>(true);
-  const autoSelectEnabled = ENGINE_IN_BACKEND
+  const autoSelectEnabled = engineInBackend
     ? backendSnapshot.autoSelectEnabled
     : localAutoSelectEnabled;
   const {
@@ -582,19 +587,19 @@ export function useAppModel() {
   });
   const pauseAutopilot = useCallback(() => {
     setManualPickChannelId(null);
-    if (ENGINE_IN_BACKEND) {
+    if (engineInBackend) {
       sendEngineCommand({ type: "pause" });
       return;
     }
     handleStopWatchingWithSuppressedTarget();
-  }, [handleStopWatchingWithSuppressedTarget]);
+  }, [engineInBackend, handleStopWatchingWithSuppressedTarget]);
   // Resume = the removed Control view's "resume": back to the last watched
   // channel while it is still live (same start path). If it went offline,
   // hand over to auto-select instead; the manual_start event lifts the
   // manual-stop hold on the target, as starting that game by hand would.
   const resumeAutopilot = useCallback(() => {
     setManualPickChannelId(null);
-    if (ENGINE_IN_BACKEND) {
+    if (engineInBackend) {
       sendEngineCommand({ type: "resume" });
       return;
     }
@@ -611,6 +616,7 @@ export function useAppModel() {
       );
     }
   }, [
+    engineInBackend,
     activeTargetGame,
     channels,
     dispatchWatchEngineEvent,
@@ -626,7 +632,7 @@ export function useAppModel() {
   const pickChannel = useCallback(
     (channel: ChannelEntry) => {
       setManualPickChannelId(channel.id);
-      if (ENGINE_IN_BACKEND) {
+      if (engineInBackend) {
         setChannelPickerOpenLocal(false);
         sendEngineCommand({ type: "pickChannel", channel });
         return;
@@ -634,14 +640,14 @@ export function useAppModel() {
       setChannelPickerOpen(false);
       handleStartWatching(channel);
     },
-    [handleStartWatching, setChannelPickerOpen],
+    [engineInBackend, handleStartWatching, setChannelPickerOpen],
   );
   const isManualPick = Boolean(watching && manualPickChannelId === watching.id);
   // "auto": drop the manual-pick override and move to the channel auto-select
   // itself would start (pickAutoSelectChannel), without a gap in watching.
   const returnToAuto = useCallback(() => {
     setManualPickChannelId(null);
-    if (ENGINE_IN_BACKEND) {
+    if (engineInBackend) {
       setChannelPickerOpenLocal(false);
       sendEngineCommand({ type: "returnToAuto" });
       return;
@@ -650,7 +656,14 @@ export function useAppModel() {
     setChannelPickerOpen(false);
     const autoChannel = pickAutoSelectChannel(channels, channelAllowlist);
     if (autoChannel && autoChannel.id !== watching?.id) setWatchingFromChannel(autoChannel);
-  }, [channelAllowlist, channels, setChannelPickerOpen, setWatchingFromChannel, watching?.id]);
+  }, [
+    engineInBackend,
+    channelAllowlist,
+    channels,
+    setChannelPickerOpen,
+    setWatchingFromChannel,
+    watching?.id,
+  ]);
   const watchingChannel = watching
     ? (channels.find(
         (c) => c.id === watching.id || (Boolean(watching.login) && c.login === watching.login),
