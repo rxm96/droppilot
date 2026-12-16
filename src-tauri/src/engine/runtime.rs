@@ -433,11 +433,16 @@ mod tests {
         polls: AtomicUsize,
         /// Pings fail and every inventory after the first has one drop more.
         troubled: bool,
+        /// The first inventory request fails.
+        offline_at_start: bool,
     }
 
     impl EngineIo for FakeIo {
         fn fetch_inventory(&self) -> BoxFuture<'_, TwitchResult<InventoryBundle>> {
             let refetch = self.inventory_calls.fetch_add(1, Ordering::SeqCst) > 0;
+            if self.offline_at_start && !refetch {
+                return Box::pin(async { Err(TwitchError::Other("no network".into())) });
+            }
             let ids = if self.troubled && refetch {
                 &["a", "b"][..]
             } else {
@@ -623,6 +628,24 @@ mod tests {
         handle.set_snapshots(true);
         let u = wait_for(&mut updates, |u| u.snapshot.is_some()).await;
         assert_eq!(shown(&u), Some(31));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_first_inventory_is_retried_soon() {
+        let io = Arc::new(FakeIo {
+            offline_at_start: true,
+            ..Default::default()
+        });
+        let (handle, mut updates) = spawn(
+            EngineState::new(EngineSettings::default()),
+            io,
+            Sources::default(),
+            tokio_clock(),
+        );
+        let start = tokio::time::Instant::now();
+        handle.send(Command::SetAuth(AuthStatus::Ok));
+        wait_for(&mut updates, |u| u.view.watching.is_some()).await;
+        assert!((119..=125).contains(&start.elapsed().as_secs()));
     }
 
     #[tokio::test(start_paused = true)]

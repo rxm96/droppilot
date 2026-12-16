@@ -113,21 +113,33 @@ const store: Store = {
   invoke: null,
 };
 
-function setSnapshot(next: unknown) {
-  if (!next || typeof next !== "object") return;
-  store.snapshot = { ...EMPTY_SNAPSHOT, ...(next as Partial<EngineSnapshot>) };
+/**
+ * Takes over the parts Rust sent. Events carry only what changed, so the other
+ * parts keep their identity and nothing derived from them is computed again.
+ */
+export function applySnapshotPatch(current: EngineSnapshot, patch: unknown): EngineSnapshot {
+  if (!patch || typeof patch !== "object") return current;
+  return { ...current, ...(patch as Partial<EngineSnapshot>) };
+}
+
+function setSnapshot(patch: unknown) {
+  const next = applySnapshotPatch(store.snapshot, patch);
+  if (next === store.snapshot) return;
+  store.snapshot = next;
   for (const l of store.listeners) l();
 }
 
 /** Connects the store to Rust. Called once by `installTauriApi`. */
 export function startEngineStore(invoke: InvokeFn, listen: ListenFn): void {
   store.invoke = invoke;
-  subscribe(listen, "engine/snapshot", setSnapshot);
   subscribe(listen, "engine/notice", (payload) => {
     for (const h of store.noticeHandlers) h(payload as EngineNotice);
   });
   // A new window starts from the last state (the engine kept running in the tray).
-  void invoke("engine_snapshot").then(setSnapshot);
+  // Listening first: a change between loading and listening would be lost.
+  void listen("engine/snapshot", setSnapshot).then(() =>
+    invoke("engine_snapshot").then(setSnapshot),
+  );
 }
 
 export function sendEngineCommand(command: EngineCommand): void {

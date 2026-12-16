@@ -159,6 +159,8 @@ pub fn split_cookie_string(s: &str) -> Vec<String> {
         .collect()
 }
 
+const MAX_ERROR_PAYLOAD: usize = 200;
+
 /// GQL answers HTTP 200 with `errors` inside; the TS client turned those into errors.
 pub fn gql_payload_error(payload: &Value) -> Option<String> {
     let list: Vec<&Value> = match payload {
@@ -177,7 +179,9 @@ pub fn gql_payload_error(payload: &Value) -> Option<String> {
                 })
                 .collect::<Vec<_>>()
                 .join("; ");
-            return Some(format!("GQL errors: {messages} | payload={entry}"));
+            // The start is enough to see what went wrong; whole answers reach megabytes.
+            let payload: String = entry.to_string().chars().take(MAX_ERROR_PAYLOAD).collect();
+            return Some(format!("GQL errors: {messages} | payload={payload}"));
         }
     }
     None

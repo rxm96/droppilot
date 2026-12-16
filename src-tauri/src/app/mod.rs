@@ -34,7 +34,9 @@ use crate::twitch::session::SessionStore;
 use crate::twitch::tracker::{ChannelTracker, TrackerOptions};
 use crate::twitch::user_pubsub::UserPubSub;
 
-/// Event with the engine snapshot (`snapshot::engine_snapshot`).
+/// Event with the changed top-level parts of the engine snapshot
+/// (`snapshot::engine_snapshot`). The whole is ~1.5 MB, nearly all of it the
+/// inventory, and sending that for every viewer count made the window sluggish.
 pub const SNAPSHOT_EVENT: &str = "engine/snapshot";
 /// Event with UI-relevant engine notices (claims, watch minutes).
 pub const NOTICE_EVENT: &str = "engine/notice";
@@ -141,8 +143,17 @@ pub fn start(app: AppHandle, dir: &Path) -> AppState {
                 let _ = logs::append(&log_dir, &lines, logs::MAX_BYTES);
             }
             if let Some(snap) = update.snapshot {
-                let _ = handle.emit(SNAPSHOT_EVENT, &snap);
-                *snapshot.lock().unwrap_or_else(|e| e.into_inner()) = snap;
+                // Stored before it is sent: a window that loads the whole state now
+                // must not miss what this event says.
+                let patch = {
+                    let mut last = snapshot.lock().unwrap_or_else(|e| e.into_inner());
+                    let patch = changed_parts(&last, &snap);
+                    *last = snap;
+                    patch
+                };
+                if patch.as_object().is_some_and(|p| !p.is_empty()) {
+                    let _ = handle.emit(SNAPSHOT_EVENT, &patch);
+                }
             }
             for notice in &update.notices {
                 handle_notice(&handle, notice).await;
@@ -150,6 +161,18 @@ pub fn start(app: AppHandle, dir: &Path) -> AppState {
         }
     });
     state
+}
+
+/// The top-level keys of `next` whose value differs from `last` (all of them when
+/// nothing was sent yet).
+fn changed_parts(last: &Value, next: &Value) -> Value {
+    let Some(next) = next.as_object() else {
+        return Value::Null;
+    };
+    next.iter()
+        .filter(|(key, value)| last.get(key.as_str()) != Some(value))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
 }
 
 /// Stats and auth follow-ups of engine notices (`useWatchPing`, `useDropClaimAlerts`,
@@ -230,6 +253,16 @@ pub fn bump_stats(state: &AppState, delta: &stats::StatsDelta) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_changed_parts_are_sent() {
+        let a = json!({"inventory": {"items": [1, 2]}, "watching": null, "n": 1});
+        let b = json!({"inventory": {"items": [1, 2]}, "watching": {"id": "x"}, "n": 1});
+        assert_eq!(changed_parts(&Value::Null, &a), a);
+        assert_eq!(changed_parts(&a, &b), json!({"watching": {"id": "x"}}));
+        assert_eq!(changed_parts(&b, &a), json!({"watching": null}));
+        assert_eq!(changed_parts(&a, &a), json!({}));
+    }
 
     #[test]
     fn window_background_follows_the_theme() {
