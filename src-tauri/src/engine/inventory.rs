@@ -13,9 +13,10 @@ use crate::twitch::user_pubsub::{EventKind, UserPubSubEvent};
 use crate::twitch::utils::InventoryStatus;
 
 /// Same shape as the renderer's `InventoryState`.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
 pub enum InventoryState {
+    #[default]
     Idle,
     Loading,
     Ready {
