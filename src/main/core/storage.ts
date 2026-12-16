@@ -11,6 +11,8 @@ export interface SessionData {
   sessionId?: string;
   cookies?: string; // serialized cookie header
   loginName?: string;
+  /** Client id the token was issued to; missing = Android client (pre-2026-12). */
+  clientId?: string;
 }
 
 const sessionFile = join(app.getPath("userData"), "session.json");

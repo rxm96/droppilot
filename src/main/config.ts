@@ -1,7 +1,10 @@
 import { randomInt } from "node:crypto";
 
-// Default: Android App client to avoid integrity checks. Override via env if needed.
-export const TWITCH_CLIENT_ID = process.env.TWITCH_CLIENT_ID ?? "kd1unb4b3q4t58fwlpcbzcbnm76a8fp";
+import type { ClientProfileEnv } from "./twitch/clientProfile";
+
+// Which client id a session uses lives in twitch/clientProfile.ts: new logins
+// use the TV client, sessions saved earlier keep the Android client.
+// TWITCH_CLIENT_ID still overrides the client for new logins.
 // Optional: needed for refresh_token grant. Leave unset if you cannot store secrets.
 export const TWITCH_CLIENT_SECRET = process.env.TWITCH_CLIENT_SECRET;
 export const TWITCH_OAUTH_DEVICE_URL = "https://id.twitch.tv/oauth2/device";
@@ -23,9 +26,16 @@ const pickUserAgent = (list: string[]) => list[randomInt(0, list.length)];
 // Note: pickUserAgent is intentionally called once at module initialization to choose
 // a stable User-Agent for this process. It does not rotate per request; if per-request
 // rotation is required, call this helper at request time instead of using the constant.
-// User-Agent matching the Android app client.
+// User-Agent matching the Android app client. Used for the Android client and
+// for unauthenticated stream fetches (playlists, segments).
 export const TWITCH_WEB_USER_AGENT =
   process.env.TWITCH_WEB_USER_AGENT ?? pickUserAgent(TWITCH_ANDROID_USER_AGENTS);
+
+export const TWITCH_CLIENT_PROFILE_ENV: ClientProfileEnv = {
+  clientIdOverride: process.env.TWITCH_CLIENT_ID || undefined,
+  userAgentOverride: process.env.TWITCH_WEB_USER_AGENT || undefined,
+  androidUserAgent: TWITCH_WEB_USER_AGENT,
+};
 
 // Twitch Integrity endpoint (used to obtain Client-Integrity header for GQL when using the web client)
 export const TWITCH_INTEGRITY_URL = "https://gql.twitch.tv/integrity";

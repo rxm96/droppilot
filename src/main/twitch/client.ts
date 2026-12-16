@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
-  TWITCH_CLIENT_ID,
+  TWITCH_CLIENT_PROFILE_ENV,
   TWITCH_CLIENT_SECRET,
-  TWITCH_WEB_USER_AGENT,
   TWITCH_INTEGRITY_URL,
   TWITCH_COOKIE_OVERRIDE,
   TWITCH_OAUTH_TOKEN_URL,
@@ -10,6 +9,10 @@ import {
 import type { SessionData } from "../core/storage";
 import { ensureSessionIds, updateSession } from "../core/session";
 import { TwitchAuthError } from "./errors";
+import { profileForSession, type TwitchClientProfile } from "./clientProfile";
+
+const profileOf = (session: SessionData | null): TwitchClientProfile =>
+  profileForSession(session, TWITCH_CLIENT_PROFILE_ENV);
 
 export interface TwitchUser {
   id: string;
@@ -63,7 +66,6 @@ export class TwitchClient {
   private clientVersion = "1.0.0";
   private cookieHeader = "";
   private log = (...args: unknown[]) => console.log("[TwitchClient]", ...args);
-  private requireIntegrity = TWITCH_CLIENT_ID === "kimne78kx3ncx6brgo4mv6wki5h1ko";
 
   constructor(private sessionProvider: () => Promise<SessionData | null>) {
     // defaults, replaced in ensureIds()
@@ -76,15 +78,16 @@ export class TwitchClient {
     if (!session?.accessToken) {
       throw new TwitchAuthError("Not logged in");
     }
+    const profile = profileOf(session);
     return {
       Accept: "*/*",
       "Accept-Language": "en-US",
       "Cache-Control": "no-cache",
       Pragma: "no-cache",
-      "User-Agent": TWITCH_WEB_USER_AGENT,
+      "User-Agent": profile.userAgent,
       // Helix expects Bearer
       Authorization: `Bearer ${session.accessToken}`,
-      "Client-Id": TWITCH_CLIENT_ID,
+      "Client-Id": profile.clientId,
       "Client-Session-Id": this.sessionId,
       "X-Device-Id": this.deviceId,
     };
@@ -103,8 +106,9 @@ export class TwitchClient {
   }
 
   private async gqlHeaders(): Promise<Record<string, string>> {
-    // Only the web client requires integrity; Android app client works without it.
-    if (this.requireIntegrity) {
+    // Only the web client requires integrity; the Android and TV clients work without it.
+    const requireIntegrity = profileOf(await this.sessionProvider()).requiresIntegrity;
+    if (requireIntegrity) {
       await this.ensureIntegrity();
     }
     await this.ensureWebCookies();
@@ -112,6 +116,7 @@ export class TwitchClient {
     if (!session?.accessToken) {
       throw new TwitchAuthError("Not logged in");
     }
+    const profile = profileOf(session);
     const baseCookies = [`device_id=${this.deviceId}`];
     if (this.cookieHeader) {
       baseCookies.push(this.cookieHeader);
@@ -122,17 +127,15 @@ export class TwitchClient {
       "Accept-Language": "en-US",
       "Cache-Control": "no-cache",
       Pragma: "no-cache",
-      "User-Agent": TWITCH_WEB_USER_AGENT,
+      "User-Agent": profile.userAgent,
       Authorization: `OAuth ${session.accessToken}`,
-      "Client-Id": TWITCH_CLIENT_ID,
+      "Client-Id": profile.clientId,
       "Client-Session-Id": this.sessionId,
       "X-Device-Id": this.deviceId,
-      ...(this.requireIntegrity && this.integrityToken
+      ...(requireIntegrity && this.integrityToken
         ? { "Client-Integrity": this.integrityToken }
         : {}),
-      ...(this.requireIntegrity && this.clientVersion
-        ? { "Client-Version": this.clientVersion }
-        : {}),
+      ...(requireIntegrity && this.clientVersion ? { "Client-Version": this.clientVersion } : {}),
       Cookie: baseCookies.join("; "),
       Origin: "https://www.twitch.tv",
       Referer: "https://www.twitch.tv",
@@ -212,20 +215,21 @@ export class TwitchClient {
   }
 
   private async ensureIntegrity(): Promise<void> {
-    if (!this.requireIntegrity) return;
     if (this.integrityToken) return;
     await this.ensureIds();
     const session = await this.sessionProvider();
     if (!session?.accessToken) {
       throw new TwitchAuthError("Not logged in");
     }
+    const profile = profileOf(session);
+    if (!profile.requiresIntegrity) return;
     const res = await fetch(TWITCH_INTEGRITY_URL, {
       method: "POST",
       headers: {
-        "Client-Id": TWITCH_CLIENT_ID,
+        "Client-Id": profile.clientId,
         "X-Device-Id": this.deviceId,
         "Client-Session-Id": this.sessionId,
-        "User-Agent": TWITCH_WEB_USER_AGENT,
+        "User-Agent": profile.userAgent,
         Authorization: `OAuth ${session.accessToken}`,
         Origin: "https://www.twitch.tv",
         Referer: "https://www.twitch.tv",
@@ -283,9 +287,9 @@ export class TwitchClient {
       const res = await fetch("https://www.twitch.tv/?no-cache=1", {
         redirect: "follow",
         headers: {
-          "User-Agent": TWITCH_WEB_USER_AGENT,
+          "User-Agent": profileOf(session).userAgent,
           Authorization: `OAuth ${session.accessToken}`,
-          "Client-Id": TWITCH_CLIENT_ID,
+          "Client-Id": profileOf(session).clientId,
           Accept: "*/*",
           "Accept-Language": "en-US",
           "Cache-Control": "no-cache",
@@ -402,6 +406,7 @@ export class TwitchClient {
 
   private async refreshAccessToken(
     refreshToken: string,
+    clientId: string,
   ): Promise<
     | { ok: true; accessToken: string; refreshToken?: string; expiresIn: number; scopes: string[] }
     | { ok: false; status: "refresh_unavailable" | "refresh_failed" | "error"; message?: string }
@@ -417,11 +422,11 @@ export class TwitchClient {
       const res = await fetch(TWITCH_OAUTH_TOKEN_URL, {
         method: "POST",
         headers: {
-          "Client-Id": TWITCH_CLIENT_ID,
+          "Client-Id": clientId,
           "Content-Type": "application/x-www-form-urlencoded",
         },
         body: new URLSearchParams({
-          client_id: TWITCH_CLIENT_ID,
+          client_id: clientId,
           client_secret: TWITCH_CLIENT_SECRET,
           grant_type: "refresh_token",
           refresh_token: refreshToken,
@@ -543,7 +548,7 @@ export class TwitchClient {
       if (!refreshToken) {
         return { ok: false, status: "unauthorized" };
       }
-      const refreshed = await this.refreshAccessToken(refreshToken);
+      const refreshed = await this.refreshAccessToken(refreshToken, profileOf(session).clientId);
       if (!refreshed.ok) {
         return {
           ok: false,
