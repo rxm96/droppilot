@@ -149,6 +149,7 @@ pub fn set_watching_from_channel(s: &mut EngineState, channel: &ChannelInfo, now
     if s.watching.as_ref().map(session_key) != Some(session_key(&next)) {
         s.watch_started_at = Some(now);
     }
+    s.last_watched = Some((channel.id.clone(), channel.login.trim().to_lowercase()));
     s.watching = Some(next);
     s.watching_since = next_watching_since(true, s.watching_since, now);
 }

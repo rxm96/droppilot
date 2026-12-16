@@ -4,6 +4,7 @@
 
 pub mod channels;
 pub mod claim;
+pub mod commands;
 pub mod effects;
 pub mod farm_plan;
 pub mod inputs;

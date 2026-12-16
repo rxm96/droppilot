@@ -131,6 +131,8 @@ pub struct EngineState {
     pub watching_since: WatchingSince,
     pub watch_stats: WatchStats,
     pub auth_errors: AuthErrorTracker,
+    /// Last channel watched (`id`, lowercase login) so Resume can return to it.
+    pub last_watched: Option<(String, String)>,
 
     // engine (useWatchEngine, cooldowns, autopilot switches)
     pub suppression: WatchEngineState,
