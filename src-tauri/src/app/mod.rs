@@ -5,6 +5,7 @@
 pub mod autostart;
 pub mod commands;
 pub mod login;
+pub mod logs;
 pub mod stats;
 pub mod updates;
 
@@ -123,8 +124,18 @@ pub fn start(app: AppHandle, dir: &Path) -> AppState {
     };
 
     let handle = app.clone();
+    let log_dir = logs::log_dir(dir);
     tokio::spawn(async move {
         while let Some(update) = updates.recv().await {
+            if !update.logs.is_empty() {
+                let now = now_ms();
+                let mut lines = String::new();
+                for log in &update.logs {
+                    let _ = handle.emit(logs::MAIN_LOG_EVENT, logs::main_log_payload(log));
+                    lines.push_str(&logs::format_line(now, log));
+                }
+                let _ = logs::append(&log_dir, &lines, logs::MAX_BYTES);
+            }
             if let Some(snap) = update.snapshot {
                 let _ = handle.emit(SNAPSHOT_EVENT, &snap);
                 *snapshot.lock().unwrap_or_else(|e| e.into_inner()) = snap;

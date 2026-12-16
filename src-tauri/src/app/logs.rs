@@ -1,0 +1,103 @@
+//! Engine decisions (channel switches, stall recovery, cooldowns) for debugging.
+//! They go to the open window as `main-log` (the Debug view, like Electron's
+//! forwarded main-process logs) and into `logs/engine.log` in the data folder,
+//! so a Windows test run can be sent in. The file is capped: past `MAX_BYTES`
+//! it moves to `engine.old.log` (one generation kept). Engine logs carry no
+//! tokens, only game/channel names and numbers.
+
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+
+use crate::engine::effects::EngineLog;
+
+pub const MAIN_LOG_EVENT: &str = "main-log";
+pub const MAX_BYTES: u64 = 1024 * 1024;
+
+pub fn log_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("logs")
+}
+
+/// One line: local time, message, data (compact JSON).
+pub fn format_line(at_ms: i64, log: &EngineLog) -> String {
+    let time = chrono::DateTime::from_timestamp_millis(at_ms)
+        .map(|t| {
+            t.with_timezone(&chrono::Local)
+                .format("%Y-%m-%d %H:%M:%S%.3f")
+                .to_string()
+        })
+        .unwrap_or_default();
+    if log.data.is_null() {
+        format!("{time} {}\n", log.message)
+    } else {
+        format!("{time} {} {}\n", log.message, log.data)
+    }
+}
+
+/// The `main-log` payload the renderer prints (`{ scope, args }`).
+pub fn main_log_payload(log: &EngineLog) -> Value {
+    if log.data.is_null() {
+        json!({"scope": "engine", "args": [log.message]})
+    } else {
+        json!({"scope": "engine", "args": [log.message, log.data]})
+    }
+}
+
+/// Appends lines to `engine.log`, rotating once it is past `max_bytes`.
+pub fn append(dir: &Path, lines: &str, max_bytes: u64) -> std::io::Result<()> {
+    if lines.is_empty() {
+        return Ok(());
+    }
+    fs::create_dir_all(dir)?;
+    let path = dir.join("engine.log");
+    if fs::metadata(&path).map(|m| m.len()).unwrap_or(0) >= max_bytes {
+        fs::rename(&path, dir.join("engine.old.log"))?;
+    }
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)?
+        .write_all(lines.as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn log(message: &'static str, data: Value) -> EngineLog {
+        EngineLog { message, data }
+    }
+
+    #[test]
+    fn payload_matches_the_electron_shape() {
+        assert_eq!(
+            main_log_payload(&log("stall: switch", json!({"to": "x"}))),
+            json!({"scope": "engine", "args": ["stall: switch", {"to": "x"}]})
+        );
+        assert_eq!(
+            main_log_payload(&log("idle", Value::Null)),
+            json!({"scope": "engine", "args": ["idle"]})
+        );
+    }
+
+    #[test]
+    fn lines_end_with_the_data() {
+        let line = format_line(0, &log("cooldown", json!({"game": "A"})));
+        assert!(line.ends_with(" cooldown {\"game\":\"A\"}\n"), "{line}");
+    }
+
+    #[test]
+    fn rotates_past_the_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        append(dir.path(), "aaaa\n", 8).unwrap();
+        append(dir.path(), "bbbb\n", 8).unwrap();
+        append(dir.path(), "cccc\n", 8).unwrap();
+        let cur = fs::read_to_string(dir.path().join("engine.log")).unwrap();
+        let old = fs::read_to_string(dir.path().join("engine.old.log")).unwrap();
+        assert_eq!(old, "aaaa\nbbbb\n");
+        assert_eq!(cur, "cccc\n");
+        append(dir.path(), "", 8).unwrap();
+    }
+}

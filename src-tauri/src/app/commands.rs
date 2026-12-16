@@ -11,6 +11,7 @@ use crate::engine::commands::Command;
 use crate::engine::state::AuthStatus;
 use crate::twitch::errors::TwitchError;
 use crate::twitch::service::ChannelInfo;
+use crate::twitch::user_pubsub::EventKind;
 
 /// `toIpcErrorResponse`.
 pub fn ipc_error(err: &TwitchError) -> Value {
@@ -200,6 +201,46 @@ pub fn twitch_user_pub_sub_status(state: State<'_, AppState>) -> Value {
     serde_json::to_value(state.pubsub.status()).unwrap_or(Value::Null)
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugPubSubPayload {
+    kind: String,
+    drop_id: Option<String>,
+    current_progress_min: Option<f64>,
+    required_progress_min: Option<f64>,
+}
+
+/// Debug view's fake PubSub event. Like Electron, release builds refuse it
+/// unless `DROPPILOT_DEBUG_PUBSUB=1`.
+#[tauri::command]
+pub fn twitch_debug_emit_user_pub_sub_event(
+    state: State<'_, AppState>,
+    payload: DebugPubSubPayload,
+) -> Value {
+    if !cfg!(debug_assertions) && std::env::var("DROPPILOT_DEBUG_PUBSUB").as_deref() != Ok("1") {
+        return json!({"ok": false, "message": "Debug PubSub emit disabled"});
+    }
+    let Some(kind) = debug_event_kind(&payload.kind) else {
+        return json!({"ok": false, "message": "Invalid debug event kind"});
+    };
+    let event = state.pubsub.emit_debug_event(
+        kind,
+        payload.drop_id,
+        payload.current_progress_min,
+        payload.required_progress_min,
+    );
+    json!({"ok": true, "event": event})
+}
+
+fn debug_event_kind(kind: &str) -> Option<EventKind> {
+    match kind {
+        "drop-progress" => Some(EventKind::DropProgress),
+        "drop-claim" => Some(EventKind::DropClaim),
+        "notification" => Some(EventKind::Notification),
+        _ => None,
+    }
+}
+
 // --- app --------------------------------------------------------------------
 
 #[tauri::command]
@@ -316,6 +357,22 @@ pub fn focus_main(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn debug_pubsub_payload_parses_from_the_debug_view() {
+        let p: DebugPubSubPayload = serde_json::from_value(json!({
+            "kind": "drop-progress",
+            "dropId": "d1",
+            "dropInstanceId": "i1",
+            "currentProgressMin": 5,
+            "requiredProgressMin": 60
+        }))
+        .unwrap();
+        assert_eq!(debug_event_kind(&p.kind), Some(EventKind::DropProgress));
+        assert_eq!(p.drop_id.as_deref(), Some("d1"));
+        assert_eq!(p.required_progress_min, Some(60.0));
+        assert_eq!(debug_event_kind("bogus"), None);
+    }
 
     #[test]
     fn ui_commands_parse_from_the_renderer_shape() {
