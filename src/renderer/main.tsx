@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "@renderer/App";
 import { initTheme, initAccent, initFontPair } from "@renderer/shared/theme";
+import { isTauri } from "@renderer/shared/platform/tauriBridge";
 import "./app.css";
 
 initTheme();
@@ -19,8 +20,19 @@ try {
   /* storage unavailable — nothing to clean up */
 }
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+const render = () =>
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  );
+
+if (isTauri()) {
+  // Tauri shell: the same API shape as Electron's preload, backed by Rust commands.
+  void import("@renderer/shared/platform/installTauriApi").then(({ installTauriApi }) => {
+    installTauriApi();
+    render();
+  });
+} else {
+  render();
+}

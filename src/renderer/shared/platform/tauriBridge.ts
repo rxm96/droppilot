@@ -1,0 +1,121 @@
+import type { ElectronAPI } from "../../../preload";
+
+/**
+ * Builds `window.electronAPI` for the Tauri app, so the UI keeps one API shape
+ * in both shells. Every Electron IPC channel maps to a Tauri command of the same
+ * name in snake_case (`settings/get` → `settings_get`), and the payload goes in
+ * as the single `payload` argument. Push events keep their Electron channel
+ * names (Tauri allows `/` in event names).
+ */
+
+export type InvokeFn = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
+export type ListenFn = (event: string, handler: (payload: unknown) => void) => Promise<() => void>;
+
+/** `twitch/priorityPlan` → `twitch_priority_plan`. */
+export function ipcChannelToCommand(channel: string): string {
+  return channel
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/[/-]/g, "_")
+    .toLowerCase();
+}
+
+/** Synchronous unsubscribe for an async Tauri `listen` (it may resolve after the caller left). */
+export function subscribe(
+  listen: ListenFn,
+  event: string,
+  handler: (payload: unknown) => void,
+): () => void {
+  let stopped = false;
+  let unlisten: (() => void) | null = null;
+  void listen(event, handler).then((fn) => {
+    if (stopped) fn();
+    else unlisten = fn;
+  });
+  return () => {
+    stopped = true;
+    unlisten?.();
+    unlisten = null;
+  };
+}
+
+export function createTauriApi(invoke: InvokeFn, listen: ListenFn): ElectronAPI {
+  const call =
+    (channel: string) =>
+    (payload?: unknown): Promise<never> =>
+      invoke(
+        ipcChannelToCommand(channel),
+        payload === undefined ? {} : { payload },
+      ) as Promise<never>;
+  const on =
+    <T>(event: string) =>
+    (handler: (payload: T) => void) =>
+      // Electron's unsubscribe returns the IpcRenderer; callers ignore it.
+      subscribe(listen, event, (payload) => handler(payload as T)) as () => never;
+
+  return {
+    openExternal: (url: string) =>
+      invoke("open_external", { url }) as unknown as ReturnType<ElectronAPI["openExternal"]>,
+    auth: {
+      login: call("auth/login"),
+      revalidate: call("auth/revalidate"),
+      session: call("auth/session"),
+      logout: call("auth/logout"),
+    },
+    twitch: {
+      profile: call("twitch/profile"),
+      inventory: call("twitch/inventory"),
+      campaigns: call("twitch/campaigns"),
+      priorityPlan: call("twitch/priorityPlan"),
+      channels: call("twitch/channels"),
+      trackerStatus: call("twitch/trackerStatus"),
+      trackerClearChannels: call("twitch/trackerClearChannels"),
+      userPubSubStatus: call("twitch/userPubSubStatus"),
+      debugEmitUserPubSubEvent: call("twitch/debugEmitUserPubSubEvent"),
+      watch: call("twitch/watch"),
+      dropProgress: call("twitch/dropProgress"),
+      claimDrop: call("twitch/claimDrop"),
+      onChannelsDiff: on("twitch/channelsDiff"),
+      onUserPubSubEvent: on("twitch/userPubSubEvent"),
+    },
+    settings: {
+      get: call("settings/get"),
+      save: call("settings/save"),
+      export: call("settings/export"),
+      import: call("settings/import"),
+    },
+    stats: {
+      get: call("stats/get"),
+      save: call("stats/save"),
+      bump: call("stats/bump"),
+      reset: call("stats/reset"),
+    },
+    app: {
+      windowControl: (action) => call("app/windowControl")({ action }),
+      isMaximized: call("app/isMaximized"),
+      onMaximizedChange: on("app/maximizedChange"),
+      checkUpdates: call("app/checkUpdates"),
+      downloadUpdate: call("app/downloadUpdate"),
+      installUpdate: call("app/installUpdate"),
+      onUpdateStatus: on("app/updateStatus"),
+      getVersion: call("app/getVersion"),
+      releaseHistory: call("app/releaseHistory"),
+      notify: call("app/notify"),
+    },
+    logs: {
+      onMainLog: on("main-log"),
+    },
+    webhook: {
+      send: (url: string, body: unknown) =>
+        invoke("webhook_send", { url, body }) as Promise<{
+          ok: boolean;
+          status: number;
+          error?: string;
+        }>,
+    },
+  };
+}
+
+/** True inside the Tauri webview (Tauri 2 injects `__TAURI_INTERNALS__`). */
+export function isTauri(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
