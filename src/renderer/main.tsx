@@ -20,19 +20,28 @@ try {
   /* storage unavailable — nothing to clean up */
 }
 
-const render = () =>
+function Root({ onReady }: { onReady?: () => void }) {
+  // Runs once the first render is in the DOM. Not requestAnimationFrame: the
+  // Tauri window is still hidden here, and hidden pages get no frames.
+  React.useEffect(() => onReady?.(), [onReady]);
+  return <App />;
+}
+
+const render = (onReady?: () => void) =>
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
-      <App />
+      <Root onReady={onReady} />
     </React.StrictMode>,
   );
 
 if (isTauri()) {
   // Tauri shell: the same API shape as Electron's preload, backed by Rust commands.
-  void import("@renderer/shared/platform/installTauriApi").then(({ installTauriApi }) => {
-    installTauriApi();
-    render();
-  });
+  void import("@renderer/shared/platform/installTauriApi").then(
+    ({ installTauriApi, reportUiReady }) => {
+      installTauriApi();
+      render(reportUiReady);
+    },
+  );
 } else {
   render();
 }

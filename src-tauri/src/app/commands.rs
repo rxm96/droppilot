@@ -245,6 +245,13 @@ pub fn app_window_control(
     json!({"ok": result.is_ok()})
 }
 
+/// The UI has rendered: show the window `open_main` created hidden.
+#[tauri::command]
+pub fn app_ui_ready(window: tauri::WebviewWindow) {
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
 /// Opens http(s) links in the default browser.
 #[tauri::command]
 pub fn open_external(url: String) -> Result<(), String> {

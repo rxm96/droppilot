@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter};
+use tauri::{window::Color, AppHandle, Emitter};
 
 use crate::engine::claim::ClaimEvent;
 use crate::engine::commands::Command;
@@ -55,6 +55,22 @@ pub fn data_dir(app_data_dir: PathBuf) -> PathBuf {
         .filter(|v| !v.trim().is_empty())
         .map(PathBuf::from)
         .unwrap_or(app_data_dir)
+}
+
+/// `--dp-bg-app` of the two themes in `src/renderer/app.css`.
+pub const DARK_BACKGROUND: Color = Color(0x0a, 0x0b, 0x0d, 0xff);
+const LIGHT_BACKGROUND: Color = Color(0xfa, 0xfa, 0xf9, 0xff);
+
+/// What the window shows before the page draws: the theme's own background.
+pub fn window_background(settings: &JsonStore) -> Color {
+    background_for_theme(&settings.load().unwrap_or(Value::Null))
+}
+
+fn background_for_theme(settings: &Value) -> Color {
+    match settings["theme"].as_str() {
+        Some("light") => LIGHT_BACKGROUND,
+        _ => DARK_BACKGROUND,
+    }
 }
 
 /// The engine's part of `settings.json`.
@@ -181,4 +197,18 @@ pub fn bump_stats(state: &AppState, delta: &stats::StatsDelta) -> Value {
         .ok()
         .flatten()
         .unwrap_or(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_background_follows_the_theme() {
+        let of = |v: Value| background_for_theme(&v);
+        assert_eq!(of(json!({"theme": "light"})), LIGHT_BACKGROUND);
+        assert_eq!(of(json!({"theme": "dark"})), DARK_BACKGROUND);
+        assert_eq!(of(json!({"theme": null})), DARK_BACKGROUND);
+        assert_eq!(of(Value::Null), DARK_BACKGROUND);
+    }
 }

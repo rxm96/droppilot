@@ -63,16 +63,35 @@ fn open_main(app: &AppHandle) {
         return;
     }
     // The UI draws its own title bar and window buttons (like the Electron app).
+    // Hidden until the UI has rendered (`app_ui_ready`): a fresh webview is
+    // blank, which flashed white on every opening from the tray.
+    let background = app
+        .try_state::<app::AppState>()
+        .map_or(app::DARK_BACKGROUND, |s| {
+            app::window_background(&s.settings)
+        });
     let built = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("DropPilot")
         .inner_size(1200.0, 800.0)
         .min_inner_size(900.0, 600.0)
         .decorations(false)
+        .background_color(background)
+        .visible(false)
         .build();
-    if let Err(err) = built {
-        eprintln!("[window] could not open: {err}");
-        return;
-    }
+    let win = match built {
+        Ok(win) => win,
+        Err(err) => {
+            eprintln!("[window] could not open: {err}");
+            return;
+        }
+    };
+    // Never leave the user without a window if the UI fails to report.
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+        if !win.is_visible().unwrap_or(true) {
+            let _ = win.show();
+        }
+    });
     if let Some(state) = app.try_state::<app::AppState>() {
         state.engine.set_snapshots(true);
     }
@@ -157,6 +176,7 @@ fn main() {
             app::commands::app_get_version,
             app::commands::app_is_maximized,
             app::commands::app_window_control,
+            app::commands::app_ui_ready,
             app::commands::app_check_updates,
             app::commands::app_release_history,
             app::commands::app_notify,
