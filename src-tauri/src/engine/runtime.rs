@@ -382,8 +382,10 @@ impl EngineIo for LiveIo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::alerts::Alert;
     use crate::engine::rules::test_support::raw_item;
     use crate::engine::state::{AuthStatus, EngineSettings};
+    use crate::twitch::errors::{codes, TwitchError};
     use serde_json::json;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -393,16 +395,28 @@ mod tests {
         channel_calls: AtomicUsize,
         pings: AtomicUsize,
         polls: AtomicUsize,
+        /// Pings fail and every inventory after the first has one drop more.
+        troubled: bool,
     }
 
     impl EngineIo for FakeIo {
         fn fetch_inventory(&self) -> BoxFuture<'_, TwitchResult<InventoryBundle>> {
-            self.inventory_calls.fetch_add(1, Ordering::SeqCst);
-            Box::pin(async {
+            let refetch = self.inventory_calls.fetch_add(1, Ordering::SeqCst) > 0;
+            let ids = if self.troubled && refetch {
+                &["a", "b"][..]
+            } else {
+                &["a"]
+            };
+            Box::pin(async move {
                 Ok(InventoryBundle {
-                    items: vec![raw_item(json!({"id": "a", "game": "A", "title": "a",
-                        "requiredMinutes": 60, "earnedMinutes": 10, "status": "progress",
-                        "linked": true, "campaignId": "c-a"}))],
+                    items: ids
+                        .iter()
+                        .map(|id| {
+                            raw_item(json!({"id": id, "game": "A", "title": id,
+                                "requiredMinutes": 60, "earnedMinutes": 10, "status": "progress",
+                                "linked": true, "campaignId": format!("c-{id}")}))
+                        })
+                        .collect(),
                     campaigns: vec![],
                 })
             })
@@ -425,7 +439,13 @@ mod tests {
 
         fn watch_ping(&self, _login: String) -> BoxFuture<'_, TwitchResult<()>> {
             self.pings.fetch_add(1, Ordering::SeqCst);
-            Box::pin(async { Ok(()) })
+            let troubled = self.troubled;
+            Box::pin(async move {
+                if troubled {
+                    return Err(TwitchError::service(codes::WATCH_OFFLINE, "offline"));
+                }
+                Ok(())
+            })
         }
 
         fn drop_progress(&self, _channel_id: String) -> BoxFuture<'_, Option<DropProgress>> {
@@ -478,6 +498,39 @@ mod tests {
         let pings = io.pings.load(Ordering::SeqCst);
         assert!((3..=5).contains(&pings), "pings: {pings}");
         assert!(io.polls.load(Ordering::SeqCst) >= 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn alerts_come_without_a_window() {
+        let io = Arc::new(FakeIo {
+            troubled: true,
+            ..Default::default()
+        });
+        let (handle, mut updates) = spawn(
+            EngineState::new(EngineSettings::default()),
+            io,
+            Sources::default(),
+            tokio_clock(),
+        );
+        handle.set_snapshots(false);
+        handle.send(Command::SetAuth(AuthStatus::Ok));
+        let has = |alert: Alert| {
+            move |u: &EngineUpdate| u.notices.contains(&Notice::Alert(alert.clone()))
+        };
+        let offline = Alert::WatchError {
+            code: Some(codes::WATCH_OFFLINE),
+            message: "offline".into(),
+        };
+        let u = wait_for(&mut updates, has(offline)).await;
+        assert!(u.snapshot.is_none());
+        handle.send(Command::RefreshInventory {
+            force_loading: false,
+        });
+        let new_drop = Alert::NewDrops {
+            count: 1,
+            games: vec!["A".into()],
+        };
+        wait_for(&mut updates, has(new_drop)).await;
     }
 
     #[tokio::test(start_paused = true)]
