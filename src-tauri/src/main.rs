@@ -14,6 +14,9 @@ mod storage;
 // Phase 2: Twitch layer (GQL client, service, PubSub, tracker). Same reason.
 #[allow(dead_code)]
 mod twitch;
+// Phase 3: engine (pure logic first). Same reason.
+#[allow(dead_code)]
+mod engine;
 
 use std::time::{Duration, Instant};
 

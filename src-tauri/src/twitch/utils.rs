@@ -12,9 +12,10 @@ use super::js::{
     arr, at, is_truthy_flag, js_number, js_truthy, num_to_value, parse_iso_ms, str_at, trimmed,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum InventoryStatus {
+    #[default]
     Locked,
     Progress,
     Claimed,

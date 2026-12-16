@@ -36,8 +36,10 @@ const WATCH_FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_CAMPAIGN_PAGES: usize = 20;
 const CHUNK: usize = 20;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// One drop. Also the engine's input; `Deserialize`/`Default` let tests and
+/// the UI bridge build partial items like the TS `Partial<InventoryItem>`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct InventoryItem {
     pub id: String,
     pub game: String,
@@ -73,8 +75,8 @@ pub struct InventoryItem {
     pub allowed_channel_logins: Option<Vec<String>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ChannelInfo {
     /// Broadcaster id.
     pub id: String,

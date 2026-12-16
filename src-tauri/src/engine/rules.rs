@@ -1,0 +1,474 @@
+//! Port of `domain/inventory/inventoryRules.ts` and `domain/gameName.ts`.
+
+use crate::twitch::js::parse_iso_ms;
+use crate::twitch::service::InventoryItem;
+use crate::twitch::utils::InventoryStatus;
+
+const CLAIM_RETRY_MAX_MS: i64 = 30 * 60_000;
+const CLAIM_WINDOW_MS: i64 = 24 * 60 * 60 * 1000;
+const FORCE_FETCH_QUEUE_DEDUPE_MS: i64 = 8_000;
+const SOFT_CLAIM_BLOCKER_REASONS: &[&str] = &[
+    "missing_drop_instance_id",
+    "account_not_linked",
+    "campaign_allow_disabled",
+];
+pub const CLAIM_ATTEMPT_RETRY_MS: i64 = 90_000;
+
+/// Canonical form for comparing game names from different Twitch APIs and the
+/// user's priority list: trimmed and lowercased. Punctuation and numbers stay.
+pub fn normalize_game_name(value: &str) -> String {
+    value.trim().to_lowercase()
+}
+
+/// Tolerant game name equality; false when either side is empty.
+pub fn same_game_name(a: &str, b: &str) -> bool {
+    let (na, nb) = (normalize_game_name(a), normalize_game_name(b));
+    !na.is_empty() && na == nb
+}
+
+pub fn is_within_claim_window(item: &InventoryItem, now: i64) -> bool {
+    match parse_iso_ms(item.ends_at.as_deref()) {
+        None => true,
+        Some(end) => now < end + CLAIM_WINDOW_MS,
+    }
+}
+
+pub fn is_hard_watching_blocker_reason(reason: &str) -> bool {
+    reason.starts_with("missing_prerequisite_drops:")
+        || matches!(
+            reason,
+            "campaign_not_started"
+                | "campaign_expired"
+                | "preconditions_not_met"
+                | "subscription_required"
+        )
+}
+
+pub fn has_hard_watching_blockers(item: &InventoryItem) -> bool {
+    item.blocking_reason_hints
+        .iter()
+        .any(|r| is_hard_watching_blocker_reason(r.trim()))
+}
+
+pub fn has_hard_claim_blockers(item: &InventoryItem) -> bool {
+    item.blocking_reason_hints
+        .iter()
+        .any(|r| !SOFT_CLAIM_BLOCKER_REASONS.contains(&r.as_str()))
+}
+
+fn non_empty(v: &Option<String>) -> bool {
+    v.as_deref().is_some_and(|s| !s.is_empty())
+}
+
+pub fn has_claim_id_candidate(item: &InventoryItem) -> bool {
+    non_empty(&item.drop_instance_id) || (non_empty(&item.campaign_id) && !item.id.is_empty())
+}
+
+pub fn required_minutes(item: &InventoryItem) -> f64 {
+    if item.required_minutes.is_finite() {
+        item.required_minutes.max(0.0)
+    } else {
+        0.0
+    }
+}
+
+pub fn earned_minutes(item: &InventoryItem) -> f64 {
+    if item.earned_minutes.is_finite() {
+        item.earned_minutes.max(0.0)
+    } else {
+        0.0
+    }
+}
+
+/// Whether a not-yet-started (locked, 0 minutes) drop may be auto-watched: always when the
+/// campaign is account-connected, otherwise only with the "allow unlinked" opt-in.
+pub fn is_upcoming_drop_startable(item: &InventoryItem, allow_unlinked_upcoming: bool) -> bool {
+    allow_unlinked_upcoming || item.linked
+}
+
+/// The inventory bucket of a drop (`getCategory` in `shared/utils`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Category {
+    InProgress,
+    Upcoming,
+    Finished,
+    NotLinked,
+    Expired,
+    Excluded,
+}
+
+pub fn default_category(item: &InventoryItem) -> Category {
+    match item.status {
+        InventoryStatus::Progress => Category::InProgress,
+        InventoryStatus::Locked => Category::Upcoming,
+        InventoryStatus::Claimed => Category::Finished,
+    }
+}
+
+/// `getCategory`: `is_linked` is whether the user is logged in (the TS name).
+pub fn get_category(
+    item: &InventoryItem,
+    is_linked: bool,
+    allow_unlinked_badge_emotes: bool,
+    allow_unlinked_games: bool,
+    now: i64,
+) -> Category {
+    let allow_unlinked =
+        allow_unlinked_games || (allow_unlinked_badge_emotes && item.campaign_has_badge_or_emote);
+    if !is_linked || (!item.linked && !allow_unlinked) {
+        return Category::NotLinked;
+    }
+    if item.status == InventoryStatus::Claimed {
+        return Category::Finished;
+    }
+    let expired_status = item.campaign_status.as_deref().unwrap_or("").to_uppercase() == "EXPIRED";
+    // `endsAt && endsAt < now`: an unparsable or 0 timestamp does not count.
+    let ended = parse_iso_ms(item.ends_at.as_deref()).is_some_and(|e| e != 0 && e < now);
+    if expired_status || ended {
+        return Category::Expired;
+    }
+    match item.status {
+        InventoryStatus::Progress => Category::InProgress,
+        _ => Category::Upcoming,
+    }
+}
+
+/// Whether watching can still earn minutes toward this drop. `allow_upcoming` is the
+/// unlinked opt-in; linked upcoming drops are earnable without it.
+pub fn can_earn_drop(
+    item: &InventoryItem,
+    category: Option<Category>,
+    allow_upcoming: bool,
+) -> bool {
+    let category = category.unwrap_or_else(|| default_category(item));
+    let required = required_minutes(item);
+    if item.status == InventoryStatus::Claimed
+        || required <= 0.0
+        || earned_minutes(item) >= required
+        || item.blocked
+        || item.is_claimable
+        || has_hard_watching_blockers(item)
+    {
+        return false;
+    }
+    match category {
+        Category::InProgress => true,
+        Category::Upcoming => is_upcoming_drop_startable(item, allow_upcoming),
+        _ => false,
+    }
+}
+
+pub fn can_claim_drop(
+    item: &InventoryItem,
+    now: i64,
+    allow_fallback_when_not_explicit: bool,
+) -> bool {
+    if item.status == InventoryStatus::Claimed
+        || !is_within_claim_window(item, now)
+        || !has_claim_id_candidate(item)
+    {
+        return false;
+    }
+    let required = required_minutes(item);
+    let progress_done = required == 0.0 || earned_minutes(item) >= required;
+    if !progress_done {
+        return false;
+    }
+    if item.is_claimable {
+        return true;
+    }
+    if !allow_fallback_when_not_explicit {
+        return false;
+    }
+    !has_hard_claim_blockers(item)
+}
+
+pub fn claim_retry_delay(attempts: u32) -> i64 {
+    let exp = attempts.saturating_sub(1).min(20);
+    (CLAIM_ATTEMPT_RETRY_MS << exp).min(CLAIM_RETRY_MAX_MS)
+}
+
+fn fmt_num(n: f64) -> String {
+    let n = if n.is_finite() { n.max(0.0) } else { 0.0 };
+    if n.fract() == 0.0 {
+        format!("{}", n as i64)
+    } else {
+        n.to_string()
+    }
+}
+
+pub fn claim_retry_signature(item: &InventoryItem) -> String {
+    let status = match item.status {
+        InventoryStatus::Locked => "locked",
+        InventoryStatus::Progress => "progress",
+        InventoryStatus::Claimed => "claimed",
+    };
+    [
+        status.to_string(),
+        fmt_num(item.earned_minutes),
+        fmt_num(item.required_minutes),
+        item.drop_instance_id.clone().unwrap_or_default(),
+        item.campaign_id.clone().unwrap_or_default(),
+        item.is_claimable.to_string(),
+        item.blocking_reason_hints.join("|"),
+    ]
+    .join("#")
+}
+
+pub fn should_deduplicate_in_flight_force_fetch(
+    now: i64,
+    in_flight_started_at: i64,
+    in_flight_force_loading: bool,
+    next_force_loading: bool,
+) -> bool {
+    if !next_force_loading || !in_flight_force_loading || in_flight_started_at <= 0 {
+        return false;
+    }
+    now - in_flight_started_at < FORCE_FETCH_QUEUE_DEDUPE_MS
+}
+
+#[cfg(test)]
+pub mod test_support {
+    use crate::twitch::service::{ChannelInfo, InventoryItem};
+    use serde_json::{json, Value};
+
+    /// Builds an item from the same base as the TS tests' `makeItem`, then the overrides.
+    pub fn item(overrides: Value) -> InventoryItem {
+        let mut base = json!({
+            "id": "drop-1", "game": "Game", "title": "Drop 1", "requiredMinutes": 60,
+            "earnedMinutes": 10, "status": "progress", "campaignId": "camp-1", "dropInstanceId": "inst-1",
+        });
+        merge(&mut base, overrides);
+        serde_json::from_value(base).expect("valid item")
+    }
+
+    /// An item from exactly these fields (everything else default).
+    pub fn raw_item(fields: Value) -> InventoryItem {
+        serde_json::from_value(fields).expect("valid item")
+    }
+
+    pub fn channel(fields: Value) -> ChannelInfo {
+        serde_json::from_value(fields).expect("valid channel")
+    }
+
+    /// Shallow merge; `null` removes the key (like `undefined` in a TS spread).
+    pub fn merge(base: &mut Value, overrides: Value) {
+        if let (Some(b), Value::Object(o)) = (base.as_object_mut(), overrides) {
+            for (k, v) in o {
+                if v.is_null() {
+                    b.remove(&k);
+                } else {
+                    b.insert(k, v);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_support::item;
+    use super::*;
+    use serde_json::json;
+
+    use Category::*;
+
+    #[test]
+    fn game_names() {
+        assert!(same_game_name("Marvel Rivals", "  marvel rivals  "));
+        assert!(same_game_name("Marvel Rivals", "MARVEL RIVALS"));
+        assert!(!same_game_name("Marvel Rivals", "Marvel Rivals 2"));
+        assert!(!same_game_name("", ""));
+    }
+
+    #[test]
+    fn earn_in_progress_and_blocks() {
+        assert!(can_earn_drop(&item(json!({})), Some(InProgress), false));
+        assert!(!can_earn_drop(
+            &item(json!({"status": "claimed"})),
+            Some(InProgress),
+            false
+        ));
+        assert!(!can_earn_drop(
+            &item(json!({"isClaimable": true})),
+            Some(InProgress),
+            false
+        ));
+        assert!(!can_earn_drop(
+            &item(json!({"requiredMinutes": 0, "earnedMinutes": 0, "status": "locked"})),
+            Some(Upcoming),
+            true
+        ));
+    }
+
+    #[test]
+    fn upcoming_needs_opt_in_and_no_hard_blockers() {
+        let upcoming = item(json!({"status": "locked", "earnedMinutes": 0}));
+        assert!(!can_earn_drop(&upcoming, Some(Upcoming), false));
+        assert!(can_earn_drop(&upcoming, Some(Upcoming), true));
+        let blocked = item(
+            json!({"status": "locked", "earnedMinutes": 0, "blockingReasonHints": ["preconditions_not_met"]}),
+        );
+        assert!(!can_earn_drop(&blocked, Some(Upcoming), true));
+        assert!(!can_earn_drop(
+            &item(json!({"blockingReasonHints": ["subscription_required"]})),
+            Some(InProgress),
+            false
+        ));
+        let soft = item(
+            json!({"status": "locked", "earnedMinutes": 0, "blockingReasonHints": ["account_not_linked"]}),
+        );
+        assert!(can_earn_drop(&soft, Some(Upcoming), true));
+    }
+
+    fn fresh(overrides: serde_json::Value) -> InventoryItem {
+        let mut base = json!({"status": "locked", "earnedMinutes": 0, "dropInstanceId": null, "linked": true, "campaignStatus": "ACTIVE", "blockingReasonHints": []});
+        test_support::merge(&mut base, overrides);
+        item(base)
+    }
+
+    #[test]
+    fn fresh_linked_campaigns() {
+        assert!(is_upcoming_drop_startable(&fresh(json!({})), false));
+        assert!(!is_upcoming_drop_startable(
+            &fresh(json!({"linked": false})),
+            false
+        ));
+        assert!(!is_upcoming_drop_startable(
+            &fresh(json!({"linked": null})),
+            false
+        ));
+        assert!(is_upcoming_drop_startable(
+            &fresh(json!({"linked": false})),
+            true
+        ));
+        assert!(can_earn_drop(&fresh(json!({})), Some(Upcoming), false));
+        assert!(can_earn_drop(&fresh(json!({})), None, false));
+        let unlinked =
+            fresh(json!({"linked": false, "blockingReasonHints": ["account_not_linked"]}));
+        assert!(!can_earn_drop(&unlinked, Some(Upcoming), false));
+        assert!(can_earn_drop(&unlinked, Some(Upcoming), true));
+        for o in [
+            json!({"blocked": true, "blockingReasonHints": ["campaign_not_started"]}),
+            json!({"blocked": true, "blockingReasonHints": ["campaign_expired"]}),
+            json!({"blocked": true, "blockingReasonHints": ["missing_prerequisite_drops:drop-0"]}),
+            json!({"blocked": true, "blockingReasonHints": ["preconditions_not_met"]}),
+            json!({"blockingReasonHints": ["campaign_not_started"]}),
+            json!({"blockingReasonHints": ["missing_prerequisite_drops:drop-0"]}),
+        ] {
+            assert!(!can_earn_drop(&fresh(o.clone()), Some(Upcoming), false));
+            assert!(!can_earn_drop(&fresh(o), Some(Upcoming), true));
+        }
+        assert!(!can_earn_drop(
+            &fresh(json!({"requiredMinutes": 0})),
+            Some(Upcoming),
+            false
+        ));
+        assert!(!can_earn_drop(&fresh(json!({})), Some(NotLinked), false));
+    }
+
+    #[test]
+    fn claim_rules() {
+        let now = parse_iso_ms(Some("2026-12-16T00:00:00Z")).unwrap();
+        let sub = item(
+            json!({"requiredMinutes": 0, "earnedMinutes": 0, "status": "locked", "dropInstanceId": null, "isClaimable": false, "blocked": true, "blockingReasonHints": ["subscription_required"]}),
+        );
+        assert!(!can_claim_drop(&sub, now, true));
+        assert!(can_claim_drop(
+            &item(json!({"earnedMinutes": 60, "isClaimable": true})),
+            now,
+            true
+        ));
+        let soft = item(
+            json!({"earnedMinutes": 60, "isClaimable": false, "blockingReasonHints": ["missing_drop_instance_id", "campaign_allow_disabled"]}),
+        );
+        assert!(can_claim_drop(&soft, now, true));
+        assert!(!can_claim_drop(
+            &item(
+                json!({"earnedMinutes": 60, "isClaimable": false, "blockingReasonHints": ["inventory_state_mismatch"]})
+            ),
+            now,
+            true
+        ));
+        assert!(!can_claim_drop(
+            &item(json!({"earnedMinutes": 60, "dropInstanceId": null, "campaignId": ""})),
+            now,
+            true
+        ));
+        let closed = item(json!({"earnedMinutes": 60, "endsAt": "2026-01-01T00:00:00Z"}));
+        assert!(!can_claim_drop(
+            &closed,
+            parse_iso_ms(Some("2026-01-03T12:00:00Z")).unwrap(),
+            true
+        ));
+    }
+
+    #[test]
+    fn categories() {
+        let now = parse_iso_ms(Some("2026-12-16T00:00:00Z")).unwrap();
+        let linked = item(json!({"linked": true}));
+        assert_eq!(get_category(&linked, true, false, false, now), InProgress);
+        assert_eq!(get_category(&linked, false, false, false, now), NotLinked);
+        let unlinked = item(json!({"linked": false, "campaignHasBadgeOrEmote": true}));
+        assert_eq!(get_category(&unlinked, true, false, false, now), NotLinked);
+        assert_eq!(get_category(&unlinked, true, true, false, now), InProgress);
+        assert_eq!(get_category(&unlinked, true, false, true, now), InProgress);
+        assert_eq!(
+            get_category(
+                &item(json!({"linked": true, "status": "claimed"})),
+                true,
+                false,
+                false,
+                now
+            ),
+            Finished
+        );
+        assert_eq!(
+            get_category(
+                &item(json!({"linked": true, "campaignStatus": "expired"})),
+                true,
+                false,
+                false,
+                now
+            ),
+            Expired
+        );
+        assert_eq!(
+            get_category(
+                &item(json!({"linked": true, "endsAt": "2026-12-01T00:00:00Z"})),
+                true,
+                false,
+                false,
+                now
+            ),
+            Expired
+        );
+        assert_eq!(
+            get_category(
+                &item(json!({"linked": true, "status": "locked"})),
+                true,
+                false,
+                false,
+                now
+            ),
+            Upcoming
+        );
+    }
+
+    #[test]
+    fn retry_delay_and_dedupe() {
+        assert_eq!(claim_retry_delay(1), 90_000);
+        assert_eq!(claim_retry_delay(2), 180_000);
+        assert_eq!(claim_retry_delay(10), 30 * 60_000);
+        assert!(should_deduplicate_in_flight_force_fetch(
+            10_000, 5_000, true, true
+        ));
+        assert!(!should_deduplicate_in_flight_force_fetch(
+            20_000, 5_000, true, true
+        ));
+        assert!(!should_deduplicate_in_flight_force_fetch(
+            10_000, 0, true, true
+        ));
+    }
+}
