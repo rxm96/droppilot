@@ -4,6 +4,7 @@
 
 pub mod channels;
 pub mod claim;
+pub mod effects;
 pub mod farm_plan;
 pub mod inventory;
 pub mod policy;

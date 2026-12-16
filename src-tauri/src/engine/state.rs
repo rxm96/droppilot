@@ -5,7 +5,9 @@
 
 use std::collections::BTreeMap;
 
-use super::channels::{build_channel_allowlist, ChannelAllowlist, ManualWatchOverride};
+use super::channels::{
+    build_channel_allowlist, ChannelAllowlist, ChannelDiff, ManualWatchOverride,
+};
 use super::claim::ClaimEngine;
 use super::inventory::{InventoryState, PubSubReconciler};
 use super::policy::{filter_for_orchestration, GameCooldownMap};
@@ -23,7 +25,6 @@ use super::watch_engine::{
 use super::watch_session::{AuthErrorTracker, WatchingSince};
 use super::{Watching, WithCategory};
 use crate::twitch::service::{ChannelInfo, InventoryItem, PriorityPlan};
-use crate::twitch::tracker::DiffEvent;
 
 /// The settings the engine reads (subset of `settings.json`, legacy defaults).
 #[derive(Debug, Clone, PartialEq)]
@@ -64,7 +65,7 @@ pub enum AuthStatus {
     Error,
 }
 
-/// Channel list for the displayed target (`useChannelStore`).
+/// Channel list for the displayed target (`useChannelStore` + `useChannelFetch` refs).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ChannelStore {
     pub channels: Vec<ChannelInfo>,
@@ -73,8 +74,31 @@ pub struct ChannelStore {
     pub loading: bool,
     pub refreshing: bool,
     pub error: Option<String>,
-    pub diff: Option<DiffEvent>,
+    pub diff: Option<ChannelDiff>,
     pub fetched_at: Option<i64>,
+    pub auto_switch: Option<AutoSwitchInfo>,
+    /// Games with a fetch in flight.
+    pub in_flight: Vec<String>,
+    pub request_seq: u64,
+    pub latest_applied_request: u64,
+    pub allowlist_key: String,
+    pub last_tracked_game: String,
+    pub tracker_cleared: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ChannelRef {
+    pub id: String,
+    pub name: String,
+}
+
+/// Last autopilot channel switch (`AutoSwitchInfo`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct AutoSwitchInfo {
+    pub at: i64,
+    pub reason: super::channels::SwitchReason,
+    pub from: Option<ChannelRef>,
+    pub to: ChannelRef,
 }
 
 /// Watch ping bookkeeping (`WatchStats` + the minute credit counter).
@@ -123,12 +147,20 @@ pub struct EngineState {
 
     // channels
     pub channels: ChannelStore,
+    /// The live tracker fell back to polling (shorter channel cache window).
+    pub tracker_polling: bool,
 
     // stall recovery and target drops
     pub stall_tracker: Option<WatchStallTracker>,
     pub confirmation_probe: Option<WatchConfirmationProbe>,
     pub no_farmable: Option<NoFarmableMarker>,
     pub sticky_active_drop_id: Option<String>,
+    pub claim_probe_last_at: i64,
+
+    // inventory fetch bookkeeping
+    pub inventory_fetch_in_flight: bool,
+    /// A fetch requested while one was in flight (`Some(force_loading)`).
+    pub inventory_fetch_queued: Option<bool>,
 }
 
 impl EngineState {
