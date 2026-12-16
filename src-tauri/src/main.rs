@@ -11,6 +11,9 @@
 // real bridge release ships (phase 5).
 #[allow(dead_code)]
 mod storage;
+// Phase 2: Twitch layer (GQL client, service, PubSub, tracker). Same reason.
+#[allow(dead_code)]
+mod twitch;
 
 use std::time::{Duration, Instant};
 
