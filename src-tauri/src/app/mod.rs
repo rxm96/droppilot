@@ -3,6 +3,7 @@
 //! engine keeps running while the window is closed (tray).
 
 pub mod commands;
+pub mod login;
 pub mod stats;
 
 use std::path::{Path, PathBuf};
@@ -32,6 +33,7 @@ pub const SNAPSHOT_EVENT: &str = "engine/snapshot";
 pub const NOTICE_EVENT: &str = "engine/notice";
 
 pub struct AppState {
+    pub dir: PathBuf,
     pub settings: JsonStore,
     pub stats: JsonStore,
     pub sessions: SessionStore,
@@ -91,6 +93,7 @@ pub fn start(app: AppHandle, dir: &Path) -> AppState {
 
     let snapshot = Arc::new(Mutex::new(Value::Null));
     let state = AppState {
+        dir: dir.to_path_buf(),
         settings,
         stats,
         sessions,

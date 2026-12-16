@@ -157,8 +157,19 @@ pub struct LogoutOptions {
 }
 
 #[tauri::command]
-pub fn auth_logout(state: State<'_, AppState>, payload: Option<LogoutOptions>) -> bool {
-    let _ = payload; // forgetting the web login comes with the login window
+pub async fn auth_login(app: AppHandle) -> Result<Value, String> {
+    super::login::login(&app).await
+}
+
+#[tauri::command]
+pub fn auth_logout(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    payload: Option<LogoutOptions>,
+) -> bool {
+    if payload.is_some_and(|o| o.forget_web_login) {
+        super::login::forget_web_login(&app);
+    }
     let _ = state.sessions.clear();
     state.service.reset_user_state();
     state.pubsub.notify_session_changed();
@@ -203,13 +214,31 @@ pub struct WindowControl {
     pub action: String,
 }
 
+/// `closeToTray` / `minimizeToTray` from settings.json (schema defaults).
+fn tray_flags(state: &AppState) -> (bool, bool) {
+    let v = state.settings.load().unwrap_or(Value::Null);
+    let flag = |k: &str, def: bool| v.get(k).and_then(Value::as_bool).unwrap_or(def);
+    (flag("closeToTray", true), flag("minimizeToTray", false))
+}
+
 #[tauri::command]
-pub fn app_window_control(window: tauri::WebviewWindow, payload: WindowControl) -> Value {
+pub fn app_window_control(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+    payload: WindowControl,
+) -> Value {
+    let (close_to_tray, minimize_to_tray) = tray_flags(&state);
+    // Going to the tray destroys the webview (no hidden window eating RAM).
     let result = match payload.action.as_str() {
+        "minimize" if minimize_to_tray => window.destroy(),
         "minimize" => window.minimize(),
         "maximize" => window.maximize(),
         "restore" => window.unmaximize(),
-        // The window is destroyed, not hidden: the tray keeps the engine alive.
+        "close" if !close_to_tray => {
+            app.exit(0);
+            Ok(())
+        }
         "close" | "hide-to-tray" => window.destroy(),
         other => return json!({"ok": false, "message": format!("unknown action {other}")}),
     };
