@@ -7,6 +7,7 @@ pub mod claim;
 pub mod farm_plan;
 pub mod inventory;
 pub mod policy;
+pub mod priority;
 pub mod rules;
 pub mod stall;
 pub mod watch_engine;
