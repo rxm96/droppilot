@@ -2,6 +2,7 @@
 //! `src/renderer/shared/{domain,hooks/watch,hooks/inventory,hooks/priority}`.
 //! See `docs/watch-engine.md`. The orchestration loop that drives these comes later.
 
+pub mod channels;
 pub mod policy;
 pub mod rules;
 pub mod watch_engine;
@@ -14,4 +15,19 @@ use rules::Category;
 pub struct WithCategory {
     pub item: InventoryItem,
     pub category: Category,
+}
+
+/// The channel being watched (`WatchingState` without the `null`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Watching {
+    pub id: String,
+    pub name: String,
+    pub game: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_id: Option<String>,
 }
