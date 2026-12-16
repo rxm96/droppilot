@@ -157,6 +157,12 @@ pub struct EngineState {
     pub sticky_active_drop_id: Option<String>,
     pub claim_probe_last_at: i64,
 
+    // timers (see timers.rs)
+    pub timers: super::timers::Timers,
+    /// Last server confirmation of drop progress (PubSub event or poll).
+    pub last_progress_update_at: i64,
+    pub campaigns: Vec<crate::twitch::utils::CampaignInfo>,
+
     // inventory fetch bookkeeping
     pub inventory_fetch_in_flight: bool,
     /// A fetch requested while one was in flight (`Some(force_loading)`).

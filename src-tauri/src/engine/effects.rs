@@ -52,6 +52,34 @@ pub enum Io {
         force: bool,
     },
     ClearTracker,
+    WatchPing {
+        login: String,
+        channel_id: String,
+        stream_id: Option<String>,
+    },
+    DropProgress {
+        channel_id: String,
+    },
+    AutoClaim {
+        items: Vec<crate::twitch::service::InventoryItem>,
+    },
+    ClaimFromEvent {
+        event: super::claim::DropClaimEvent,
+        item: Option<Box<crate::twitch::service::InventoryItem>>,
+    },
+}
+
+/// Things the app shell reacts to (stats, alerts, logout).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Notice {
+    /// Earned drop minutes went up (inventory fetch, PubSub or poll).
+    MinutesEarned(f64),
+    /// Three good pings: one watched minute for the stats.
+    WatchMinute {
+        game: String,
+    },
+    AuthError(String),
+    Claim(super::claim::ClaimEvent),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -63,13 +91,14 @@ pub struct EngineLog {
 #[derive(Debug, Default)]
 pub struct Settled {
     pub io: Vec<Io>,
+    pub notices: Vec<Notice>,
     pub logs: Vec<EngineLog>,
     /// Rounds it took; `MAX_SETTLE_ROUNDS` means it did not settle.
     pub rounds: usize,
 }
 
 impl Settled {
-    fn log(&mut self, message: &'static str, data: Value) {
+    pub fn log(&mut self, message: &'static str, data: Value) {
         self.logs.push(EngineLog { message, data });
     }
 }
@@ -78,7 +107,7 @@ impl Settled {
 fn fingerprint(s: &EngineState) -> u64 {
     let mut h = DefaultHasher::new();
     format!(
-        "{:?}|{:?}|{:?}|{:?}|{}|{:?}|{:?}|{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}",
+        "{:?}|{:?}|{:?}|{:?}|{}|{:?}|{:?}|{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{:?}",
         s.watching,
         s.watch_started_at,
         s.suppression,
@@ -92,9 +121,10 @@ fn fingerprint(s: &EngineState) -> u64 {
         s.confirmation_probe,
         s.no_farmable,
         s.sticky_active_drop_id,
-        s.inventory_fetch_queued,
+        (s.inventory_fetch_queued, s.inventory_fetch_in_flight),
         s.watching_since,
         s.claim_probe_last_at,
+        s.timers,
     )
     .hash(&mut h);
     h.finish()
@@ -193,6 +223,7 @@ fn run_effects(s: &mut EngineState, d: &Derived, now: i64, out: &mut Settled) {
         now,
         out,
     );
+    super::timers::timer_effects(s, watching.as_ref(), now, out);
 }
 
 /// `usePriorityOrchestration` effects.
