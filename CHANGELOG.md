@@ -30,6 +30,7 @@ GitHub Release (which the app's update history shows) is built from that section
 
 - If Twitch cannot be reached when DropPilot starts, it tries again after two minutes instead of an
   hour.
+- A channel switch shows up once in the activity list, not again and again.
 
 ## [4.2.3] - 2026-12-16
 
