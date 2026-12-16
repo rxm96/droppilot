@@ -3,6 +3,7 @@
 //! See `docs/watch-engine.md`. The orchestration loop that drives these comes later.
 
 pub mod channels;
+pub mod claim;
 pub mod farm_plan;
 pub mod policy;
 pub mod rules;
