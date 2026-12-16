@@ -1,0 +1,482 @@
+//! Step 4 of the engine loop: the tokio task that owns the `EngineState`.
+//!
+//! It feeds every input (UI commands, network results, tracker diffs, PubSub
+//! events) into the pure engine, settles it, runs the `Io` the engine asks for
+//! and sleeps until the next timer deadline. All network work goes through the
+//! `EngineIo` trait, so tests can drive the loop with fake data and paused time.
+//! Not started by the app yet (that is phase 4).
+
+use std::future::Future;
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures_util::future::BoxFuture;
+use tokio::sync::{broadcast, mpsc};
+
+use super::claim::{
+    auto_claim_from_inventory, claim_from_drop_claim_event, ClaimEvent, ClaimPayload,
+};
+use super::commands::{apply_command, Command};
+use super::effects::{settle, EngineLog, Io, Notice, Settled};
+use super::inputs::{
+    channels_diff_pushed, channels_fetched, claim_events, drop_progress_polled, inventory_fetched,
+    user_pubsub_event, watch_ping_done,
+};
+use super::state::{derive, EngineState};
+use super::timers::next_wake;
+use super::Watching;
+use crate::twitch::errors::TwitchResult;
+use crate::twitch::service::{
+    ChannelInfo, ClaimResult, DropProgress, InventoryBundle, TwitchService,
+};
+use crate::twitch::tracker::{ChannelTracker, DiffEvent};
+use crate::twitch::user_pubsub::{UserPubSub, UserPubSubEvent};
+
+/// The network side of the engine.
+pub trait EngineIo: Send + Sync + 'static {
+    fn fetch_inventory(&self) -> BoxFuture<'_, TwitchResult<InventoryBundle>>;
+    fn fetch_channels(&self, game: String) -> BoxFuture<'_, TwitchResult<Vec<ChannelInfo>>>;
+    fn clear_tracker(&self);
+    fn watch_ping(&self, login: String) -> BoxFuture<'_, TwitchResult<()>>;
+    fn drop_progress(&self, channel_id: String) -> BoxFuture<'_, Option<DropProgress>>;
+    fn claim(&self, payload: ClaimPayload) -> BoxFuture<'_, TwitchResult<ClaimResult>>;
+}
+
+/// Milliseconds since the Unix epoch (a clock tests can replace).
+pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
+
+/// Wall clock that follows tokio's clock, so tests with paused time can skip ahead.
+pub fn tokio_clock() -> Clock {
+    let start = tokio::time::Instant::now();
+    let base = chrono::Utc::now().timestamp_millis();
+    Arc::new(move || base + start.elapsed().as_millis() as i64)
+}
+
+#[derive(Debug)]
+pub enum Input {
+    Command(Command),
+    InventoryFetched(TwitchResult<InventoryBundle>),
+    ChannelsFetched {
+        game: String,
+        request_id: u64,
+        result: TwitchResult<Vec<ChannelInfo>>,
+    },
+    WatchPingDone {
+        key: String,
+        result: TwitchResult<()>,
+    },
+    DropProgressPolled {
+        channel_id: String,
+        progress: Option<DropProgress>,
+    },
+    ClaimEvents(Vec<ClaimEvent>),
+}
+
+/// A small view of the state after each settle; phase 4 grows this into the UI snapshot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EngineView {
+    pub watching: Option<Watching>,
+    pub target_game: String,
+    pub auto_select_enabled: bool,
+    pub inventory_ready: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct EngineUpdate {
+    pub view: EngineView,
+    pub notices: Vec<Notice>,
+    pub logs: Vec<EngineLog>,
+}
+
+/// Handle to the running engine task. Dropping it stops the task.
+pub struct EngineHandle {
+    tx: mpsc::UnboundedSender<Input>,
+}
+
+impl EngineHandle {
+    pub fn send(&self, cmd: Command) {
+        let _ = self.tx.send(Input::Command(cmd));
+    }
+}
+
+/// Live event sources; `None` where there is none (tests, logged out).
+#[derive(Default)]
+pub struct Sources {
+    pub diffs: Option<broadcast::Receiver<DiffEvent>>,
+    pub pubsub: Option<broadcast::Receiver<UserPubSubEvent>>,
+}
+
+/// Starts the engine task. Must be called inside a tokio runtime.
+pub fn spawn(
+    state: EngineState,
+    io: Arc<dyn EngineIo>,
+    sources: Sources,
+    clock: Clock,
+) -> (EngineHandle, mpsc::UnboundedReceiver<EngineUpdate>) {
+    let (tx, rx) = mpsc::unbounded_channel();
+    let (updates_tx, updates) = mpsc::unbounded_channel();
+    let runner = Runner {
+        state,
+        io,
+        clock,
+        results: tx.downgrade(),
+        updates: updates_tx,
+    };
+    tokio::spawn(runner.run(rx, sources));
+    (EngineHandle { tx }, updates)
+}
+
+struct Runner {
+    state: EngineState,
+    io: Arc<dyn EngineIo>,
+    clock: Clock,
+    /// Weak, so the task ends once the handle is dropped even with requests in flight.
+    results: mpsc::WeakUnboundedSender<Input>,
+    updates: mpsc::UnboundedSender<EngineUpdate>,
+}
+
+/// Next item of an optional broadcast source; pends forever when there is none.
+async fn recv_opt<T: Clone>(rx: &mut Option<broadcast::Receiver<T>>) -> T {
+    loop {
+        let Some(r) = rx.as_mut() else {
+            return std::future::pending().await;
+        };
+        match r.recv().await {
+            Ok(v) => return v,
+            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+            Err(broadcast::error::RecvError::Closed) => *rx = None,
+        }
+    }
+}
+
+impl Runner {
+    async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Input>, mut sources: Sources) {
+        let mut pending = Settled::default();
+        loop {
+            let now = (self.clock)();
+            self.step(now, std::mem::take(&mut pending));
+            let wake = next_wake(&self.state, &derive(&self.state, now));
+            let sleep = wake.map(|at| Duration::from_millis((at - now).max(0) as u64));
+            tokio::select! {
+                input = rx.recv() => {
+                    let Some(input) = input else { break };
+                    self.apply(input, (self.clock)(), &mut pending);
+                }
+                diff = recv_opt(&mut sources.diffs) => {
+                    channels_diff_pushed(&mut self.state, &diff, (self.clock)());
+                }
+                ev = recv_opt(&mut sources.pubsub) => {
+                    user_pubsub_event(&mut self.state, &ev, (self.clock)(), &mut pending);
+                }
+                _ = tokio::time::sleep(sleep.unwrap_or_default()), if sleep.is_some() => {}
+            }
+        }
+    }
+
+    fn apply(&mut self, input: Input, now: i64, out: &mut Settled) {
+        let s = &mut self.state;
+        match input {
+            Input::Command(cmd) => apply_command(s, cmd, now, out),
+            Input::InventoryFetched(result) => inventory_fetched(s, result, now, out),
+            Input::ChannelsFetched {
+                game,
+                request_id,
+                result,
+            } => channels_fetched(s, &game, request_id, result, now, out),
+            Input::WatchPingDone { key, result } => watch_ping_done(s, &key, result, now, out),
+            Input::DropProgressPolled {
+                channel_id,
+                progress,
+            } => drop_progress_polled(s, &channel_id, progress, now, out),
+            Input::ClaimEvents(events) => claim_events(s, events, out),
+        }
+    }
+
+    /// Settles the engine, runs its Io and reports what changed.
+    fn step(&mut self, now: i64, mut out: Settled) {
+        let settled = settle(&mut self.state, now);
+        out.io.extend(settled.io);
+        out.notices.extend(settled.notices);
+        out.logs.extend(settled.logs);
+        for io in out.io.drain(..) {
+            self.dispatch(io, now);
+        }
+        let d = derive(&self.state, now);
+        let _ = self.updates.send(EngineUpdate {
+            view: EngineView {
+                watching: self.state.watching.clone(),
+                target_game: d.display_target_game,
+                auto_select_enabled: self.state.auto_select_enabled,
+                inventory_ready: self.state.inventory_ready(),
+            },
+            notices: out.notices,
+            logs: out.logs,
+        });
+    }
+
+    /// Runs `fut` in the background and feeds its result back as an input.
+    fn background<F>(&self, fut: F)
+    where
+        F: Future<Output = Input> + Send + 'static,
+    {
+        let results = self.results.clone();
+        tokio::spawn(async move {
+            let input = fut.await;
+            if let Some(tx) = results.upgrade() {
+                let _ = tx.send(input);
+            }
+        });
+    }
+
+    fn dispatch(&self, io: Io, now: i64) {
+        let net = self.io.clone();
+        match io {
+            Io::FetchInventory { .. } => {
+                self.background(async move { Input::InventoryFetched(net.fetch_inventory().await) })
+            }
+            Io::FetchChannels {
+                game, request_id, ..
+            } => self.background(async move {
+                let result = net.fetch_channels(game.clone()).await;
+                Input::ChannelsFetched {
+                    game,
+                    request_id,
+                    result,
+                }
+            }),
+            Io::ClearTracker => net.clear_tracker(),
+            Io::WatchPing { login, .. } => {
+                let key = self.state.timers.ping_key.clone();
+                self.background(async move {
+                    let result = net.watch_ping(login).await;
+                    Input::WatchPingDone { key, result }
+                })
+            }
+            Io::DropProgress { channel_id } => self.background(async move {
+                let progress = net.drop_progress(channel_id.clone()).await;
+                Input::DropProgressPolled {
+                    channel_id,
+                    progress,
+                }
+            }),
+            Io::AutoClaim { items } => {
+                let engine = self.state.claim_engine.clone();
+                let clock = self.clock.clone();
+                self.background(async move {
+                    let claim = |p| net.claim(p);
+                    let events =
+                        auto_claim_from_inventory(&engine, &items, now, || clock(), claim).await;
+                    Input::ClaimEvents(events)
+                })
+            }
+            Io::ClaimFromEvent { event, item } => {
+                let engine = self.state.claim_engine.clone();
+                let clock = self.clock.clone();
+                self.background(async move {
+                    let claim = |p| net.claim(p);
+                    let events = claim_from_drop_claim_event(
+                        &engine,
+                        &event,
+                        item.as_deref(),
+                        now,
+                        || clock(),
+                        claim,
+                    )
+                    .await;
+                    Input::ClaimEvents(events)
+                })
+            }
+        }
+    }
+}
+
+/// `EngineIo` backed by the real Twitch layer.
+pub struct LiveIo {
+    pub service: Arc<TwitchService>,
+    pub tracker: Option<Arc<ChannelTracker>>,
+}
+
+impl LiveIo {
+    /// Event sources of the live tracker and the user PubSub.
+    pub fn sources(&self, pubsub: Option<&UserPubSub>) -> Sources {
+        Sources {
+            diffs: self.tracker.as_ref().map(|t| t.subscribe()),
+            pubsub: pubsub.map(|p| p.subscribe()),
+        }
+    }
+}
+
+impl EngineIo for LiveIo {
+    fn fetch_inventory(&self) -> BoxFuture<'_, TwitchResult<InventoryBundle>> {
+        Box::pin(self.service.inventory_bundle())
+    }
+
+    fn fetch_channels(&self, game: String) -> BoxFuture<'_, TwitchResult<Vec<ChannelInfo>>> {
+        Box::pin(async move {
+            match &self.tracker {
+                Some(t) => t.channels_for_game(&game).await,
+                None => self.service.channels_for_game(&game).await,
+            }
+        })
+    }
+
+    fn clear_tracker(&self) {
+        if let Some(t) = &self.tracker {
+            t.clear_tracked_channels();
+        }
+    }
+
+    fn watch_ping(&self, login: String) -> BoxFuture<'_, TwitchResult<()>> {
+        Box::pin(async move { self.service.send_watch_ping(&login).await })
+    }
+
+    fn drop_progress(&self, channel_id: String) -> BoxFuture<'_, Option<DropProgress>> {
+        Box::pin(async move { self.service.drop_progress(&channel_id).await })
+    }
+
+    fn claim(&self, p: ClaimPayload) -> BoxFuture<'_, TwitchResult<ClaimResult>> {
+        Box::pin(async move {
+            self.service
+                .claim_drop(
+                    p.drop_instance_id.as_deref(),
+                    p.drop_id.as_deref(),
+                    p.campaign_id.as_deref(),
+                )
+                .await
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::rules::test_support::raw_item;
+    use crate::engine::state::{AuthStatus, EngineSettings};
+    use serde_json::json;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Default)]
+    struct FakeIo {
+        inventory_calls: AtomicUsize,
+        channel_calls: AtomicUsize,
+        pings: AtomicUsize,
+        polls: AtomicUsize,
+    }
+
+    impl EngineIo for FakeIo {
+        fn fetch_inventory(&self) -> BoxFuture<'_, TwitchResult<InventoryBundle>> {
+            self.inventory_calls.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async {
+                Ok(InventoryBundle {
+                    items: vec![raw_item(json!({"id": "a", "game": "A", "title": "a",
+                        "requiredMinutes": 60, "earnedMinutes": 10, "status": "progress",
+                        "linked": true, "campaignId": "c-a"}))],
+                    campaigns: vec![],
+                })
+            })
+        }
+
+        fn fetch_channels(&self, game: String) -> BoxFuture<'_, TwitchResult<Vec<ChannelInfo>>> {
+            self.channel_calls.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                Ok(vec![ChannelInfo {
+                    id: "x".into(),
+                    login: "x".into(),
+                    display_name: "X".into(),
+                    game,
+                    ..Default::default()
+                }])
+            })
+        }
+
+        fn clear_tracker(&self) {}
+
+        fn watch_ping(&self, _login: String) -> BoxFuture<'_, TwitchResult<()>> {
+            self.pings.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async { Ok(()) })
+        }
+
+        fn drop_progress(&self, _channel_id: String) -> BoxFuture<'_, Option<DropProgress>> {
+            self.polls.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async { None })
+        }
+
+        fn claim(&self, _p: ClaimPayload) -> BoxFuture<'_, TwitchResult<ClaimResult>> {
+            Box::pin(async {
+                Ok(ClaimResult {
+                    ok: true,
+                    status: "ELIGIBLE_FOR_ALL".into(),
+                    claim_id: "c".into(),
+                })
+            })
+        }
+    }
+
+    async fn wait_for(
+        updates: &mut mpsc::UnboundedReceiver<EngineUpdate>,
+        pred: impl Fn(&EngineUpdate) -> bool,
+    ) -> EngineUpdate {
+        loop {
+            let u = updates.recv().await.expect("engine stopped");
+            if pred(&u) {
+                return u;
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn login_to_watching_and_pinging() {
+        let io = Arc::new(FakeIo::default());
+        let (handle, mut updates) = spawn(
+            EngineState::new(EngineSettings::default()),
+            io.clone(),
+            Sources::default(),
+            tokio_clock(),
+        );
+        handle.send(Command::SetAuth(AuthStatus::Ok));
+        let u = wait_for(&mut updates, |u| u.view.watching.is_some()).await;
+        assert_eq!(u.view.watching.unwrap().id, "x");
+        assert_eq!(u.view.target_game, "A");
+        assert_eq!(io.inventory_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(io.channel_calls.load(Ordering::SeqCst), 1);
+
+        // One minute later: about three pings (every 18-22 s) and progress polls ran.
+        tokio::time::sleep(Duration::from_secs(61)).await;
+        tokio::task::yield_now().await;
+        let pings = io.pings.load(Ordering::SeqCst);
+        assert!((3..=5).contains(&pings), "pings: {pings}");
+        assert!(io.polls.load(Ordering::SeqCst) >= 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pause_stops_pinging() {
+        let io = Arc::new(FakeIo::default());
+        let (handle, mut updates) = spawn(
+            EngineState::new(EngineSettings::default()),
+            io.clone(),
+            Sources::default(),
+            tokio_clock(),
+        );
+        handle.send(Command::SetAuth(AuthStatus::Ok));
+        wait_for(&mut updates, |u| u.view.watching.is_some()).await;
+        handle.send(Command::Pause);
+        wait_for(&mut updates, |u| u.view.watching.is_none()).await;
+        tokio::task::yield_now().await;
+        let before = io.pings.load(Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_secs(120)).await;
+        assert_eq!(io.pings.load(Ordering::SeqCst), before);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dropping_the_handle_stops_the_task() {
+        let io = Arc::new(FakeIo::default());
+        let (handle, mut updates) = spawn(
+            EngineState::new(EngineSettings::default()),
+            io,
+            Sources::default(),
+            tokio_clock(),
+        );
+        drop(handle);
+        while updates.recv().await.is_some() {}
+    }
+}

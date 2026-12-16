@@ -122,7 +122,8 @@ pub struct EngineState {
     pub inventory_fetched_at: Option<i64>,
     pub progress_anchors: BTreeMap<String, i64>,
     pub inventory_total_minutes: Option<f64>,
-    pub claim_engine: ClaimEngine,
+    /// Shared with the async claim tasks, which lock it only between awaits.
+    pub claim_engine: std::sync::Arc<std::sync::Mutex<ClaimEngine>>,
     pub reconciler: PubSubReconciler,
 
     // watching (useWatchingController, useWatchSessionMeta, useWatchingSince)

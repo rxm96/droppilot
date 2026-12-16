@@ -73,7 +73,10 @@ pub fn apply_command(s: &mut EngineState, cmd: Command, now: i64, out: &mut Sett
                 s.inventory = InventoryState::Idle;
                 s.inventory_fetched_at = None;
                 s.campaigns.clear();
-                s.claim_engine.reset();
+                s.claim_engine
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .reset();
                 s.reconciler.reset();
             } else if !was_linked {
                 request_inventory_fetch(s, true, out);
