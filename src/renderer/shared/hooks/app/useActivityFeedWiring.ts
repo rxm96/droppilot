@@ -9,37 +9,44 @@ import { recordActivity } from "@renderer/shared/utils/activityFeed";
 import type { ActivityEvent } from "@renderer/shared/utils/activityFeed";
 
 type Params = {
-  autoSwitchInfo: AutoSwitchInfo | null;
+  autoSwitch: AutoSwitchInfo | null;
   inventoryChanges: { added: Set<string> };
   inventoryItems: InventoryItem[];
   lastWatchError: ErrorInfo | null;
   watching: WatchingState;
 };
 
+/** Whether this switch was not recorded yet (`lastAt` is the last recorded one). */
+export function isNewSwitch(
+  autoSwitch: AutoSwitchInfo | null,
+  lastAt: number | null,
+): autoSwitch is AutoSwitchInfo {
+  return autoSwitch !== null && autoSwitch.at !== lastAt;
+}
+
 // Activity feed wiring (Sources 2-5). Source 1 (drop-claimed) is recorded by
 // useDropClaimAlerts.
 export function useActivityFeedWiring({
-  autoSwitchInfo,
+  autoSwitch,
   inventoryChanges,
   inventoryItems,
   lastWatchError,
   watching,
 }: Params) {
-  // Source 2: Auto-switch — rising-edge detect (null → truthy with new `at`)
-  const prevAutoSwitchRef = useRef<AutoSwitchInfo | null>(null);
+  // Source 2: Auto-switch — once per `at`. The state keeps the last switch, and the
+  // Tauri window gets a new copy of it with every channel update.
+  const lastSwitchAtRef = useRef<number | null>(null);
   useEffect(() => {
-    const prev = prevAutoSwitchRef.current;
-    prevAutoSwitchRef.current = autoSwitchInfo;
-    if (!autoSwitchInfo) return;
-    if (prev && prev.at === autoSwitchInfo.at) return;
+    if (!isNewSwitch(autoSwitch, lastSwitchAtRef.current)) return;
+    lastSwitchAtRef.current = autoSwitch.at;
     recordActivity({
       kind: "auto-switch",
-      at: autoSwitchInfo.at ?? Date.now(),
-      fromName: autoSwitchInfo.from?.name ?? "",
-      toName: autoSwitchInfo.to?.name ?? "",
-      reason: autoSwitchInfo.reason ?? "",
+      at: autoSwitch.at,
+      fromName: autoSwitch.from?.name ?? "",
+      toName: autoSwitch.to?.name ?? "",
+      reason: autoSwitch.reason ?? "",
     } as Omit<Extract<ActivityEvent, { kind: "auto-switch" }>, "id">);
-  }, [autoSwitchInfo]);
+  }, [autoSwitch]);
 
   // Source 3: New drops added — rising-edge detect on added set size
   const prevAddedRef = useRef<Set<string> | undefined>(undefined);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { translate } from "@renderer/shared/i18n";
 import type { Language } from "@renderer/shared/i18n";
 import type {
@@ -51,15 +51,7 @@ export function useAlertEffects({
   activeDropInfo,
   watching,
 }: Params) {
-  const [autoSwitchInfo, setAutoSwitchInfo] = useState<AutoSwitchInfo | null>(null);
   const inventoryAlertReadyRef = useRef(false);
-
-  useEffect(() => {
-    if (!autoSwitch) return;
-    setAutoSwitchInfo(autoSwitch);
-    const id = window.setTimeout(() => setAutoSwitchInfo(null), 12000);
-    return () => window.clearTimeout(id);
-  }, [autoSwitch]);
 
   useEffect(() => {
     if (inventory.status !== "ready") return;
@@ -104,17 +96,17 @@ export function useAlertEffects({
   }, [language, notify, watchStats.lastError]);
 
   useEffect(() => {
-    if (!autoSwitchInfo) return;
-    const from = autoSwitchInfo.from?.name ?? translate(language, "alerts.misc.unknownChannel");
-    const to = autoSwitchInfo.to?.name ?? translate(language, "alerts.misc.unknownChannel");
+    if (!autoSwitch) return;
+    const from = autoSwitch.from?.name ?? translate(language, "alerts.misc.unknownChannel");
+    const to = autoSwitch.to?.name ?? translate(language, "alerts.misc.unknownChannel");
     notify({
       type: "auto-switch",
-      key: `auto-switch:${autoSwitchInfo.at}`,
+      key: `auto-switch:${autoSwitch.at}`,
       title: translate(language, "alerts.title.autoSwitch"),
       body: translate(language, "alerts.body.autoSwitch", { from, to }),
       dedupeMs: 30_000,
     });
-  }, [autoSwitchInfo, language, notify]);
+  }, [autoSwitch, language, notify]);
 
   useEffect(() => {
     if (!watching) return;
@@ -134,6 +126,4 @@ export function useAlertEffects({
       dedupeMs: 24 * 60 * 60 * 1000,
     });
   }, [activeDropInfo, alertsDropEndingMinutes, language, notify, watching]);
-
-  return { autoSwitchInfo };
 }

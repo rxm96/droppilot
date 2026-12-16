@@ -466,7 +466,7 @@ export function useAppModel() {
     manualWatchOverride,
   });
 
-  const { autoSwitchInfo } = useAlertEffects({
+  useAlertEffects({
     language,
     notify,
     alertsDropEndingMinutes,
@@ -480,7 +480,7 @@ export function useAppModel() {
   });
 
   useActivityFeedWiring({
-    autoSwitchInfo,
+    autoSwitch,
     inventoryChanges,
     inventoryItems,
     lastWatchError: watchStats.lastError,
