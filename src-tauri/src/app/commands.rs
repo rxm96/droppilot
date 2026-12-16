@@ -285,24 +285,27 @@ pub fn open_external(url: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn webhook_send(url: String, body: Value) -> Value {
-    if url.trim().is_empty() {
-        return json!({"ok": false, "status": 0, "error": "Missing url"});
-    }
-    let res = reqwest::Client::new()
-        .post(&url)
-        .timeout(std::time::Duration::from_secs(10))
-        .json(&body)
-        .send()
-        .await;
-    match res {
-        Ok(r) => json!({"ok": r.status().is_success(), "status": r.status().as_u16()}),
-        Err(e) => json!({"ok": false, "status": 0, "error": e.to_string()}),
-    }
+    super::webhook::send(&url, &body).await
 }
 
+#[derive(serde::Deserialize)]
+pub struct NotifyPayload {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    body: Option<String>,
+}
+
+/// The settings page's test notification; real alerts come from `alerts.rs`.
 #[tauri::command]
-pub fn app_notify() -> Value {
-    json!({"ok": false, "message": "Notifications not supported yet"})
+pub fn app_notify(app: AppHandle, payload: NotifyPayload) -> Value {
+    if payload.title.is_empty() {
+        return json!({"ok": false, "message": "Missing title"});
+    }
+    match super::alerts::show(&app, &payload.title, payload.body.as_deref().unwrap_or("")) {
+        Ok(()) => json!({"ok": true}),
+        Err(message) => json!({"ok": false, "message": message}),
+    }
 }
 
 /// Brings the main window back (from the tray) or creates it.

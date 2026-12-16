@@ -5,6 +5,7 @@ import {
   type AlertEventType,
 } from "@renderer/shared/domain/alerts/alertRouting";
 import { buildDiscordPayload } from "@renderer/shared/domain/alerts/discordPayload";
+import { isTauri } from "@renderer/shared/platform/tauriBridge";
 
 export type SmartAlertsConfig = {
   alertsEnabled: boolean;
@@ -56,7 +57,9 @@ export function useSmartAlerts(config: SmartAlertsConfig) {
       }
       return;
     }
-    if (!payload.type) return;
+    // Tauri sends every other alert itself (src-tauri/src/app/alerts.rs), so they
+    // also arrive while the window is closed, and only once while it is open.
+    if (!payload.type || isTauri()) return;
 
     const focused = typeof document === "undefined" ? true : document.hasFocus();
     const targets = resolveAlertTargets(payload.type, {

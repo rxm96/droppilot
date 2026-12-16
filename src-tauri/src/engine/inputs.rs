@@ -216,6 +216,7 @@ pub fn watch_ping_done(
             }
             out.log("watch: ping error", json!({"message": err.to_string()}));
             s.watch_stats.last_error = Some(err.to_string());
+            s.watch_stats.last_error_code = err.code();
             s.watch_stats.next_at = now + super::stall::WATCH_INTERVAL_MS;
         }
     }

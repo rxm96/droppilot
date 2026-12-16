@@ -80,6 +80,7 @@ pub enum Notice {
     },
     AuthError(String),
     Claim(super::claim::ClaimEvent),
+    Alert(super::alerts::Alert),
 }
 
 #[derive(Debug, Clone, PartialEq)]

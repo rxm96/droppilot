@@ -2,6 +2,7 @@
 //! `src/renderer/shared/{domain,hooks/watch,hooks/inventory,hooks/priority}`.
 //! See `docs/watch-engine.md`. The orchestration loop that drives these comes later.
 
+pub mod alerts;
 pub mod channels;
 pub mod claim;
 pub mod commands;

@@ -48,10 +48,11 @@ pub fn is_hidden_start<S: AsRef<str>>(args: &[S]) -> bool {
 }
 
 /// Applies the setting to the registry (Windows only; elsewhere a no-op). Dev
-/// builds only with `DROPPILOT_AUTOSTART=1`, so a dev run never points the
-/// user's autostart at a debug exe.
+/// builds and runs on a copy of the data (`DROPPILOT_DATA_DIR`) only with
+/// `DROPPILOT_AUTOSTART=1`, so a test never touches the user's real autostart.
 pub fn apply(enabled: bool) -> Result<(), String> {
-    if cfg!(debug_assertions) && std::env::var("DROPPILOT_AUTOSTART").as_deref() != Ok("1") {
+    let test_run = cfg!(debug_assertions) || std::env::var_os("DROPPILOT_DATA_DIR").is_some();
+    if test_run && std::env::var("DROPPILOT_AUTOSTART").as_deref() != Ok("1") {
         return Ok(());
     }
     #[cfg(windows)]

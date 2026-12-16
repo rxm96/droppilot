@@ -2,11 +2,13 @@
 //! the engine task, and answers the UI's commands (see `commands.rs`). The
 //! engine keeps running while the window is closed (tray).
 
+pub mod alerts;
 pub mod autostart;
 pub mod commands;
 pub mod login;
 pub mod stats;
 pub mod updates;
+pub mod webhook;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -14,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Value};
 use tauri::{window::Color, AppHandle, Emitter};
 
+use crate::engine::alerts::Alert;
 use crate::engine::claim::ClaimEvent;
 use crate::engine::commands::Command;
 use crate::engine::effects::Notice;
@@ -164,10 +167,21 @@ async fn handle_notice(app: &AppHandle, notice: &Notice) {
                     ..Default::default()
                 },
             );
+            alerts::send(
+                app,
+                &Alert::DropClaimed {
+                    title: item.title.clone(),
+                    game: item.game.clone(),
+                },
+            );
             Some(json!({"kind": "drop-claimed", "title": item.title, "game": item.game}))
         }
         Notice::Claim(ClaimEvent::Status(status)) => {
             Some(json!({"kind": "claim-status", "status": status}))
+        }
+        Notice::Alert(alert) => {
+            alerts::send(app, alert);
+            None
         }
         Notice::AuthError(message) => {
             let result = state.service.client().revalidate_session().await;

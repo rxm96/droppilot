@@ -14,6 +14,7 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use tokio::sync::{broadcast, mpsc};
 
+use super::alerts::AlertTracker;
 use super::claim::{
     auto_claim_from_inventory, claim_from_drop_claim_event, ClaimEvent, ClaimPayload,
 };
@@ -135,6 +136,7 @@ pub fn spawn(
     let (updates_tx, updates) = mpsc::unbounded_channel();
     let snapshots = Arc::new(AtomicBool::new(true));
     let runner = Runner {
+        alerts: AlertTracker::default(),
         snapshots: snapshots.clone(),
         state,
         io,
@@ -148,6 +150,7 @@ pub fn spawn(
 
 struct Runner {
     state: EngineState,
+    alerts: AlertTracker,
     io: Arc<dyn EngineIo>,
     clock: Clock,
     /// Weak, so the task ends once the handle is dropped even with requests in flight.
@@ -224,6 +227,8 @@ impl Runner {
             self.dispatch(io, now);
         }
         let d = derive(&self.state, now);
+        let alerts = self.alerts.observe(&self.state, &d);
+        out.notices.extend(alerts.into_iter().map(Notice::Alert));
         let snapshot = self
             .snapshots
             .load(Ordering::Relaxed)

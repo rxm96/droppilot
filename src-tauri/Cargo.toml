@@ -23,6 +23,7 @@ tokio-tungstenite = { version = "0.26", default-features = false, features = ["c
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 semver = "1"
+tauri-plugin-notification = "2"
 
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"

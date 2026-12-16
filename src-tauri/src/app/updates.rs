@@ -33,6 +33,8 @@ struct Inner {
     /// The verified installer, once downloaded.
     installer: Option<Vec<u8>>,
     downloading: bool,
+    /// Version the user was told about, to announce each one once.
+    announced: Option<String>,
     /// Last status sent, so a window opened later can show it.
     status: Option<Value>,
 }
@@ -154,8 +156,29 @@ async fn find_update(app: &AppHandle) -> Result<Option<Found>, String> {
 }
 
 fn publish(app: &AppHandle, status: Value) {
-    app.state::<UpdateState>().lock().status = Some(status.clone());
+    let announce = {
+        let state = app.state::<UpdateState>();
+        let mut inner = state.lock();
+        inner.status = Some(status.clone());
+        announcement(&mut inner.announced, &status)
+    };
+    if let Some((version, downloaded)) = announce {
+        super::alerts::announce_update(app, &version, downloaded);
+    }
     let _ = app.emit(STATUS_EVENT, status);
+}
+
+/// Notify once per found version, and when it is ready to install.
+fn announcement(announced: &mut Option<String>, status: &Value) -> Option<(String, bool)> {
+    let version = status["version"].as_str()?.to_string();
+    match status["status"].as_str()? {
+        "available" if announced.as_ref() != Some(&version) => {
+            *announced = Some(version.clone());
+            Some((version, false))
+        }
+        "downloaded" => Some((version, true)),
+        _ => None,
+    }
 }
 
 /// `{status, version, releaseNotes}`; the bridge turns the raw release body
@@ -389,6 +412,23 @@ mod tests {
             release("v4.2.2", false, false, false)
         ]);
         assert_eq!(pick(list, true), None);
+    }
+
+    #[test]
+    fn a_version_is_announced_once_and_again_when_ready() {
+        let mut seen = None;
+        let found = json!({"status": "available", "version": "5.0.0"});
+        assert_eq!(
+            announcement(&mut seen, &found),
+            Some(("5.0.0".into(), false))
+        );
+        assert_eq!(announcement(&mut seen, &found), None);
+        assert_eq!(announcement(&mut seen, &json!({"status": "none"})), None);
+        let ready = json!({"status": "downloaded", "version": "5.0.0"});
+        assert_eq!(
+            announcement(&mut seen, &ready),
+            Some(("5.0.0".into(), true))
+        );
     }
 
     #[test]

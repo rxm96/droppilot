@@ -107,6 +107,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let open = MenuItem::with_id(app, "open", "Öffnen", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
@@ -133,6 +134,8 @@ fn main() {
                 })
                 .build(app)?;
 
+            // Before the engine starts: its first notices already use it.
+            app.manage(app::alerts::AlertState::default());
             let dir = app::data_dir(app.path().app_data_dir()?);
             // Release builds take over the Electron data once (the marker file keeps
             // it to one run). Dev builds only on request, so a dev run never sets it.

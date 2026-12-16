@@ -148,6 +148,8 @@ pub struct AutoSwitchInfo {
 pub struct WatchStats {
     pub last_ok: i64,
     pub last_error: Option<String>,
+    /// `TwitchError::code` of `last_error`, for a translated alert.
+    pub last_error_code: Option<&'static str>,
     pub next_at: i64,
     pub ok_pings_since_credit: u32,
     /// `watch_ping_key` the loop currently runs for ("" = stopped).
