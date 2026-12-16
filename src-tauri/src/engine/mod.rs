@@ -5,6 +5,7 @@
 pub mod channels;
 pub mod policy;
 pub mod rules;
+pub mod stall;
 pub mod watch_engine;
 
 use crate::twitch::service::InventoryItem;
