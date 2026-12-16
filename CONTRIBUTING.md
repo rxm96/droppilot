@@ -6,17 +6,22 @@ of the codebase, see [`CLAUDE.md`](CLAUDE.md).
 
 ## Prerequisites
 
-- **Node 20+** (CI builds on Node 20).
-- npm (the repo ships a `package-lock.json`).
+- **Node 24** (what CI uses) and npm (the repo ships a `package-lock.json`).
+- For the Windows app: [Rust](https://rustup.rs) (stable) and the
+  [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ## Setup & dev loop
 
 ```bash
 npm install
-npm run dev      # Vite + Electron with hot reload
+npm run tauri:dev   # Windows app (Tauri) with hot reload
+npm run dev         # macOS app (Electron) with hot reload
 ```
 
-- `npm run build` — production build: renderer → `dist/`, main + preload → `dist-electron/`.
+- `npm run tauri:build` — Windows installer. It is signed for the updater, so set
+  `TAURI_SIGNING_PRIVATE_KEY` (make your own key with `npx tauri signer generate`).
+- `npm run build` — Electron build: renderer → `dist/`, main + preload → `dist-electron/`.
+- To try the Windows app on a copy of your data, set `DROPPILOT_DATA_DIR` to that folder.
 - `npm run preview` — preview the built renderer.
 
 ## Quality gates
@@ -27,7 +32,13 @@ Run these before pushing — they mirror what CI enforces:
 npm test               # Vitest, full suite
 npm run lint           # ESLint
 npm run format:check   # Prettier (run `npm run format` to auto-fix)
+npm run typecheck      # tsc on the renderer and the main/preload configs
 npm run build          # must succeed
+
+cd src-tauri           # when you change Rust code
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
 ```
 
 Run a single test while iterating:
@@ -38,16 +49,9 @@ npx vitest run src/shared/releaseHistory.test.ts -t "name" # one test
 npm run test:watch                                         # watch mode
 ```
 
-### Things CI does *not* do (verify locally)
-
-- CI (`.github/workflows/build.yml`) runs **only on pushes to `main` and on `v*`
-  tags — not on pull requests**. A PR gets no automated CI, so run the gates above
-  yourself before merging.
-- CI has **no `tsc --noEmit` step**. Some pre-existing type errors live in the tree
-  and do not block CI; when you run `tsc`, scope the output to the files you changed
-  rather than expecting a globally clean typecheck.
-- ESLint **warnings** do not fail CI (it exits 0 on warnings). Don't add new ones
-  regardless.
+CI runs these on every pull request (`.github/workflows/build.yml` and `tauri.yml`; the
+latter only when something the Windows app is built from changes). Installers are built on
+pushes to `main` and on `v*` tags, not for pull requests.
 
 ## Testing conventions
 
@@ -69,7 +73,11 @@ npm run test:watch                                         # watch mode
 - **IPC:** add network/privileged work as a handler in `src/main/ipc/index.ts`,
   expose it on the `api` object in `src/preload/index.ts`, and call it via
   `window.electronAPI.*`. Because `ElectronAPI = typeof api`, adding to the preload
-  object types it on the renderer automatically — no separate type declaration.
+  object types it on the renderer automatically — no separate type declaration. The Windows
+  app needs the same call as a Tauri command (`src-tauri/src/app/`, registered in `main.rs`),
+  mapped in `src/renderer/shared/platform/tauriBridge.ts`.
+- **Watch engine:** its rules exist twice, in `src-tauri/src/engine` (Windows) and in
+  `src/renderer/shared/hooks` (macOS). Change both.
 
 ## Commits & branches
 
@@ -92,6 +100,7 @@ npm run release:patch     # 4.0.0 -> 4.0.1
 npm run release:minor     # 4.0.x -> 4.1.0
 npm run release:major     # 4.x.x -> 5.0.0
 npm run release:rc:start  # 4.0.0 -> 4.0.1-rc.0
+npm run release:rc:major  # 4.x.x -> 5.0.0-rc.0
 npm run release:rc        # 4.0.1-rc.0 -> 4.0.1-rc.1
 npm run release:test      # prerelease on the test preid (draft)
 ```
@@ -101,11 +110,11 @@ The scripts refuse off `main`, with uncommitted changes, when `main` differs fro
 bullets under `Unreleased`; test builds may have none.
 
 Pushing the `v*` tag triggers CI. It first checks that the tag, `package.json` and
-`CHANGELOG.md` agree. Then it builds Windows + macOS artifacts with electron-builder and
-publishes a GitHub Release whose notes are the changelog section (plus GitHub's PR list).
+`CHANGELOG.md` agree. Then it builds the Windows app with Tauri and the macOS app with
+electron-builder, and publishes a GitHub Release whose notes are the changelog section (plus GitHub's PR list).
 Stable tags publish a normal release; `rc`/`beta`/`alpha` publish a pre-release; `test`
-publishes a draft. Windows clients auto-update per their channel (stable/preview) via
-electron-updater.
+publishes a draft. Windows clients auto-update per their channel (stable/preview):
+version 5 reads `latest.json`, version 4 (Electron) reads `latest.yml` and moves to version 5.
 
 ## Documentation
 
