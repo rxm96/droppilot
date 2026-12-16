@@ -4,7 +4,7 @@
 //!
 //! `mergeChannelList` (keep old object references for React) has no Rust counterpart.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -30,21 +30,22 @@ pub struct Restriction {
     pub logins: Vec<String>,
 }
 
-fn push_unique(list: &mut Vec<String>, value: String) {
-    if !value.is_empty() && !list.contains(&value) {
-        list.push(value);
-    }
+/// Appends the non-empty values that are not in `list` yet, in order. Uses a set:
+/// these lists reach thousands of entries.
+fn extend_unique(list: &mut Vec<String>, values: impl Iterator<Item = String>) {
+    let mut seen: HashSet<String> = list.iter().cloned().collect();
+    list.extend(values.filter(|v| !v.is_empty() && seen.insert(v.clone())));
+}
+
+fn normalize_login(login: &str) -> String {
+    login.trim().to_lowercase()
 }
 
 impl Restriction {
     pub fn new(ids: &[String], logins: &[String]) -> Self {
         let mut r = Self::default();
-        for id in ids {
-            push_unique(&mut r.ids, id.trim().to_string());
-        }
-        for login in logins {
-            push_unique(&mut r.logins, login.trim().to_lowercase());
-        }
+        extend_unique(&mut r.ids, ids.iter().map(|id| id.trim().to_string()));
+        extend_unique(&mut r.logins, logins.iter().map(|l| normalize_login(l)));
         r
     }
 
@@ -70,15 +71,10 @@ impl Restriction {
         })
     }
 
-    pub fn merged_with(&self, other: &Restriction) -> Restriction {
-        let mut r = self.clone();
-        for id in &other.ids {
-            push_unique(&mut r.ids, id.clone());
-        }
-        for login in &other.logins {
-            push_unique(&mut r.logins, login.clone());
-        }
-        r
+    pub fn merged_with(mut self, other: Restriction) -> Restriction {
+        extend_unique(&mut self.ids, other.ids.into_iter());
+        extend_unique(&mut self.logins, other.logins.into_iter());
+        self
     }
 
     pub fn matches_id(&self, id: &str) -> bool {
@@ -87,7 +83,7 @@ impl Restriction {
     }
 
     pub fn matches_login(&self, login: &str) -> bool {
-        let login = login.trim().to_lowercase();
+        let login = normalize_login(login);
         !login.is_empty() && self.logins.contains(&login)
     }
 
@@ -97,13 +93,6 @@ impl Restriction {
 
     pub fn allows_channel(&self, channel: &ChannelInfo) -> bool {
         self.allows(&channel.id, &channel.login)
-    }
-
-    pub fn allows_watching(&self, watching: Option<&Watching>) -> bool {
-        let Some(w) = watching else { return false };
-        let id = w.channel_id.as_deref().unwrap_or(&w.id);
-        let login = w.login.as_deref().unwrap_or(&w.name);
-        self.allows(id, login)
     }
 }
 
@@ -126,6 +115,21 @@ pub fn is_drop_expired(item: &InventoryItem, now: i64) -> bool {
     parse_iso_ms(item.ends_at.as_deref()).is_some_and(|e| e < now)
 }
 
+/// Whether the watched channel may earn this drop. Reads the raw lists instead of
+/// building a `Restriction`, which would copy them.
+fn item_allows(item: &InventoryItem, w: &Watching) -> bool {
+    let ids = item.allowed_channel_ids.as_deref().unwrap_or(&[]);
+    let logins = item.allowed_channel_logins.as_deref().unwrap_or(&[]);
+    let filled = |list: &[String]| list.iter().any(|v| !v.trim().is_empty());
+    if !filled(ids) && !filled(logins) {
+        return true;
+    }
+    let id = w.channel_id.as_deref().unwrap_or(&w.id).trim();
+    let login = normalize_login(w.login.as_deref().unwrap_or(&w.name));
+    (!id.is_empty() && ids.iter().any(|v| v.trim() == id))
+        || (!login.is_empty() && logins.iter().any(|v| normalize_login(v) == login))
+}
+
 /// `InventoryDrop.canProgressOnWatchingChannel`.
 pub fn can_progress_on_watching(
     item: &InventoryItem,
@@ -133,9 +137,7 @@ pub fn can_progress_on_watching(
     target_game: &str,
 ) -> bool {
     match watching {
-        Some(w) if same_game_name(&w.game, target_game) => {
-            Restriction::from_item(item).allows_watching(Some(w))
-        }
+        Some(w) if same_game_name(&w.game, target_game) => item_allows(item, w),
         _ => false,
     }
 }
@@ -155,16 +157,26 @@ pub fn build_channel_allowlist(
     }
     let mut combined = Restriction::default();
     let mut saw_actionable = false;
+    let mut last: Option<&InventoryItem> = None;
     for wc in items {
         if wc.item.game != game || !can_earn_drop(&wc.item, Some(wc.category), allow_upcoming) {
             continue;
         }
         saw_actionable = true;
+        // The drops of a campaign usually carry the same list.
+        let same_lists = last.is_some_and(|l| {
+            l.allowed_channel_ids == wc.item.allowed_channel_ids
+                && l.allowed_channel_logins == wc.item.allowed_channel_logins
+        });
+        if same_lists {
+            continue;
+        }
+        last = Some(&wc.item);
         let r = Restriction::from_item(&wc.item);
         if !r.has_constraints() {
             return None;
         }
-        combined = combined.merged_with(&r);
+        combined = combined.merged_with(r);
     }
     if saw_actionable {
         combined.to_allowlist()
@@ -512,9 +524,17 @@ mod tests {
             game: "Game".into(),
             ..Default::default()
         };
-        assert!(Restriction::new(&s(&["chan-1"]), &[]).allows_watching(Some(&w)));
+        let drop = |ids: &[&str], logins: &[&str]| InventoryItem {
+            allowed_channel_ids: Some(s(ids).into()),
+            allowed_channel_logins: Some(s(logins).into()),
+            ..Default::default()
+        };
+        assert!(item_allows(&drop(&[" chan-1 "], &[]), &w));
+        assert!(item_allows(&drop(&[], &[" ALPHA"]), &w));
+        assert!(item_allows(&drop(&[" "], &[]), &w));
+        assert!(!item_allows(&drop(&["chan-2"], &["beta"]), &w));
         let merged = Restriction::from_allowlist(Some(&al(&["1"], &["alpha"])))
-            .merged_with(&Restriction::new(&s(&["2", "1"]), &s(&["beta", "alpha"])));
+            .merged_with(Restriction::new(&s(&["2", "1"]), &s(&["beta", "alpha"])));
         assert!(merged.matches_id("2") && merged.matches_login("beta"));
         assert_eq!(
             merged.to_allowlist(),

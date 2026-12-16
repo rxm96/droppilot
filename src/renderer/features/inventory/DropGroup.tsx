@@ -81,7 +81,7 @@ type RowProps = Pick<
   onToggle: (id: string) => void;
 };
 
-function Row({ row, code, open, onToggle, ...detailsProps }: RowProps) {
+const Row = React.memo(function Row({ row, code, open, onToggle, ...detailsProps }: RowProps) {
   const { t } = useI18n();
   const detailsId = React.useId();
   const pct = row.required > 0 ? Math.min(100, Math.round((row.watched / row.required) * 100)) : 0;
@@ -173,10 +173,10 @@ function Row({ row, code, open, onToggle, ...detailsProps }: RowProps) {
       )}
     </>
   );
-}
+});
 
 /** One game: header (tile, name, rank, campaign, ends in, actions) and its drops. */
-export function DropGroup({
+export const DropGroup = React.memo(function DropGroup({
   group,
   openDropId,
   onToggleDrop,
@@ -203,7 +203,8 @@ export function DropGroup({
   return (
     <section
       aria-labelledby={headingId}
-      className="overflow-hidden rounded-[var(--dp-radius-xl)] border border-[color:var(--dp-border)] bg-[color:var(--dp-bg-elevated)]"
+      // Groups outside the window are not laid out or painted.
+      className="overflow-hidden rounded-[var(--dp-radius-xl)] border border-[color:var(--dp-border)] bg-[color:var(--dp-bg-elevated)] [contain-intrinsic-size:auto_320px] [content-visibility:auto]"
     >
       <header className="flex flex-wrap items-center gap-3 border-b border-[color:var(--dp-border)] px-[18px] py-3">
         <GameTile url={group.imageUrl} code={group.code} size={30} />
@@ -258,4 +259,4 @@ export function DropGroup({
       </table>
     </section>
   );
-}
+});

@@ -30,6 +30,8 @@ fn auth_message(err: &TwitchError) -> Option<String> {
     }
 }
 
+const INVENTORY_RETRY_MS: i64 = 2 * 60_000;
+
 /// A finished `Io::FetchInventory`.
 pub fn inventory_fetched(
     s: &mut EngineState,
@@ -59,6 +61,10 @@ pub fn inventory_fetched(
                     code: err.code().map(str::to_string),
                     items: (!prev_items.is_empty()).then_some(prev_items),
                 };
+                // Nothing is farmed without an inventory, so do not wait for the hourly
+                // refresh: started with Windows, the first try often has no network yet.
+                let retry = now + INVENTORY_RETRY_MS;
+                s.timers.refresh_next_at = s.timers.refresh_next_at.min(retry);
             }
         }
         Ok(bundle) => {
@@ -151,8 +157,8 @@ pub fn channels_fetched(
     finish(s);
 }
 
-/// A tracker push (`onChannelsDiff`). Viewer-only diffs are applied right away
-/// here; the 350 ms batching of the renderer only saved re-renders.
+/// A tracker push (`onChannelsDiff`). The engine loop collects viewer-only diffs
+/// before they get here (`runtime.rs`).
 pub fn channels_diff_pushed(s: &mut EngineState, diff: &DiffEvent, now: i64) {
     let d = derive(s, now);
     let watching = s.watching.clone();

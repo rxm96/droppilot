@@ -10,11 +10,12 @@ import { ChevronDown } from "@renderer/shared/lib/icons";
 import { cn } from "@renderer/shared/lib/utils";
 import { resolveErrorMessage } from "@renderer/shared/utils/errors";
 import { useI18n } from "@renderer/shared/i18n";
-import { buildDropsView } from "./dropsModel";
+import { buildDropsView, type DropsGroup } from "./dropsModel";
 import { useInventoryViewState } from "./useInventoryViewState";
 import { DropsHeader } from "./DropsHeader";
 import { DropsFilter } from "./DropsFilter";
-import { DropGroup } from "./DropGroup";
+import { DropGroup, type DropGroupProps } from "./DropGroup";
+import { useProgressiveGroups } from "./progressiveGroups";
 
 type InventoryProps = {
   inventory: InventoryState;
@@ -34,6 +35,14 @@ type InventoryProps = {
   onAddPriorityGame: (game: string) => void;
   onOpenAccountLink: (url?: string) => void;
 };
+
+type GroupListProps = Omit<DropGroupProps, "group"> & { groups: DropsGroup[] };
+
+function GroupList({ groups, ...groupProps }: GroupListProps) {
+  return useProgressiveGroups(groups).map((group) => (
+    <DropGroup key={group.game} group={group} {...groupProps} />
+  ));
+}
 
 /** The drops view: every drop, grouped by game in farm order. */
 export function InventoryView({
@@ -122,9 +131,8 @@ export function InventoryView({
           {emptyMessage}
         </div>
       ) : (
-        view.groups.map((group) => (
-          <DropGroup key={group.game} group={group} actions {...groupProps} />
-        ))
+        // A new filter starts over with the first screen.
+        <GroupList key={filter} groups={view.groups} actions {...groupProps} />
       )}
 
       {view.expired.length > 0 && (
@@ -142,10 +150,7 @@ export function InventoryView({
             />
             {t("drops.expired.toggle", { count: view.expiredCount })}
           </button>
-          {state.expiredOpen &&
-            view.expired.map((group) => (
-              <DropGroup key={group.game} group={group} actions={false} {...groupProps} />
-            ))}
+          {state.expiredOpen && <GroupList groups={view.expired} actions={false} {...groupProps} />}
         </section>
       )}
 

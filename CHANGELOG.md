@@ -4,20 +4,27 @@ What changed in DropPilot, for the people who use it. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-Every change users notice gets a short line under `## [Unreleased]`, in the pull request that
-makes it, under `### Added`, `### Changed`, `### Fixed` or `### Removed`. Write what users see,
-not how the code changed. `npm run release:*` moves the lines under the next version, and the
-GitHub Release (which the app's update history shows) is built from that section.
-
-## [Unreleased]
+Every change users notice gets a short line under `## [Unreleased]
 
 ### Changed
 
-- DropPilot for Windows is rebuilt and much lighter: about 30 MB of memory in the tray instead of
-  almost 400 MB, and a download of 3 MB instead of 114 MB. Your login, settings and stats move
-  over by themselves, and the old version is removed.
+- **DropPilot for Windows is rewritten in Rust.** It no longer runs on Electron but on Tauri, and
+  the part that picks streams, farms and claims your drops is now a small Rust program.
+- Far less memory: about 15 to 30 MB in the tray instead of almost 400 MB, because the window is
+  really closed there and not just hidden.
+- Hardly any CPU in the tray, and it runs in Windows' efficiency mode.
+- A 3 MB download instead of 114 MB.
+- You switch with a normal update: login, settings and stats move over by themselves, and the old
+  version is removed.
+- The window reacts faster, above all the drops page. The logo no longer moves, which redrew the
+  whole window all the time.
 - Notifications and webhook messages also arrive while the window is closed.
 - Logging in shows the Twitch login first and then the page with your code.
+
+### Fixed
+
+- If Twitch cannot be reached when DropPilot starts, it tries again after two minutes instead of an
+  hour.
 
 ## [4.2.3] - 2026-12-16
 

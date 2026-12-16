@@ -3,26 +3,12 @@ import { cn } from "@renderer/shared/lib/utils";
 
 type LogoProps = React.SVGAttributes<SVGSVGElement> & {
   size?: number;
-  /**
-   * Animate the orbit node circling the center — the "autopilot is running"
-   * feel. Honors prefers-reduced-motion (falls back to a static node).
-   */
-  animated?: boolean;
 };
 
-// Axis-aligned ellipse (in the rotated group's frame) used both as the visible
-// ring and as the motion track for the orbiting node.
-const ORBIT_PATH = "M11 32 a21 8.5 0 1 0 42 0 a21 8.5 0 1 0 -42 0";
 const INK = "#0a0b0d";
 
 export const Logo = React.forwardRef<SVGSVGElement, LogoProps>(
-  ({ className, size = 16, animated = false, ...props }, ref) => {
-    const reduceMotion =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const spin = animated && !reduceMotion;
-
+  ({ className, size = 16, ...props }, ref) => {
     return (
       <svg
         ref={ref}
@@ -66,13 +52,7 @@ export const Logo = React.forwardRef<SVGSVGElement, LogoProps>(
         {/* Tilted orbit: ring + node circling the centre */}
         <g transform="rotate(-28 32 32)">
           <ellipse cx="32" cy="32" rx="21" ry="8.5" fill="none" stroke={INK} strokeWidth="4" />
-          {spin ? (
-            <circle r="3.9" fill={INK}>
-              <animateMotion dur="4.4s" repeatCount="indefinite" path={ORBIT_PATH} />
-            </circle>
-          ) : (
-            <circle cx="53" cy="32" r="3.9" fill={INK} />
-          )}
+          <circle cx="53" cy="32" r="3.9" fill={INK} />
         </g>
 
         {/* Centre node */}

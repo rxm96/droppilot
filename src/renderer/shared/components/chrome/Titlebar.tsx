@@ -109,7 +109,7 @@ export function Titlebar({
     >
       {/* Brand */}
       <div className="flex items-center gap-2">
-        <Logo size={18} animated />
+        <Logo size={18} />
         <span className="font-mono text-[11px] font-medium tracking-[0.04em] text-[color:var(--dp-text-dim)]">
           {title}
         </span>
