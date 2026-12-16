@@ -63,12 +63,16 @@ fn open_main(app: &AppHandle) {
         return;
     }
     // The UI draws its own title bar and window buttons (like the Electron app).
-    let _ = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    let built = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("DropPilot")
         .inner_size(1200.0, 800.0)
         .min_inner_size(900.0, 600.0)
         .decorations(false)
         .build();
+    if let Err(err) = built {
+        eprintln!("[window] could not open: {err}");
+        return;
+    }
     if let Some(state) = app.try_state::<app::AppState>() {
         state.engine.set_snapshots(true);
     }
@@ -76,6 +80,13 @@ fn open_main(app: &AppHandle) {
 
 fn main() {
     let app = tauri::Builder::default()
+        // First plugin, as its docs ask: a second start shows the running app
+        // instead of a second engine watching next to it.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|a| a == "--hidden") {
+                open_main(app);
+            }
+        }))
         .setup(|app| {
             let open = MenuItem::with_id(app, "open", "Öffnen", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
