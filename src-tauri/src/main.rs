@@ -6,6 +6,39 @@
 // Phase 1: storage + Electron import (release builds import on first start).
 #[allow(dead_code)]
 mod storage;
+
+/// Heap accounting for the headless probes (tests only).
+#[cfg(test)]
+pub mod memstat {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    pub static LIVE: AtomicUsize = AtomicUsize::new(0);
+    pub static PEAK: AtomicUsize = AtomicUsize::new(0);
+    pub struct Counting;
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+            let p = System.alloc(l);
+            if !p.is_null() {
+                let now = LIVE.fetch_add(l.size(), Ordering::Relaxed) + l.size();
+                PEAK.fetch_max(now, Ordering::Relaxed);
+            }
+            p
+        }
+        unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+            System.dealloc(p, l);
+            LIVE.fetch_sub(l.size(), Ordering::Relaxed);
+        }
+    }
+    #[global_allocator]
+    static A: Counting = Counting;
+    pub fn mb() -> (f64, f64) {
+        let f = |v: usize| (v as f64 / 1048576.0 * 10.0).round() / 10.0;
+        (
+            f(LIVE.load(Ordering::Relaxed)),
+            f(PEAK.load(Ordering::Relaxed)),
+        )
+    }
+}
 // Phase 2: Twitch layer (GQL client, service, PubSub, tracker).
 #[allow(dead_code)]
 mod twitch;
@@ -36,6 +69,9 @@ fn open_main(app: &AppHandle) {
         .min_inner_size(900.0, 600.0)
         .decorations(false)
         .build();
+    if let Some(state) = app.try_state::<app::AppState>() {
+        state.engine.set_snapshots(true);
+    }
 }
 
 fn main() {
@@ -83,6 +119,8 @@ fn main() {
             }
             let handle = app.handle().clone();
             let state = tauri::async_runtime::block_on(async move { app::start(handle, &dir) });
+            // Snapshots only once a window exists (`open_main` turns them on).
+            state.engine.set_snapshots(false);
             app.manage(state);
             if !std::env::args().any(|a| a == "--hidden") {
                 open_main(app.handle());
@@ -117,7 +155,22 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build app");
 
-    app.run(|_app, event| {
+    app.run(|app, event| {
+        // No window, no UI snapshots: the tray keeps only the engine's own state.
+        if let RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } = &event
+        {
+            if label == "main" {
+                if let Some(state) = app.try_state::<app::AppState>() {
+                    state.engine.set_snapshots(false);
+                    *state.snapshot.lock().unwrap_or_else(|e| e.into_inner()) =
+                        serde_json::Value::Null;
+                }
+            }
+        }
         // Closing the last window destroys its webview; keep the process alive in
         // the tray. Only an explicit exit (tray "Beenden") carries a code.
         if let RunEvent::ExitRequested {

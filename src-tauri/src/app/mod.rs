@@ -107,8 +107,10 @@ pub fn start(app: AppHandle, dir: &Path) -> AppState {
     let handle = app.clone();
     tokio::spawn(async move {
         while let Some(update) = updates.recv().await {
-            *snapshot.lock().unwrap_or_else(|e| e.into_inner()) = update.snapshot.clone();
-            let _ = handle.emit(SNAPSHOT_EVENT, &update.snapshot);
+            if let Some(snap) = update.snapshot {
+                let _ = handle.emit(SNAPSHOT_EVENT, &snap);
+                *snapshot.lock().unwrap_or_else(|e| e.into_inner()) = snap;
+            }
             for notice in &update.notices {
                 handle_notice(&handle, notice).await;
             }

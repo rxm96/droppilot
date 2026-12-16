@@ -7,6 +7,7 @@
 //! Not started by the app yet (that is phase 4).
 
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -55,6 +56,9 @@ pub fn tokio_clock() -> Clock {
 #[derive(Debug)]
 pub enum Input {
     Command(Command),
+    /// Nothing changes; the engine settles once more and reports (used when a
+    /// window opens and needs a fresh snapshot).
+    Refresh,
     InventoryFetched(TwitchResult<InventoryBundle>),
     ChannelsFetched {
         game: String,
@@ -84,8 +88,11 @@ pub struct EngineView {
 #[derive(Debug, Clone)]
 pub struct EngineUpdate {
     pub view: EngineView,
-    /// Full UI state (`snapshot::engine_snapshot`).
-    pub snapshot: serde_json::Value,
+    /// Full UI state (`snapshot::engine_snapshot`), only while a window wants
+    /// it (`EngineHandle::set_snapshots`). It is ~1.5 MB of JSON with the full
+    /// inventory, so building it on every step in the tray cost most of the
+    /// app's memory.
+    pub snapshot: Option<serde_json::Value>,
     pub notices: Vec<Notice>,
     pub logs: Vec<EngineLog>,
 }
@@ -93,11 +100,20 @@ pub struct EngineUpdate {
 /// Handle to the running engine task. Dropping it stops the task.
 pub struct EngineHandle {
     tx: mpsc::UnboundedSender<Input>,
+    snapshots: Arc<AtomicBool>,
 }
 
 impl EngineHandle {
     pub fn send(&self, cmd: Command) {
         let _ = self.tx.send(Input::Command(cmd));
+    }
+
+    /// Whether updates carry the UI snapshot. Turning it on reports one at once.
+    pub fn set_snapshots(&self, on: bool) {
+        let was = self.snapshots.swap(on, Ordering::Relaxed);
+        if on && !was {
+            let _ = self.tx.send(Input::Refresh);
+        }
     }
 }
 
@@ -117,7 +133,9 @@ pub fn spawn(
 ) -> (EngineHandle, mpsc::UnboundedReceiver<EngineUpdate>) {
     let (tx, rx) = mpsc::unbounded_channel();
     let (updates_tx, updates) = mpsc::unbounded_channel();
+    let snapshots = Arc::new(AtomicBool::new(true));
     let runner = Runner {
+        snapshots: snapshots.clone(),
         state,
         io,
         clock,
@@ -125,7 +143,7 @@ pub fn spawn(
         updates: updates_tx,
     };
     tokio::spawn(runner.run(rx, sources));
-    (EngineHandle { tx }, updates)
+    (EngineHandle { tx, snapshots }, updates)
 }
 
 struct Runner {
@@ -135,6 +153,7 @@ struct Runner {
     /// Weak, so the task ends once the handle is dropped even with requests in flight.
     results: mpsc::WeakUnboundedSender<Input>,
     updates: mpsc::UnboundedSender<EngineUpdate>,
+    snapshots: Arc<AtomicBool>,
 }
 
 /// Next item of an optional broadcast source; pends forever when there is none.
@@ -179,6 +198,7 @@ impl Runner {
         let s = &mut self.state;
         match input {
             Input::Command(cmd) => apply_command(s, cmd, now, out),
+            Input::Refresh => {}
             Input::InventoryFetched(result) => inventory_fetched(s, result, now, out),
             Input::ChannelsFetched {
                 game,
@@ -204,7 +224,10 @@ impl Runner {
             self.dispatch(io, now);
         }
         let d = derive(&self.state, now);
-        let snapshot = super::snapshot::engine_snapshot(&self.state, &d);
+        let snapshot = self
+            .snapshots
+            .load(Ordering::Relaxed)
+            .then(|| super::snapshot::engine_snapshot(&self.state, &d));
         let _ = self.updates.send(EngineUpdate {
             snapshot,
             view: EngineView {
@@ -550,12 +573,21 @@ async fn engine_probe() {
     let deadline = tokio::time::sleep(Duration::from_secs(secs));
     tokio::pin!(deadline);
     let mut last_view: Option<EngineView> = None;
+    let mut last_mem = 0u64;
+    let mut updates_seen = 0u64;
     loop {
         tokio::select! {
             _ = &mut deadline => break,
             u = updates.recv() => {
                 let Some(u) = u else { break };
                 let t = started.elapsed().as_secs();
+                updates_seen += 1;
+                if t >= last_mem + 15 {
+                    last_mem = t;
+                    let (live, peak) = crate::memstat::mb();
+                    let snap = u.snapshot.as_ref().and_then(|v| serde_json::to_string(v).ok()).map_or(0, |s| s.len());
+                    println!("[{t:>4}s] mem heap_live={live}MB heap_peak={peak}MB snapshot={}KB updates={updates_seen}", snap / 1024);
+                }
                 if last_view.as_ref() != Some(&u.view) {
                     println!(
                         "[{t:>4}s] target={:?} watching={:?} autoSelect={} inventory={}",
