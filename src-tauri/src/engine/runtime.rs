@@ -480,3 +480,100 @@ mod tests {
         while updates.recv().await.is_some() {}
     }
 }
+
+/// Runs the whole engine headless against Twitch with a real login, to compare
+/// with the Electron app's logs on Windows. Works on a temp copy of
+/// `session.json` and reads `settings.json` read-only. Auto-claim is off unless
+/// `DROPPILOT_PROBE_CLAIM=1`. Runs `DROPPILOT_PROBE_SECS` (default 180) seconds
+/// and prints what the engine does, no tokens:
+/// `DROPPILOT_LEGACY_DIR=%APPDATA%\droppilot cargo test engine_probe -- --ignored --nocapture`
+#[cfg(test)]
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn engine_probe() {
+    use crate::engine::state::{AuthStatus, EngineSettings};
+    use crate::twitch::{client, profile, session, tracker, user_pubsub};
+
+    let legacy = std::path::PathBuf::from(
+        std::env::var("DROPPILOT_LEGACY_DIR").expect("set DROPPILOT_LEGACY_DIR"),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::copy(
+        legacy.join(crate::storage::SESSION_FILE),
+        dir.path().join(crate::storage::SESSION_FILE),
+    )
+    .unwrap();
+    let settings_json = std::fs::read_to_string(legacy.join(crate::storage::SETTINGS_FILE))
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or(serde_json::Value::Null);
+    let mut settings = EngineSettings::from_settings_json(&settings_json);
+    settings.auto_claim = std::env::var("DROPPILOT_PROBE_CLAIM").as_deref() == Ok("1");
+    println!(
+        "settings: {} priority games, obey={}, autoClaim={}",
+        settings.priority_games.len(),
+        settings.obey_priority,
+        settings.auto_claim
+    );
+    let secs: u64 = std::env::var("DROPPILOT_PROBE_SECS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(180);
+
+    let sessions = session::SessionStore::new(dir.path());
+    let client = client::TwitchClient::new(sessions.clone(), profile::ProfileEnv::from_env());
+    println!("revalidate: {:?}", client.revalidate_session().await);
+    let service = Arc::new(TwitchService::new(client));
+    let live = LiveIo {
+        tracker: Some(tracker::ChannelTracker::new(
+            service.clone(),
+            tracker::TrackerOptions::default(),
+        )),
+        service,
+    };
+    let pubsub =
+        user_pubsub::UserPubSub::start(sessions, reqwest::Client::new(), Default::default());
+    let sources = live.sources(Some(&pubsub));
+    let (handle, mut updates) = spawn(
+        EngineState::new(settings),
+        Arc::new(live),
+        sources,
+        tokio_clock(),
+    );
+    handle.send(Command::SetAuth(AuthStatus::Ok));
+
+    let started = std::time::Instant::now();
+    let deadline = tokio::time::sleep(Duration::from_secs(secs));
+    tokio::pin!(deadline);
+    let mut last_view: Option<EngineView> = None;
+    loop {
+        tokio::select! {
+            _ = &mut deadline => break,
+            u = updates.recv() => {
+                let Some(u) = u else { break };
+                let t = started.elapsed().as_secs();
+                if last_view.as_ref() != Some(&u.view) {
+                    println!(
+                        "[{t:>4}s] target={:?} watching={:?} autoSelect={} inventory={}",
+                        u.view.target_game,
+                        u.view.watching.as_ref().map(|w| (&w.name, &w.game)),
+                        u.view.auto_select_enabled,
+                        u.view.inventory_ready
+                    );
+                    last_view = Some(u.view);
+                }
+                for log in &u.logs {
+                    println!("[{t:>4}s] log {}: {}", log.message, log.data);
+                }
+                for n in &u.notices {
+                    println!("[{t:>4}s] notice {n:?}");
+                }
+            }
+        }
+    }
+    let s = pubsub.status();
+    println!(
+        "user pubsub: {:?}, listening={}",
+        s.connection_state, s.listening
+    );
+}

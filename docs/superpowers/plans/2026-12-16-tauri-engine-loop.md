@@ -10,6 +10,13 @@ Stall Recovery, Prioritäten, Ziel-Drops, Farm-Plan, Claim-Engine, Live-Inventar
 Reconciler und kleine Watch-Helfer. Was fehlt, ist der Teil, der heute in React-Hooks
 steckt: Zustand, Timer, Reihenfolge der Effekte.
 
+Update: Schritte 1 bis 5 sind umgesetzt (`state.rs`, `effects.rs`, `timers.rs`,
+`inputs.rs`, `commands.rs`, `runtime.rs`). Die Live-Probe heißt `engine_probe`
+(`DROPPILOT_LEGACY_DIR=%APPDATA%\droppilot cargo test engine_probe -- --ignored --nocapture`,
+Auto-Claim nur mit `DROPPILOT_PROBE_CLAIM=1`, Laufzeit über `DROPPILOT_PROBE_SECS`).
+Sie ist auf Windows noch nicht gelaufen. Bekannte Abweichung: `drop_progress` liefert
+`Option`, also zählen „keine Antwort“ und „keine Sitzung“ beide als „keine Bestätigung“.
+
 ## Idee: React-Semantik nachbauen, nicht neu erfinden
 
 In `useAppModel` hängt alles über Memos und Effekte zusammen. Jede Zustandsänderung

@@ -56,6 +56,48 @@ impl Default for EngineSettings {
     }
 }
 
+impl EngineSettings {
+    /// The engine part of a `settings.json` (same rules as `settingsSchema.ts`:
+    /// wrong types fall back to the default, the refresh pair is clamped).
+    pub fn from_settings_json(v: &serde_json::Value) -> Self {
+        let d = Self::default();
+        let flag = |k: &str, def: bool| v.get(k).and_then(|x| x.as_bool()).unwrap_or(def);
+        let num = |k: &str, def: i64| {
+            v.get(k)
+                .and_then(|x| x.as_f64())
+                .filter(|x| x.is_finite())
+                .map_or(def, |x| x as i64)
+        };
+        let priority_games = v
+            .get("priorityGames")
+            .and_then(|x| x.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|g| g.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let (min, max) = (
+            num("refreshMinMs", d.refresh_min_ms),
+            num("refreshMaxMs", d.refresh_max_ms),
+        );
+        let refresh_min_ms = MIN_REFRESH_SETTING_MS.max(min.min(max));
+        Self {
+            priority_games,
+            obey_priority: flag("obeyPriority", d.obey_priority),
+            auto_claim: flag("autoClaim", d.auto_claim),
+            auto_select: flag("autoSelect", d.auto_select),
+            auto_switch: flag("autoSwitch", d.auto_switch),
+            allow_unlinked_games: flag("allowUnlinkedGames", d.allow_unlinked_games),
+            enable_badges_emotes: flag("enableBadgesEmotes", d.enable_badges_emotes),
+            refresh_min_ms,
+            refresh_max_ms: refresh_min_ms.max(max),
+        }
+    }
+}
+
+const MIN_REFRESH_SETTING_MS: i64 = 3_600_000;
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum AuthStatus {
     #[default]
@@ -329,6 +371,24 @@ mod tests {
     use crate::engine::rules::test_support::raw_item;
     use crate::engine::watch_engine::{reduce, WatchEngineEvent};
     use serde_json::json;
+
+    #[test]
+    fn settings_from_json_follow_the_schema() {
+        let s = EngineSettings::from_settings_json(&json!({
+            "priorityGames": ["A", 3, "B"], "obeyPriority": true, "autoClaim": "yes",
+            "refreshMinMs": 10, "refreshMaxMs": 5_000_000
+        }));
+        assert_eq!(s.priority_games, vec!["A", "B"]);
+        assert!(s.obey_priority && s.auto_claim);
+        assert_eq!((s.refresh_min_ms, s.refresh_max_ms), (3_600_000, 5_000_000));
+        let s =
+            EngineSettings::from_settings_json(&json!({"refreshMinMs": 9e6, "refreshMaxMs": 4e6}));
+        assert_eq!((s.refresh_min_ms, s.refresh_max_ms), (4_000_000, 4_000_000));
+        assert_eq!(
+            EngineSettings::from_settings_json(&json!(null)),
+            EngineSettings::default()
+        );
+    }
 
     fn item(id: &str, game: &str, earned: i64) -> InventoryItem {
         raw_item(
