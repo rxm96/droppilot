@@ -297,17 +297,6 @@ pub async fn webhook_send(url: String, body: Value) -> Value {
     }
 }
 
-/// Updates come with phase 5; until then the UI shows "not available".
-#[tauri::command]
-pub fn app_check_updates() -> Value {
-    json!({"ok": false, "status": "error", "message": "Updates are not available in this build yet"})
-}
-
-#[tauri::command]
-pub fn app_release_history() -> Value {
-    json!({"ok": false, "releases": []})
-}
-
 #[tauri::command]
 pub fn app_notify() -> Value {
     json!({"ok": false, "message": "Notifications not supported yet"})

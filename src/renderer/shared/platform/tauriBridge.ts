@@ -4,6 +4,9 @@ import {
   normalizeSettings,
   type AppSettings,
 } from "../../../shared/settingsSchema";
+import { loadReleaseHistory, type ReleaseCache } from "../../../shared/releaseHistory";
+import { allowsPrereleaseBuilds } from "../../../shared/updateChannels";
+import { normalizeReleaseNotes } from "../../../shared/updateNotes";
 
 /**
  * Builds `window.electronAPI` for the Tauri app, so the UI keeps one API shape
@@ -62,6 +65,64 @@ export function createSettingsApi(invoke: InvokeFn) {
   return { get: load, save, export: load, import: save };
 }
 
+/** Rust hands over GitHub's raw release body; the UI shows its user-facing part. */
+function withUserNotes<T>(status: T): T {
+  if (!status || typeof status !== "object" || !("releaseNotes" in status)) return status;
+  return { ...status, releaseNotes: normalizeReleaseNotes(status.releaseNotes) };
+}
+
+type UpdateStatusHandler = Parameters<ElectronAPI["app"]["onUpdateStatus"]>[0];
+
+/** The update part of `window.electronAPI.app` (`src-tauri/src/app/updates.rs`). */
+export function createUpdatesApi(
+  invoke: InvokeFn,
+  listen: ListenFn,
+  getSettings: () => Promise<AppSettings>,
+) {
+  let cache: ReleaseCache = null;
+  return {
+    checkUpdates: async () => withUserNotes(await invoke("app_check_updates")),
+    downloadUpdate: () => invoke("app_download_update"),
+    installUpdate: () => invoke("app_install_update"),
+    onUpdateStatus: (handler: UpdateStatusHandler) => {
+      let live = false;
+      let stopped = false;
+      const deliver = (payload: unknown) =>
+        handler(withUserNotes(payload) as Parameters<UpdateStatusHandler>[0]);
+      const stop = subscribe(listen, "app/updateStatus", (payload) => {
+        live = true;
+        deliver(payload);
+      });
+      // The app also checks while no window is open: start from what it found.
+      void invoke("app_update_status").then((last) => {
+        if (last && !live && !stopped) deliver(last);
+      });
+      return () => {
+        stopped = true;
+        stop();
+      };
+    },
+    releaseHistory: async () => {
+      const { updateChannel } = await getSettings();
+      const loaded = await loadReleaseHistory({
+        allowPrerelease: allowsPrereleaseBuilds(updateChannel),
+        cache,
+        now: Date.now(),
+        fetchImpl: async () => {
+          const res = (await invoke("app_fetch_releases")) as { status: number; body: unknown };
+          return {
+            ok: res.status >= 200 && res.status < 300,
+            status: res.status,
+            json: async () => res.body,
+          };
+        },
+      });
+      cache = loaded.cache;
+      return loaded.result;
+    },
+  };
+}
+
 export function createTauriApi(invoke: InvokeFn, listen: ListenFn): ElectronAPI {
   const call =
     (channel: string) =>
@@ -75,6 +136,7 @@ export function createTauriApi(invoke: InvokeFn, listen: ListenFn): ElectronAPI 
     (handler: (payload: T) => void) =>
       // Electron's unsubscribe returns the IpcRenderer; callers ignore it.
       subscribe(listen, event, (payload) => handler(payload as T)) as () => never;
+  const settings = createSettingsApi(invoke);
 
   return {
     openExternal: (url: string) =>
@@ -101,7 +163,7 @@ export function createTauriApi(invoke: InvokeFn, listen: ListenFn): ElectronAPI 
       onChannelsDiff: on("twitch/channelsDiff"),
       onUserPubSubEvent: on("twitch/userPubSubEvent"),
     },
-    settings: createSettingsApi(invoke) as unknown as ElectronAPI["settings"],
+    settings: settings as unknown as ElectronAPI["settings"],
     stats: {
       get: call("stats/get"),
       save: call("stats/save"),
@@ -112,12 +174,11 @@ export function createTauriApi(invoke: InvokeFn, listen: ListenFn): ElectronAPI 
       windowControl: (action) => call("app/windowControl")({ action }),
       isMaximized: call("app/isMaximized"),
       onMaximizedChange: on("app/maximizedChange"),
-      checkUpdates: call("app/checkUpdates"),
-      downloadUpdate: call("app/downloadUpdate"),
-      installUpdate: call("app/installUpdate"),
-      onUpdateStatus: on("app/updateStatus"),
+      ...(createUpdatesApi(invoke, listen, settings.get) as unknown as Pick<
+        ElectronAPI["app"],
+        "checkUpdates" | "downloadUpdate" | "installUpdate" | "onUpdateStatus" | "releaseHistory"
+      >),
       getVersion: call("app/getVersion"),
-      releaseHistory: call("app/releaseHistory"),
       notify: call("app/notify"),
     },
     logs: {

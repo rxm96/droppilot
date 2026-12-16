@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createSettingsApi,
   createTauriApi,
+  createUpdatesApi,
   ipcChannelToCommand,
   subscribe,
   type ListenFn,
@@ -62,5 +63,64 @@ describe("createSettingsApi", () => {
     expect(loaded.priorityGames).toEqual(SETTINGS_DEFAULTS.priorityGames);
     await Promise.all([settings.save({ autoClaim: false }), settings.save({ autoSelect: false })]);
     expect(stored).toMatchObject({ obeyPriority: true, autoClaim: false, autoSelect: false });
+  });
+});
+
+describe("createUpdatesApi", () => {
+  const BODY = "## What's new for users\n\n- Faster\n\n## Full changelog\n\n- internal";
+  const getSettings = async () => ({ ...SETTINGS_DEFAULTS, updateChannel: "stable" as const });
+  const setup = (replies: Record<string, unknown>) => {
+    const invoke = vi.fn(async (command: string) => replies[command]);
+    let push: (payload: unknown) => void = () => {};
+    const listen: ListenFn = async (_event, handler) => {
+      push = handler;
+      return () => {};
+    };
+    const api = createUpdatesApi(invoke, listen, getSettings);
+    return { api, invoke, push: (payload: unknown) => push(payload) };
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it("shows only the user-facing notes of a found update", async () => {
+    const { api } = setup({
+      app_check_updates: { ok: true, status: "available", version: "5.0.0", releaseNotes: BODY },
+    });
+    expect(await api.checkUpdates()).toEqual({
+      ok: true,
+      status: "available",
+      version: "5.0.0",
+      releaseNotes: "- Faster",
+    });
+  });
+
+  it("hands a new window what the app found while it was closed", async () => {
+    const { api } = setup({ app_update_status: { status: "downloaded", version: "5.0.0" } });
+    const handler = vi.fn();
+    api.onUpdateStatus(handler);
+    await settle();
+    expect(handler.mock.calls).toEqual([[{ status: "downloaded", version: "5.0.0" }]]);
+  });
+
+  it("does not let the old status overwrite a live one", async () => {
+    const { api, push } = setup({ app_update_status: { status: "available" } });
+    const handler = vi.fn();
+    api.onUpdateStatus(handler);
+    push({ status: "downloading", percent: 1 });
+    await settle();
+    expect(handler.mock.calls).toEqual([[{ status: "downloading", percent: 1 }]]);
+  });
+
+  it("loads the release history through Rust, once", async () => {
+    const release = { tag_name: "v5.0.0", published_at: "2026-12-16T00:00:00Z", body: BODY };
+    const { api, invoke } = setup({ app_fetch_releases: { status: 200, body: [release] } });
+    const first = await api.releaseHistory();
+    expect(first).toMatchObject({ status: "ready", releases: [{ version: "5.0.0" }] });
+    expect(await api.releaseHistory()).toEqual(first);
+    expect(invoke).toHaveBeenCalledOnce();
+  });
+
+  it("reports a GitHub error", async () => {
+    const { api } = setup({ app_fetch_releases: { status: 403, body: null } });
+    expect(await api.releaseHistory()).toEqual({ status: "error", message: "GitHub API 403" });
   });
 });

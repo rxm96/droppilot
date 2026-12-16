@@ -5,6 +5,7 @@
 pub mod commands;
 pub mod login;
 pub mod stats;
+pub mod updates;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

@@ -106,6 +106,7 @@ fn main() {
                 open_main(app);
             }
         }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let open = MenuItem::with_id(app, "open", "Öffnen", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
@@ -152,6 +153,7 @@ fn main() {
             // Snapshots only once a window exists (`open_main` turns them on).
             state.engine.set_snapshots(false);
             app.manage(state);
+            app::updates::start(app.handle());
             if !std::env::args().any(|a| a == "--hidden") {
                 open_main(app.handle());
             }
@@ -177,8 +179,11 @@ fn main() {
             app::commands::app_is_maximized,
             app::commands::app_window_control,
             app::commands::app_ui_ready,
-            app::commands::app_check_updates,
-            app::commands::app_release_history,
+            app::updates::app_check_updates,
+            app::updates::app_download_update,
+            app::updates::app_install_update,
+            app::updates::app_update_status,
+            app::updates::app_fetch_releases,
             app::commands::app_notify,
             app::commands::open_external,
             app::commands::webhook_send,
@@ -201,6 +206,9 @@ fn main() {
                         serde_json::Value::Null;
                 }
             }
+        }
+        if let RunEvent::Exit = event {
+            app::updates::install_on_quit(app);
         }
         // Closing the last window destroys its webview; keep the process alive in
         // the tray. Only an explicit exit (tray "Beenden") carries a code.
