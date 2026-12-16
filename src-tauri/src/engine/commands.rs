@@ -68,6 +68,8 @@ pub fn apply_command(s: &mut EngineState, cmd: Command, now: i64, out: &mut Sett
         Command::SetAuth(status) => {
             let was_linked = s.is_linked();
             s.auth = status;
+            // useAppBootstrap: autopilot follows the setting on every auth change.
+            s.auto_select_enabled = s.settings.auto_select;
             if !s.is_linked() {
                 // useInventory: logged out -> idle inventory; the claim engine forgets.
                 s.inventory = InventoryState::Idle;
@@ -82,7 +84,12 @@ pub fn apply_command(s: &mut EngineState, cmd: Command, now: i64, out: &mut Sett
                 request_inventory_fetch(s, true, out);
             }
         }
-        Command::UpdateSettings(settings) => s.settings = settings,
+        Command::UpdateSettings(settings) => {
+            if settings.auto_select != s.settings.auto_select {
+                s.auto_select_enabled = settings.auto_select;
+            }
+            s.settings = settings;
+        }
         Command::StartWatching(channel) => start_watching(s, &channel, now),
         Command::Pause => {
             s.manual_pick_channel_id = None;
@@ -255,6 +262,23 @@ mod tests {
         assert!(out.io.contains(&Io::FetchInventory {
             force_loading: true
         }));
+    }
+
+    #[test]
+    fn auto_select_follows_the_setting() {
+        let mut s = engine();
+        let mut out = Settled::default();
+        let mut settings = s.settings.clone();
+        settings.auto_select = false;
+        apply_command(&mut s, Command::UpdateSettings(settings), 0, &mut out);
+        assert!(!s.auto_select_enabled);
+        apply_command(&mut s, Command::Resume, 1, &mut out);
+        assert!(s.auto_select_enabled, "resume turns it back on");
+        apply_command(&mut s, Command::SetAuth(AuthStatus::Ok), 2, &mut out);
+        assert!(
+            !s.auto_select_enabled,
+            "a new login follows the setting again"
+        );
     }
 
     #[test]

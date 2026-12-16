@@ -1,10 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { createTauriApi } from "./tauriBridge";
+import { startEngineStore } from "./engineStore";
+import { createTauriApi, type InvokeFn, type ListenFn } from "./tauriBridge";
 
 export function installTauriApi(): void {
-  window.electronAPI = createTauriApi(
-    (command, args) => invoke(command, args),
-    (event, handler) => listen(event, (e) => handler(e.payload)),
-  );
+  const invokeFn: InvokeFn = (command, args) => invoke(command, args);
+  const listenFn: ListenFn = (event, handler) => listen(event, (e) => handler(e.payload));
+  window.electronAPI = createTauriApi(invokeFn, listenFn);
+  startEngineStore(invokeFn, listenFn);
 }

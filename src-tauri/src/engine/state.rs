@@ -218,7 +218,7 @@ impl EngineState {
     pub fn new(settings: EngineSettings) -> Self {
         let key = priority_list_key(&settings.priority_games);
         Self {
-            auto_select_enabled: true,
+            auto_select_enabled: settings.auto_select,
             last_priority_list_key: key,
             settings,
             ..Default::default()
