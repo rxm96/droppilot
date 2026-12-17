@@ -199,6 +199,8 @@ pub struct EngineState {
 
     // stall recovery and target drops
     pub stall_tracker: Option<WatchStallTracker>,
+    /// The channel the log last named as watched.
+    pub logged_watching_id: Option<String>,
     pub confirmation_probe: Option<WatchConfirmationProbe>,
     pub no_farmable: Option<NoFarmableMarker>,
     pub sticky_active_drop_id: Option<String>,
