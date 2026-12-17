@@ -1,6 +1,5 @@
-//! Twitch login in a Tauri window (port of `src/main/auth/index.ts`): device
-//! code flow in a login window, then the twitch.tv cookies of that window go
-//! into the session (proven in the phase-0 spike). The window shows Twitch's
+//! Twitch login in a Tauri window: device code flow in a login window, then the
+//! twitch.tv cookies of that window go into the session. The window shows Twitch's
 //! login form first and the prefilled activate page once the user is signed in:
 //! opened directly, the activate page asks to confirm the code, then for the
 //! login, then for the code again.

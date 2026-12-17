@@ -1,5 +1,5 @@
 import { isDemoShell, useDemoShellSwitch } from "@renderer/shared/platform/demoShell";
-import { isTauri } from "@renderer/shared/platform/tauriBridge";
+import { isTauri } from "@renderer/shared/platform/appApi";
 import type { Language } from "@renderer/shared/i18n";
 import { useEffect, useState } from "react";
 import {
@@ -179,7 +179,7 @@ export function useSettingsStore(): SettingsHook {
 
   const loadSettings = async () => {
     try {
-      const res = await window.electronAPI.settings.get();
+      const res = await window.appApi.settings.get();
       setPriorityGames(res.priorityGames ?? []);
       setObeyPriority(res.obeyPriority ?? false);
       setLanguage(res.language === "en" ? "en" : "de");
@@ -229,7 +229,7 @@ export function useSettingsStore(): SettingsHook {
 
   const persist = async (data: Partial<SettingsData>) => {
     try {
-      const saved = await window.electronAPI.settings.save(data);
+      const saved = await window.appApi.settings.save(data);
       setPriorityGames(saved.priorityGames ?? []);
       setObeyPriority(saved.obeyPriority ?? false);
       setLanguage(saved.language === "en" ? "en" : "de");
@@ -450,7 +450,7 @@ export function useSettingsStore(): SettingsHook {
 
   const exportSettings = async () => {
     try {
-      const res = await window.electronAPI.settings.export();
+      const res = await window.appApi.settings.export();
       const json = JSON.stringify(res, null, 2);
       setSettingsJson(json);
       setSettingsInfo("settings.info.exported");
@@ -470,7 +470,7 @@ export function useSettingsStore(): SettingsHook {
   const importSettings = async () => {
     try {
       const parsed = JSON.parse(settingsJson);
-      const saved = await window.electronAPI.settings.import(parsed);
+      const saved = await window.appApi.settings.import(parsed);
       setPriorityGames(saved.priorityGames ?? []);
       setObeyPriority(saved.obeyPriority ?? false);
       setLanguage(saved.language === "en" ? "en" : "de");

@@ -40,7 +40,7 @@ export function useStats(options: StatsHookOptions = {}) {
   const loadStats = useCallback(async () => {
     setStats((prev) => (prev.status === "ready" ? prev : { status: "loading" }));
     try {
-      const res: unknown = await window.electronAPI.stats.get();
+      const res: unknown = await window.appApi.stats.get();
       if (isIpcErrorResponse(res)) {
         const errInfo = errorInfoFromIpc(res, {
           code: RENDERER_ERROR_CODES.STATS_LOAD_FAILED,
@@ -90,7 +90,7 @@ export function useStats(options: StatsHookOptions = {}) {
         return prev;
       });
       try {
-        const res: unknown = await window.electronAPI.stats.bump(delta);
+        const res: unknown = await window.appApi.stats.bump(delta);
         if (!isStatsData(res)) return;
         setStats({ status: "ready", data: res });
       } catch {
@@ -103,7 +103,7 @@ export function useStats(options: StatsHookOptions = {}) {
   const resetStats = useCallback(async () => {
     if (demoMode) return;
     try {
-      const res: unknown = await window.electronAPI.stats.reset();
+      const res: unknown = await window.appApi.stats.reset();
       if (!isStatsData(res)) {
         setStats({
           status: "error",

@@ -1,6 +1,6 @@
-//! Tauri commands behind `window.electronAPI` (see
-//! `src/renderer/shared/platform/tauriBridge.ts`). Names are the Electron IPC
-//! channels in snake_case; answers keep the Electron shapes.
+//! Tauri commands behind `window.appApi` (see
+//! `src/renderer/shared/platform/appApi.ts`). Names are its
+//! channels in snake_case.
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -309,13 +309,7 @@ pub fn open_external(url: String) -> Result<(), String> {
         c.args(["url.dll,FileProtocolHandler", parsed.as_str()]);
         c
     };
-    #[cfg(target_os = "macos")]
-    let mut cmd = {
-        let mut c = std::process::Command::new("open");
-        c.arg(parsed.as_str());
-        c
-    };
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "windows"))]
     let mut cmd = {
         let mut c = std::process::Command::new("xdg-open");
         c.arg(parsed.as_str());

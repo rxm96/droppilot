@@ -7,22 +7,20 @@ of the codebase, see [`CLAUDE.md`](CLAUDE.md).
 ## Prerequisites
 
 - **Node 24** (what CI uses) and npm (the repo ships a `package-lock.json`).
-- For the Windows app: [Rust](https://rustup.rs) (stable) and the
+- [Rust](https://rustup.rs) (stable) and the
   [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ## Setup & dev loop
 
 ```bash
 npm install
-npm run tauri:dev   # Windows app (Tauri) with hot reload
-npm run dev         # macOS app (Electron) with hot reload
+npm run dev   # the app with hot reload
 ```
 
 - `npm run tauri:build` — Windows installer. It is signed for the updater, so set
   `TAURI_SIGNING_PRIVATE_KEY` (make your own key with `npx tauri signer generate`).
-- `npm run build` — Electron build: renderer → `dist/`, main + preload → `dist-electron/`.
-- To try the Windows app on a copy of your data, set `DROPPILOT_DATA_DIR` to that folder.
-- `npm run preview` — preview the built renderer.
+- `npm run build` — only the UI, into `dist/` (both Tauri commands do this themselves).
+- To run the app on a copy of your data, set `DROPPILOT_DATA_DIR` to that folder.
 
 ## Quality gates
 
@@ -32,7 +30,7 @@ Run these before pushing — they mirror what CI enforces:
 npm test               # Vitest, full suite
 npm run lint           # ESLint
 npm run format:check   # Prettier (run `npm run format` to auto-fix)
-npm run typecheck      # tsc on the renderer and the main/preload configs
+npm run typecheck      # tsc
 npm run build          # must succeed
 
 cd src-tauri           # when you change Rust code
@@ -50,18 +48,18 @@ npm run test:watch                                         # watch mode
 ```
 
 CI runs these on every pull request (`.github/workflows/build.yml` and `tauri.yml`; the
-latter only when something the Windows app is built from changes). Installers are built on
-pushes to `main` and on `v*` tags, not for pull requests.
+latter only when something the app is built from changes). Installers are built on pushes to `main` and on `v*` tags, not for pull requests.
 
 ## Testing conventions
 
 - `@testing-library/react` is **not** a dependency — tests do not render hooks or
   components. Instead, extract logic into **pure, exported functions** and unit-test
   those; keep the hook/component a thin wrapper. See `watchEngine.test.ts`,
-  `statsDaily.test.ts`, `releaseHistory.test.ts`, `inventoryClaimEngine.test.ts`.
-- For main-process logic that needs I/O (network, timers), inject the dependency
-  (e.g. pass `fetch` / `now` in) so the core stays pure and testable, and keep the
-  IPC handler a thin shell. `src/shared/releaseHistory.ts` is the reference pattern.
+  `releaseHistory.test.ts`, `inventoryClaimEngine.test.ts`.
+- For logic that needs I/O (network, timers), inject the dependency (e.g. pass
+  `fetch` / `now` in) so the core stays pure and testable.
+  `src/shared/releaseHistory.ts` is the reference pattern in TypeScript, the
+  `EngineIo` trait in `src-tauri/src/engine/runtime.rs` the one in Rust.
 
 ## Code conventions
 
@@ -70,14 +68,13 @@ pushes to `main` and on `v*` tags, not for pull requests.
   exists but looks off-palette — prefer `--dp-*`.
 - **i18n:** strings live in `src/renderer/shared/i18n.tsx` as flat key→string
   dictionaries for English and German. Add every new key to **both** locales.
-- **IPC:** add network/privileged work as a handler in `src/main/ipc/index.ts`,
-  expose it on the `api` object in `src/preload/index.ts`, and call it via
-  `window.electronAPI.*`. Because `ElectronAPI = typeof api`, adding to the preload
-  object types it on the renderer automatically — no separate type declaration. The Windows
-  app needs the same call as a Tauri command (`src-tauri/src/app/`, registered in `main.rs`),
-  mapped in `src/renderer/shared/platform/tauriBridge.ts`.
-- **Watch engine:** its rules exist twice, in `src-tauri/src/engine` (Windows) and in
-  `src/renderer/shared/hooks` (macOS). Change both.
+- **Network and privileged work** happens in Rust, never in the UI. Add a Tauri command in
+  `src-tauri/src/app/commands.rs`, register it in `main.rs`, add it to the type in
+  `src/renderer/shared/platform/appApiTypes.ts` and map it in `appApi.ts` next to it. The UI
+  calls it through `window.appApi.*`.
+- **Watch engine:** its rules live in `src-tauri/src/engine`. Demo mode runs an older React
+  copy in `src/renderer/shared/hooks` on sample data; change it only if demo mode should show
+  the difference.
 
 ## Commits & branches
 
@@ -110,10 +107,10 @@ The scripts refuse off `main`, with uncommitted changes, when `main` differs fro
 bullets under `Unreleased`; test builds may have none.
 
 Pushing the `v*` tag triggers CI. It first checks that the tag, `package.json` and
-`CHANGELOG.md` agree. Then it builds the Windows app with Tauri and the macOS app with
-electron-builder, and publishes a GitHub Release whose notes are the changelog section (plus GitHub's PR list).
+`CHANGELOG.md` agree. Then it builds the Windows installer and publishes a GitHub Release
+whose notes are the changelog section (plus GitHub's PR list).
 Stable tags publish a normal release; `rc`/`beta`/`alpha` publish a pre-release; `test`
-publishes a draft. Windows clients auto-update per their channel (stable/preview):
+publishes a draft. Installed apps auto-update per their channel (stable/preview):
 version 5 reads `latest.json`, version 4 (Electron) reads `latest.yml` and moves to version 5.
 
 ## Documentation
@@ -121,5 +118,3 @@ version 5 reads `latest.json`, version 4 (Electron) reads `latest.yml` and moves
 - `README.md` — user/overview.
 - `CLAUDE.md` — codebase map for AI agents.
 - `docs/watch-engine.md` + `docs/watch-flow.puml` — the watch engine.
-- `docs/superpowers/specs/` and `docs/superpowers/plans/` — design specs and
-  implementation plans for larger features.

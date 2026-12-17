@@ -1,4 +1,4 @@
-//! Outgoing Discord-style webhook (port of `src/main/integrations/webhook.ts`).
+//! Outgoing Discord-style webhook.
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::time::Duration;

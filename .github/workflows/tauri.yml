@@ -1,14 +1,11 @@
 name: tauri
 
-# The Tauri rewrite (src-tauri). Checks run on every PR that touches it; the
-# Windows installer is built for manual testing (unsigned, not published).
+# Rust checks on every PR that touches the app. Started by hand, it also builds a
+# Windows installer for testing (not published).
 on:
   pull_request:
     branches: [main]
-    paths: ["src-tauri/**", "src/**", "vite.tauri.config.ts", "package*.json", ".github/workflows/tauri.yml"]
-  push:
-    branches: ["claude/**"]
-    paths: ["src-tauri/**", "src/**", "vite.tauri.config.ts", "package*.json", ".github/workflows/tauri.yml"]
+    paths: ["src-tauri/**", "src/**", "vite.config.ts", "package*.json", ".github/workflows/tauri.yml"]
   workflow_dispatch:
 
 permissions:
@@ -36,8 +33,8 @@ jobs:
         run: npm ci
 
       # tauri::generate_context! embeds the built UI.
-      - name: Build Tauri UI
-        run: npm run build:tauri-ui
+      - name: Build UI
+        run: npm run build
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable

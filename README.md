@@ -14,8 +14,6 @@ It also tells you exactly what it's doing and when each drop will be ready.
 
 <p>
 <a href="https://github.com/rxm96/droppilot/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Windows-a78bfa?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows" /></a>
-&nbsp;
-<a href="https://github.com/rxm96/droppilot/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20macOS-2e3240?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS" /></a>
 </p>
 
 <p>
@@ -66,9 +64,9 @@ The overview answers three questions at a glance:
 </table>
 
 ### Light enough to forget
-Version 5 for Windows is a new app under the same interface. It used to run on Electron, which keeps a whole browser open even when you can't see it. Now a small Rust program does the work, and closing the window really closes it.
+Version 5 is a new app under the same interface. It used to run on Electron, which keeps a whole browser open even when you can't see it. Now a small Rust program does the work, and closing the window really closes it.
 
-| Windows | Version 4 (Electron) | Version 5 (Rust) |
+| | Version 4 (Electron) | Version 5 (Rust) |
 | --- | --- | --- |
 | Memory in the tray | about 385 MB | about 15 to 30 MB |
 | Download | 114 MB | 3 MB |
@@ -84,15 +82,15 @@ Coming from version 4? It's a normal update: your login, settings and stats move
 - **Light and dark theme.** Pick your own accent color and font pair.
 - **English and German.**
 - **Demo mode.** Try the whole app with sample data, no Twitch account needed.
-- **Updates.** Automatic updates on Windows, with a stable and a preview channel.
+- **Updates.** Automatic updates, with a stable and a preview channel.
 
 <p align="center"><img src="docs/screenshots/settings.png" width="80%" alt="Settings on one page, in plain language" /></p>
 
 ## Install
 
-**Windows.** Download `DropPilot-Setup-x.y.z.exe` from the [latest release](https://github.com/rxm96/droppilot/releases/latest) and run it. The installer isn't code-signed yet, so Windows SmartScreen may warn you. Click **More info → Run anyway**. From then on DropPilot offers you new versions by itself.
+DropPilot runs on Windows. Download `DropPilot-Setup-x.y.z.exe` from the [latest release](https://github.com/rxm96/droppilot/releases/latest) and run it. The installer isn't code-signed yet, so Windows SmartScreen may warn you. Click **More info → Run anyway**. From then on DropPilot offers you new versions by itself.
 
-**macOS (Apple Silicon).** Download the `.dmg` from the [latest release](https://github.com/rxm96/droppilot/releases/latest) and drag DropPilot into Applications. Because the app isn't notarized, the first launch needs **right-click → Open**, or **System Settings → Privacy & Security → Open Anyway**. Automatic updates are Windows-only for now, so download new versions by hand. The macOS version still runs on Electron, so the smaller size and memory use above are for Windows only.
+The last version for macOS is [4.2.3](https://github.com/rxm96/droppilot/releases/tag/v4.2.3). It gets no updates any more.
 
 ## FAQ
 
@@ -136,31 +134,29 @@ It supports any game with an active Twitch Drops campaign. New campaigns show up
 <details>
 <summary><strong>Build from source, project layout, contributing</strong></summary>
 
-You need [Node.js](https://nodejs.org) and, for the Windows app, [Rust](https://rustup.rs) with the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+You need [Node.js](https://nodejs.org) and [Rust](https://rustup.rs) with the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```bash
 npm install
-npm run tauri:dev   # Windows app (Tauri) with hot reload
-npm run dev         # macOS app (Electron) with hot reload
+npm run dev   # the app with hot reload
 ```
 
 | Command | Purpose |
 | --- | --- |
-| `npm run tauri:dev` / `npm run dev` | Run the Tauri / Electron app with hot reload |
+| `npm run dev` | Run the app with hot reload |
 | `npm run tauri:build` | Build the Windows installer (needs your own update signing key) |
 | `npm test` | Run the UI and script tests (Vitest) |
 | `cargo test` in `src-tauri` | Run the Rust tests |
 | `npm run typecheck` | Type-check the TypeScript code |
 | `npm run lint` / `npm run format` | ESLint / Prettier |
 
-Both apps share one interface:
-- **`src-tauri`** is the Windows app in Rust: the watch engine, the Twitch integration (GQL client, live PubSub events, channel tracking, watch pings), storage, notifications and updates. It runs without a window.
-- **`src/renderer`** is the React UI. On Windows it only shows what the Rust engine does.
-- **`src/main`** and **`src/preload`** are the Electron app, which macOS still uses. There the watch engine runs in the renderer, so a change to its rules has to be made in both places.
+The app has two parts:
+- **`src-tauri`** is the app itself, in Rust: the watch engine, the Twitch integration (GQL client, live PubSub events, channel tracking, watch pings), storage, notifications and updates. It runs without a window.
+- **`src/renderer`** is the React UI. It shows what the Rust engine does and sends it your clicks.
 
 The watch engine (auto-select, auto-switch, stall recovery) is described in [`docs/watch-engine.md`](docs/watch-engine.md). Conventions, testing and the release process are in [`CONTRIBUTING.md`](CONTRIBUTING.md), and user-facing changes are tracked in [`CHANGELOG.md`](CHANGELOG.md).
 
-Built with Rust, Tauri 2, React 19, TypeScript, Vite 7 and Tailwind CSS v4, plus Electron on macOS.
+Built with Rust, Tauri 2, React 19, TypeScript, Vite 7 and Tailwind CSS v4.
 </details>
 
 ## Acknowledgements

@@ -6,7 +6,7 @@ const reactHooksPlugin = require("eslint-plugin-react-hooks");
 
 module.exports = [
   {
-    ignores: ["dist/**", "dist-electron/**", "release/**", "node_modules/**"],
+    ignores: ["dist/**", "release/**", "node_modules/**"],
   },
   {
     files: ["src/**/*.{ts,tsx}"],
@@ -45,13 +45,6 @@ module.exports = [
           caughtErrorsIgnorePattern: "^_",
         },
       ],
-    },
-  },
-  {
-    files: ["src/main/**/*.{ts,tsx}", "src/preload/**/*.{ts,tsx}"],
-    rules: {
-      "@typescript-eslint/no-explicit-any": "off",
-      "@typescript-eslint/ban-ts-comment": "off",
     },
   },
 ];

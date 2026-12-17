@@ -341,30 +341,22 @@ export function DebugView({ snapshot }: DebugViewProps) {
               : "idle") satisfies SummaryTone,
       },
       {
-        key: "cpu",
-        label: t("debug.summary.cpu"),
-        value:
-          typeof snapshotData.cpu?.percent === "number"
-            ? `${snapshotData.cpu.percent.toFixed(2)}%`
-            : "—",
+        key: "render",
+        label: t("debug.summary.render"),
+        value: topPerfEntry ? `${formatNumber(Math.round(topPerfEntry.avgMs))} ms` : "—",
         meta: topPerfEntry
           ? t("debug.summary.topComponent", {
               id: topPerfEntry.id,
               time: formatNumber(Math.round(topPerfEntry.avgMs)),
             })
           : t("debug.summary.noSamples"),
-        tone: (typeof snapshotData.cpu?.percent === "number" && snapshotData.cpu.percent >= 35
-          ? "warn"
-          : snapshotData.cpu?.lastAt
-            ? "ok"
-            : "idle") satisfies SummaryTone,
+        tone: (topPerfEntry ? "ok" : "idle") satisfies SummaryTone,
       },
     ],
     [
       formatNumber,
       formatRelativeTime,
       inventoryStatusLabel,
-      snapshotData.cpu,
       snapshotData.inventory?.fetchedAt,
       snapshotData.inventory?.items,
       snapshotData.inventory?.refreshing,
@@ -535,7 +527,7 @@ export function DebugView({ snapshot }: DebugViewProps) {
                 kind,
                 notificationType: "user_drop_reward_reminder_notification",
               };
-      const res = (await window.electronAPI.twitch.debugEmitUserPubSubEvent(payload)) as {
+      const res = (await window.appApi.twitch.debugEmitUserPubSubEvent(payload)) as {
         ok?: boolean;
         message?: string;
       };

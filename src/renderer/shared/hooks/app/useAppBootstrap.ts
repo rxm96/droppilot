@@ -82,7 +82,7 @@ export function useAppBootstrap({
     }
     setProfile({ status: "loading" });
     try {
-      const res: unknown = await window.electronAPI.twitch.profile();
+      const res: unknown = await window.appApi.twitch.profile();
       if (isIpcErrorResponse(res)) {
         if (isIpcAuthErrorResponse(res)) {
           forwardAuthError(res.message);
@@ -143,7 +143,7 @@ export function useAppBootstrap({
   // Show forwarded main-process logs (TwitchService etc.) in DevTools console.
   useEffect(() => {
     if (!isVerboseLoggingEnabled()) return;
-    const unsubscribe = window.electronAPI.logs?.onMainLog?.((payload) => {
+    const unsubscribe = window.appApi.logs?.onMainLog?.((payload) => {
       logDebug(`[main:${payload.scope}]`, ...(payload.args ?? []));
     });
     return () => {
@@ -153,7 +153,7 @@ export function useAppBootstrap({
 
   const pollTrackerStatus = useCallback(async () => {
     try {
-      const res: unknown = await window.electronAPI.twitch.trackerStatus();
+      const res: unknown = await window.appApi.twitch.trackerStatus();
       if (isIpcErrorResponse(res)) {
         if (isIpcAuthErrorResponse(res)) {
           forwardAuthError(res.message);
@@ -175,7 +175,7 @@ export function useAppBootstrap({
 
   const pollUserPubSubStatus = useCallback(async () => {
     try {
-      const res: unknown = await window.electronAPI.twitch.userPubSubStatus();
+      const res: unknown = await window.appApi.twitch.userPubSubStatus();
       if (isIpcErrorResponse(res)) {
         if (isIpcAuthErrorResponse(res)) {
           forwardAuthError(res.message);
@@ -199,7 +199,7 @@ export function useAppBootstrap({
     let cancelled = false;
     const fetchVersion = async () => {
       try {
-        const res = await window.electronAPI.app?.getVersion?.();
+        const res = await window.appApi.app?.getVersion?.();
         if (!cancelled && res?.version) {
           const baseVersion = String(res.version);
           const buildSha = typeof __GIT_SHA__ !== "undefined" ? String(__GIT_SHA__) : "";
@@ -218,7 +218,7 @@ export function useAppBootstrap({
   }, []);
 
   useEffect(() => {
-    const unsubscribe = window.electronAPI.app?.onUpdateStatus?.((payload) => {
+    const unsubscribe = window.appApi.app?.onUpdateStatus?.((payload) => {
       const status = payload?.status;
       const payloadVersion = typeof payload?.version === "string" ? payload.version : undefined;
       const payloadReleaseNotes =

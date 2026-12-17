@@ -1,5 +1,4 @@
-//! Port of `src/main/core/stats.ts` + `statsDaily.ts`: the pure rules over the
-//! stored JSON. Unknown keys are kept, like the TS spread of the parsed file.
+//! The pure rules over `stats.json`. Unknown keys are kept.
 
 use chrono::{Local, TimeZone};
 use serde::Deserialize;

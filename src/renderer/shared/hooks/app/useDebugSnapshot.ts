@@ -13,7 +13,6 @@ import type {
 import type { ActiveDropInfo, InventoryRefreshState } from "@renderer/shared/hooks/inventory";
 import type { WatchStats } from "@renderer/shared/hooks/watch";
 import { getPerfSnapshot } from "@renderer/shared/utils/perfStore";
-import type { CpuSample } from "./useDebugCpu";
 
 type Params = {
   appVersion: string;
@@ -45,7 +44,6 @@ type Params = {
   activeTargetGame: string;
   priorityOrder: string[];
   stats: StatsState;
-  cpu: CpuSample;
   trackerStatus: ChannelTrackerStatus | null;
   userPubSubStatus: UserPubSubStatus | null;
 };
@@ -80,7 +78,6 @@ export function useDebugSnapshot({
   activeTargetGame,
   priorityOrder,
   stats,
-  cpu,
   trackerStatus,
   userPubSubStatus,
 }: Params) {
@@ -142,7 +139,6 @@ export function useDebugSnapshot({
         activeTargetGame,
         order: priorityOrder,
       },
-      cpu,
       perf: getPerfSnapshot(),
       stats: stats.status === "ready" ? stats.data : { status: stats.status },
     }),
@@ -178,7 +174,6 @@ export function useDebugSnapshot({
       targetGame,
       trackerStatus,
       userPubSubStatus,
-      cpu,
       watchStats.lastError,
       watchStats.lastOk,
       watchStats.nextAt,

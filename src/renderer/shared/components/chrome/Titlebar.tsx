@@ -33,9 +33,6 @@ export type TitlebarProps = {
   connectionState?: "connected" | "disconnected" | "connecting";
   apiLatencyMs?: number;
 
-  /** When false, the min/max/close window controls aren't rendered (e.g. macOS uses native chrome). */
-  showWindowControls?: boolean;
-
   className?: string;
 };
 
@@ -54,7 +51,6 @@ export function Titlebar({
   onShowUpdate,
   connectionState,
   apiLatencyMs,
-  showWindowControls = true,
   className,
 }: TitlebarProps) {
   const { t } = useI18n();
@@ -66,8 +62,7 @@ export function Titlebar({
   // when the user double-clicks the titlebar, uses snap zones, or presses
   // Win+Up/Win+Down. Also fetch initial state once.
   React.useEffect(() => {
-    if (!showWindowControls) return;
-    const api = window.electronAPI?.app;
+    const api = window.appApi?.app;
     if (!api) return;
     let cancelled = false;
     api.isMaximized().then((res: { ok: boolean; isMaximized?: boolean }) => {
@@ -80,11 +75,11 @@ export function Titlebar({
       cancelled = true;
       unsubscribe?.();
     };
-  }, [showWindowControls]);
+  }, []);
 
   const sendWindowControl = React.useCallback(
     (action: "minimize" | "maximize" | "restore" | "close") => {
-      window.electronAPI?.app?.windowControl(action);
+      window.appApi?.app?.windowControl(action);
     },
     [],
   );
@@ -96,15 +91,10 @@ export function Titlebar({
   return (
     <div
       className={cn(
-        "flex h-9 items-center gap-3.5 border-b border-[color:var(--dp-border)] bg-[color:var(--dp-bg-chrome)] pl-3.5",
-        // Pad-right is small when we draw our own controls (they bring their own width).
-        // When showWindowControls is off (macOS uses native traffic lights on the LEFT,
-        // not the right) keep a small uniform pad-right.
-        showWindowControls ? "pr-1" : "pr-3.5",
+        "flex h-9 items-center gap-3.5 border-b border-[color:var(--dp-border)] bg-[color:var(--dp-bg-chrome)] pl-3.5 pr-1",
         "app-drag",
         className,
       )}
-      // Tauri's equivalent of -webkit-app-region (ignored by Electron).
       data-tauri-drag-region
     >
       {/* Brand */}
@@ -200,35 +190,33 @@ export function Titlebar({
           )}
         </button>
 
-        {/* Window controls (Windows / Linux only). macOS uses native traffic lights.
+        {/* Window controls.
             self-stretch overrides the parent's items-center so this wrapper
             spans the full 36px titlebar height; each button below then uses
             h-full to render a proper 46x36 hit-target like the OS controls. */}
-        {showWindowControls && (
-          <div className="flex items-stretch self-stretch ml-1.5 -mr-1" style={noDrag}>
-            <WindowButton
-              ariaLabel={t("chrome.window.minimize")}
-              onClick={() => sendWindowControl("minimize")}
-            >
-              <Minus size={13} strokeWidth={1.7} />
-            </WindowButton>
-            <WindowButton
-              ariaLabel={isMaximized ? t("chrome.window.restore") : t("chrome.window.maximize")}
-              onClick={handleMaxRestore}
-            >
-              {/* Always the single-square (windowed) glyph for visual consistency —
+        <div className="flex items-stretch self-stretch ml-1.5 -mr-1" style={noDrag}>
+          <WindowButton
+            ariaLabel={t("chrome.window.minimize")}
+            onClick={() => sendWindowControl("minimize")}
+          >
+            <Minus size={13} strokeWidth={1.7} />
+          </WindowButton>
+          <WindowButton
+            ariaLabel={isMaximized ? t("chrome.window.restore") : t("chrome.window.maximize")}
+            onClick={handleMaxRestore}
+          >
+            {/* Always the single-square (windowed) glyph for visual consistency —
                   the button still toggles maximize/restore; only the label changes. */}
-              <Square size={11} strokeWidth={1.8} />
-            </WindowButton>
-            <WindowButton
-              ariaLabel={t("chrome.window.close")}
-              onClick={() => sendWindowControl("close")}
-              danger
-            >
-              <X size={14} strokeWidth={1.8} />
-            </WindowButton>
-          </div>
-        )}
+            <Square size={11} strokeWidth={1.8} />
+          </WindowButton>
+          <WindowButton
+            ariaLabel={t("chrome.window.close")}
+            onClick={() => sendWindowControl("close")}
+            danger
+          >
+            <X size={14} strokeWidth={1.8} />
+          </WindowButton>
+        </div>
       </div>
     </div>
   );

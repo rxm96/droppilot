@@ -89,11 +89,6 @@ export type DebugSnapshot = {
   priority?: {
     activeTargetGame?: string;
   };
-  cpu?: {
-    percent?: number;
-    idleWakeups?: number;
-    lastAt?: number | null;
-  };
   perf?: {
     items?: Array<{
       id: string;

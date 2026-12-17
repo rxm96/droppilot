@@ -18,7 +18,7 @@ import { isGameInCooldown } from "@renderer/shared/hooks/watch/gameCooldowns";
 import { deriveInventoryChanges } from "@renderer/shared/domain/inventory";
 import { getCategory } from "@renderer/shared/utils";
 import { isDemoShell } from "@renderer/shared/platform/demoShell";
-import { isTauri } from "@renderer/shared/platform/tauriBridge";
+import { isTauri } from "@renderer/shared/platform/appApi";
 import {
   onEngineNotice,
   sendEngineCommand,
@@ -29,10 +29,10 @@ import type { WatchStallTracker } from "@renderer/shared/hooks/watch/watchStallR
 import { useStats } from "./useStats";
 
 /**
- * The hooks `useAppModel` gets its engine state from. In Electron these are the
- * React hooks that run the engine. In Tauri the Rust engine runs it, so the same
- * hooks only read its snapshot and turn user intents into engine commands; the
- * effect-only hooks do nothing. The choice is fixed per window, so hook order never
+ * The hooks `useAppModel` gets its engine state from. In demo mode these are the
+ * React hooks that run an engine on the sample data. Otherwise the Rust engine runs,
+ * so the same hooks only read its snapshot and turn user intents into engine
+ * commands; the effect-only hooks do nothing. The choice is fixed per window, so hook order never
  * changes.
  */
 export const localEngineHooks = {
@@ -113,7 +113,7 @@ const useBackendInventory: Hooks["useInventory"] = (isLinked, events, opts) => {
     [inventory],
   );
 
-  // New/updated drops flash briefly, like after a fetch in Electron.
+  // New/updated drops flash briefly, like after a fetch in the React engine.
   const prevItemsRef = useRef<InventoryItem[]>(inventoryItems);
   const [inventoryChanges, setInventoryChanges] = useState(EMPTY_CHANGES);
   useEffect(() => {
@@ -274,7 +274,7 @@ export const backendEngineHooks: Hooks = {
 };
 
 /**
- * True when the Rust engine drives (Tauri); user intents then go to it as commands.
+ * True when the Rust engine drives; user intents then go to it as commands.
  * Not in a demo window, which runs the React engine on the sample data. Fixed
  * before the first render, so it never changes between renders.
  */

@@ -1,4 +1,4 @@
-//! Step 1 of the engine loop (see `docs/superpowers/plans/2026-12-16-tauri-engine-loop.md`):
+//! Step 1 of the engine loop:
 //! the engine's state and the values derived from it, i.e. the `useMemo`s of
 //! `useAppModel` and the hooks it composes. `derive` is pure; the effects that
 //! change the state come in `effects.rs`.

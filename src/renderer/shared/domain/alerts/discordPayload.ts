@@ -1,4 +1,4 @@
-import type { AlertEventType } from "./alertRouting";
+import type { AlertEventType } from "./alertEvents";
 
 export type DiscordWebhookBody = {
   username: string;

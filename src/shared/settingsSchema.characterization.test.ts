@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applySettingsPatch, normalizeSettings, SETTINGS_DEFAULTS } from "./settingsSchema";
 
 /**
- * Characterization of the LEGACY src/main/core/settings.ts normalization.
+ * Characterization of the settings normalization of the version 4 app.
  * Each fixture is a realistic settings.json payload; each expectation is what
  * the legacy loadSettings()/persistSettings() produced for it. Derived from the
  * legacy code at the time of the refactor — do NOT "fix" expectations to make

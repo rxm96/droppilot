@@ -10,8 +10,8 @@ import type {
 } from "@renderer/shared/types";
 import type { WatchEngineState } from "@renderer/shared/hooks/watch/watchEngine";
 import type { WatchStallTracker } from "@renderer/shared/hooks/watch/watchStallRecovery";
-import type { InvokeFn, ListenFn } from "./tauriBridge";
-import { subscribe } from "./tauriBridge";
+import type { InvokeFn, ListenFn } from "./appApi";
+import { subscribe } from "./appApi";
 
 /**
  * The Rust engine's state as the UI sees it (`src-tauri/src/engine/snapshot.rs`).
@@ -129,7 +129,7 @@ function setSnapshot(patch: unknown) {
   for (const l of store.listeners) l();
 }
 
-/** Connects the store to Rust. Called once by `installTauriApi`. */
+/** Connects the store to Rust. Called once by `installAppApi`. */
 export function startEngineStore(invoke: InvokeFn, listen: ListenFn): void {
   store.invoke = invoke;
   subscribe(listen, "engine/notice", (payload) => {

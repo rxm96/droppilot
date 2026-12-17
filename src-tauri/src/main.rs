@@ -1,9 +1,8 @@
-// DropPilot on Tauri (see docs/superpowers/specs/2026-12-16-tauri-rewrite-design.md).
 // One Rust process runs the engine; the React window is only a view and is
 // destroyed (not hidden) when it goes to the tray, so the tray costs no webview.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-// Phase 1: storage + Electron import (release builds import on first start).
+// JSON files + the one-time import of version 4 (Electron) data.
 #[allow(dead_code)]
 mod storage;
 

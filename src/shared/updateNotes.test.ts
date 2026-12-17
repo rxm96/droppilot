@@ -109,7 +109,7 @@ describe("normalizeReleaseNotes", () => {
     expect(notes).toBe("- Faster startup.\n- Fewer reconnects.");
   });
 
-  it("joins electron-updater's array form and drops empty input", () => {
+  it("joins the array form and drops empty input", () => {
     expect(
       normalizeReleaseNotes([{ version: "4.1.0", note: "- a" }, { note: "" }, { note: "- b" }]),
     ).toBe("- a\n\n- b");

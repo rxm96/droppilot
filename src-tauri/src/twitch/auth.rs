@@ -1,7 +1,6 @@
-//! Port of the HTTP side of `src/main/auth/index.ts`: Twitch device-code login.
+//! The HTTP side of the login (Twitch device codes).
 //! The login window itself (open twitch.tv/activate, read its cookies, close
 //! it) belongs to the app layer; it calls [`DeviceLogin`] around that window.
-//! The phase-0 spike in `main.rs` showed the window and cookie part works.
 
 use std::time::Duration;
 

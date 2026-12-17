@@ -1,6 +1,5 @@
 //! Engine decisions (channel switches, stall recovery, cooldowns) for debugging.
-//! They go to the open window as `main-log` (the Debug view, like Electron's
-//! forwarded main-process logs) and into `logs/engine.log` in the data folder,
+//! They go to the open window as `main-log` (the Debug view) and into `logs/engine.log` in the data folder,
 //! so a Windows test run can be sent in. The file is capped: past `MAX_BYTES`
 //! it moves to `engine.old.log` (one generation kept). Engine logs carry no
 //! tokens, only game/channel names and numbers.

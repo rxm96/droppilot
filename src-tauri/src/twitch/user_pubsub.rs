@@ -1,5 +1,4 @@
-//! Port of `src/main/twitch/userPubSub.ts`: listens to the signed-in user's
-//! `user-drop-events.<id>` and `onsite-notifications.<id>` PubSub topics and
+//! Listens to the signed-in user's `user-drop-events.<id>` and `onsite-notifications.<id>` PubSub topics and
 //! forwards drop progress, drop claims and drop reminder notifications.
 //!
 //! Same split as the tracker: [`PubSubCore`] is a synchronous state machine

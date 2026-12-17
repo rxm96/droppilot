@@ -2,7 +2,7 @@ import { useEffect } from "react";
 
 /**
  * Demo mode in the Tauri app. The Rust engine knows no demo data, so a demo
- * window runs the React engine on the sample data (as in Electron) while Rust
+ * window runs the React engine on the sample data while Rust
  * keeps farming for real. Which engine a window uses is fixed for its lifetime
  * (hook order must not change), so switching demo mode reloads the window.
  */
@@ -49,12 +49,10 @@ export function reloadWhenSaved(
   };
 }
 
-/** `active` is false in Electron, where demo mode needs no reload. */
+/** `active` is false in a plain browser, where demo mode needs no reload. */
 export function useDemoShellSwitch(active: boolean, demoMode: boolean): void {
   useEffect(() => {
     if (!active || demoMode === isDemoShell()) return;
-    return reloadWhenSaved(demoMode, window.electronAPI.settings.get, () =>
-      window.location.reload(),
-    );
+    return reloadWhenSaved(demoMode, window.appApi.settings.get, () => window.location.reload());
   }, [active, demoMode]);
 }

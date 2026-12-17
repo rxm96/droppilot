@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "@renderer/App";
 import { initTheme, initAccent, initFontPair } from "@renderer/shared/theme";
 import { initDemoShell } from "@renderer/shared/platform/demoShell";
-import { isTauri } from "@renderer/shared/platform/tauriBridge";
+import { isTauri } from "@renderer/shared/platform/appApi";
 import "./app.css";
 
 initTheme();
@@ -36,11 +36,10 @@ const render = (onReady?: () => void) =>
   );
 
 if (isTauri()) {
-  // Tauri shell: the same API shape as Electron's preload, backed by Rust commands.
-  void import("@renderer/shared/platform/installTauriApi").then(
-    async ({ installTauriApi, reportUiReady }) => {
-      installTauriApi();
-      await initDemoShell(window.electronAPI.settings.get);
+  void import("@renderer/shared/platform/installAppApi").then(
+    async ({ installAppApi, reportUiReady }) => {
+      installAppApi();
+      await initDemoShell(window.appApi.settings.get);
       render(reportUiReady);
     },
   );

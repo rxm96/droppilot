@@ -82,7 +82,7 @@ export function useChannelLiveDiff({
         applyPayload(queued);
       }
     };
-    const unsubscribe = window.electronAPI.twitch.onChannelsDiff((payload: unknown) => {
+    const unsubscribe = window.appApi.twitch.onChannelsDiff((payload: unknown) => {
       if (!isChannelLiveDiff(payload)) return;
       if (payload.reason === "viewers") {
         pendingViewerDiffRef.current = mergeViewerLiveDiff(pendingViewerDiffRef.current, payload);

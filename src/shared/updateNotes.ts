@@ -1,8 +1,8 @@
 // Release notes for the in-app update dialog.
 //
-// Main normalizes whatever electron-updater hands over (a markdown or HTML
-// string, or an array of { note } entries) into the plain "What's new for
-// users" section; the renderer groups that text into sections for display.
+// `normalizeReleaseNotes` turns a release body (a markdown or HTML string, or an
+// array of { note } entries) into the plain "What's new for users" section; the
+// dialog groups that text into sections.
 
 export type UpdateNoteSection = { heading: string | null; items: string[] };
 

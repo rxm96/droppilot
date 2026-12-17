@@ -16,7 +16,7 @@ export function useReleaseHistory(enabled: boolean) {
     inFlightRef.current = true;
     setState((prev) => (prev.status === "ready" ? prev : { status: "loading" }));
     try {
-      const res: unknown = await window.electronAPI.app.releaseHistory();
+      const res: unknown = await window.appApi.app.releaseHistory();
       if (!isReleaseHistoryResult(res)) {
         setState({ status: "error", message: "Invalid release history response" });
         return;

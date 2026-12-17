@@ -59,7 +59,7 @@ function loadDurableUiPrefs(): Promise<DurableUiPrefs> {
   if (durablePrefsPromise) return durablePrefsPromise;
   durablePrefsPromise = (async () => {
     try {
-      const s = await window.electronAPI?.settings?.get?.();
+      const s = await window.appApi?.settings?.get?.();
       return {
         theme: s?.theme === "light" || s?.theme === "dark" ? s.theme : undefined,
         accent: typeof s?.accent === "string" && isValidHex(s.accent) ? s.accent : null,
@@ -81,7 +81,7 @@ function persistUiPref(patch: {
   uiPrefsMigrated?: boolean;
 }) {
   try {
-    void window.electronAPI?.settings?.save?.(patch);
+    void window.appApi?.settings?.save?.(patch);
   } catch {
     /* best effort — the localStorage cache still holds the value */
   }

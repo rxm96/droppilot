@@ -3,20 +3,24 @@
 How DropPilot decides **what to watch, when to switch, and when to give up** on a
 game. Two pieces work together:
 
-- **Suppression reducer** — `src/renderer/shared/hooks/watch/watchEngine.ts`. A pure
+- **Suppression reducer** — `src-tauri/src/engine/watch_engine.rs`. A pure
   state machine that prevents the auto-watcher from immediately re-picking a game the
   user just stopped or that just stalled.
-- **Stall recovery** — pure decision functions in `watchStallRecovery.ts`
-  (`decideIdleNoFarmable`, `decideWatchingNoFarmable`, `decideNoProgressRecovery`)
-  executed by `useStallRecovery.ts`. Detects "no watch-time progress" and decides
+- **Stall recovery** — pure decision functions in `stall.rs`
+  (`decide_idle_no_farmable`, `decide_watching_no_farmable`, `decide_no_progress_recovery`)
+  executed by `effects.rs`. Detects "no watch-time progress" and decides
   whether to switch channels or retarget to the next priority game.
+
+Both run inside the engine task (`runtime.rs`), which owns the state: after every input
+`effects::settle` runs the effects until nothing changes any more. Demo mode still uses the
+older React version of these rules (`src/renderer/shared/hooks`) on sample data.
 
 For the end-to-end runtime sequence (priority → channels → ping → stall), see
 [`watch-flow.puml`](watch-flow.puml).
 
 ## Why it exists
 
-Without suppression, the auto-watcher bounces: you stop game A, the next render
+Without suppression, the auto-watcher bounces: you stop game A, the next round
 re-selects A, you stop it again, forever. The suppression reducer encodes three goals:
 
 - don't immediately re-select a game that was just stopped or stalled,
@@ -25,15 +29,15 @@ re-selects A, you stop it again, forever. The suppression reducer encodes three 
 
 ## What counts as a watch target
 
-`canEarnDrop` (`shared/domain/inventory/inventoryRules.ts`) decides whether watching can
+`can_earn_drop` (`rules.rs`) decides whether watching can
 still earn minutes toward a drop; priority orchestration, target drops, the channel
 allowlist and stall-recovery retargeting all go through it.
 
 - **in-progress** drops (watch progress > 0, minutes remaining) are always earnable.
 - **upcoming** drops (locked, 0 minutes — e.g. a campaign never watched before) are earnable
   when the campaign is account-connected (`linked === true`). Unlinked upcoming drops need
-  the "Allow unlinked campaigns" opt-in (`allowUpcoming` = `allowUnlinkedGames`). See
-  `isUpcomingDropStartable`.
+  the "Allow unlinked campaigns" opt-in (`allow_upcoming`). See
+  `is_upcoming_drop_startable`.
 - Campaigns that haven't started or have expired, and chained drops whose prerequisites
   aren't claimed yet, are excluded by hard blockers (`campaign_not_started`,
   `campaign_expired`, `missing_prerequisite_drops:*`, `preconditions_not_met`) regardless
@@ -45,26 +49,26 @@ started before opening a new campaign. The user's ranking always wins over this.
 
 ## Suppression state
 
-`WatchEngineState` (in `watchEngine.ts`):
+`WatchEngineState` (in `watch_engine.rs`):
 
-| Field                  | Meaning                                                                                |
-| ---------------------- | -------------------------------------------------------------------------------------- |
-| `suppressedTargetGame` | The game currently hidden from auto-selection (`""` = none).                           |
-| `suppressionReason`    | `"manual-stop"` \| `"stall-stop"` \| `null`.                                           |
-| `suppressedAt`         | Timestamp the suppression started (`null` when unsuppressed); drives the hold windows. |
+| Field                    | Meaning                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `suppressed_target_game` | The game currently hidden from auto-selection (`""` = none).                         |
+| `suppression_reason`     | `ManualStop`, `StallStop` or none.                                                   |
+| `suppressed_at`          | Timestamp the suppression started (none when unsuppressed); drives the hold windows. |
 
 ## Events
 
-The reducer is event-driven. `useWatchEngine`'s dispatch wrapper sends events, driven by
-`useWatchSuppressionSync`, `useStallRecovery`, and `useAppModel`'s manual handlers:
+The reducer is event-driven. Events come from the effects (`sync`, stall stops) and from the
+user's commands (`commands.rs`):
 
-| Event                | Effect                                                                     |
-| -------------------- | -------------------------------------------------------------------------- |
-| `target/manual_set`  | User picked a target manually → clears suppression.                        |
-| `watch/manual_start` | User started watching → clears **only** if it matches the suppressed game. |
-| `watch/stop`         | Manual stop on the active target → suppress with reason `manual-stop`.     |
-| `watch/stall_stop`   | Stall-recovery stop → suppress with reason `stall-stop`.                   |
-| `sync`               | Periodic reconciliation from the current target + currently-watched game.  |
+| Event              | Effect                                                                     |
+| ------------------ | -------------------------------------------------------------------------- |
+| `TargetManualSet`  | User picked a target manually → clears suppression.                        |
+| `WatchManualStart` | User started watching → clears **only** if it matches the suppressed game. |
+| `WatchStop`        | Manual stop on the active target → suppress with reason `manual-stop`.     |
+| `WatchStallStop`   | Stall-recovery stop → suppress with reason `stall-stop`.                   |
+| `Sync`             | Periodic reconciliation from the current target + currently-watched game.  |
 
 ## Suppression rules
 
@@ -77,56 +81,60 @@ Two hold windows govern how long a game stays suppressed:
 
 ### manual-stop
 
-Starts immediately on `watch/stop`. It clears when:
+Starts immediately on `WatchStop`. It clears when:
 
-- the user manually selects a target (`target/manual_set`), or
-- the user manually starts the same game (`watch/manual_start`), or
+- the user manually selects a target (`TargetManualSet`), or
+- the user manually starts the same game (`WatchManualStart`), or
 - a `sync` reports a **different** game is now being watched (clears immediately), or
 - the app is idle / still on the same game **and** the 2-minute hold has elapsed —
   then `sync` clears it, so a newly-discovered campaign can be picked up.
 
 ### stall-stop
 
-Starts on `watch/stall_stop`. During the 1-minute hold, suppression always remains.
+Starts on `WatchStallStop`. During the 1-minute hold, suppression always remains.
 After the hold, on `sync`:
 
 - if the **same** stalled game is still being watched → stay suppressed,
-- if idle (`watchingGame === ""`) or a **different** game is watched → clear.
+- if idle (nothing watched) or a **different** game is watched → clear.
 
 This avoids bounce-back while still letting a stalled game re-enter the priority flow
 once things stabilize.
 
-> A timeout in `useWatchSuppressionSync` dispatches a `sync` when a hold expires, so
-> suppression can resolve even when no unrelated React state changed.
+> The engine also wakes up when a hold expires, so suppression resolves even when nothing
+> else changed.
 
 ## Selectors
 
-- `selectVisibleTargetGame(state, activeTargetGame)` — the target to show/act on
+- `visible_target_game(state, active_target_game)` — the target to show/act on
   (`""` when suppressed).
-- `selectIsTargetSuppressed(state, activeTargetGame)` — boolean check.
-- `shouldForceClearWatchingOnSuppressedTarget(state, watchingGame)` — safety clear so
+- `is_target_suppressed(state, active_target_game)` — boolean check.
+- `should_force_clear_watching(state, watching_game)` — safety clear so
   the app never keeps watching a now-suppressed game.
-- `canAutoSelectGame(state, game, canWatchTarget)` — gate for the channel autopilot. After a
-  manual stop the stopped game's channels stay listed (`displayTargetGame`), but the autopilot
+- `can_auto_select_game(state, game, can_watch_target)` — gate for the channel autopilot. After a
+  manual stop the stopped game's channels stay listed (`display_target_game`), but the autopilot
   must not auto-pick them: the safety clear above would undo the pick at once, and a
   re-enabled auto-select would loop select/clear until the hold expires.
 
 ## Stall recovery flow
 
-When a watched drop makes no progress within the no-progress window, `decideNoProgressRecovery`
-(executed by `useStallRecovery`):
+When a watched drop makes no progress within the no-progress window, `decide_no_progress_recovery`
+runs these steps:
 
 1. Detects the no-progress window has elapsed (shorter near the end of a drop).
 2. Tries **channel-level recovery first** — switch to another eligible channel for
-   the same drop. Channels already watched during this stall (`triedChannelIds`) are never
+   the same drop. Channels already watched during this stall (`tried_channel_ids`) are never
    picked again, and a freshly switched-to channel gets `STALL_CHANNEL_SWITCH_GRACE_MS`
    (capped at the no-progress window) before the next recovery step.
 3. Limits channel retries; once exhausted (or no channel is viable),
 4. **retargets** to the next priority candidate (next _actionable_ game, else next
    priority entry anyway — so the list keeps moving),
-5. applies `watch/stall_stop` suppression on the stalled game.
+5. applies `WatchStallStop` suppression on the stalled game.
 
-Relevant constants in `watchStallRecovery.ts`:
+Before all that, after `SESSION_RENEW_MS` (4 minutes, `timers.rs`) without progress, the next
+ping starts a **new playback session** on the same channel, at most every 4 minutes. Twitch
+sometimes stops counting a session although its pings succeed.
+
+Relevant constants in `stall.rs`:
 
 | Constant                                       | Value         | Meaning                                    |
 | ---------------------------------------------- | ------------- | ------------------------------------------ |
@@ -139,24 +147,25 @@ Relevant constants in `watchStallRecovery.ts`:
 | `NO_FARMABLE_GAME_COOLDOWN_MS`                 | `10 * 60_000` | Cooldown for a game with no farmable drop. |
 | `NO_PROGRESS_GAME_COOLDOWN_MS`                 | `30 * 60_000` | Cooldown for a persistently stalled game.  |
 
-The watch ping itself lives in `useWatchPing.ts` (`WATCH_INTERVAL_MS = 20_000`,
-± `WATCH_JITTER_MS = 2_000` jitter); each successful ping is what advances
+The watch ping loop lives in `timers.rs` (every `WATCH_INTERVAL_MS = 20_000`, ± 2 s jitter); each successful ping is what advances
 watch-time, so "no progress" is measured against it. Stats credit one minute per
-`WATCH_PINGS_PER_MINUTE = 3` successful pings. In the main process
-(`TwitchService.sendWatchPing`) a ping fetches the stream's lowest-quality HLS
+`WATCH_PINGS_PER_MINUTE = 3` successful pings. A ping
+(`TwitchService::send_watch_ping`) fetches the stream's lowest-quality HLS
 media playlist and sends a HEAD request per segment; Twitch no longer credits the
 old `minute-watched` spade event.
 
 ## Observability
 
-Grep these log keys when debugging suppression/recovery transitions:
+The engine writes its decisions to `logs/engine.log` in the data folder
+(`%APPDATA%\com.droppilot.app`). Useful keys:
 
-- `watch-engine: event`
-- `watch-engine: suppression`
+- `watch: channel`: the watched channel changed
+- `watch: new session`: a new playback session after minutes without progress
+- `watch: minutes count again`: progress after a gap of 3 minutes or more
+- `channels: auto-switch`
 - `watch-engine: retarget`
 
 ## Tests
 
-- `src/renderer/shared/hooks/watch/watchEngine.test.ts`
-- `src/renderer/shared/hooks/watch/watchStallRecovery.test.ts`
-- `src/renderer/shared/hooks/priority/usePriorityOrchestration.test.ts`
+`cargo test` in `src-tauri/`. The rules are tested next to their code; `runtime.rs` runs the
+whole loop against a fake Twitch with paused time.

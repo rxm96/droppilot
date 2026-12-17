@@ -81,7 +81,7 @@ export function ReleaseHistory() {
     let cancelled = false;
     const loadVersion = async () => {
       try {
-        const res = await window.electronAPI.app?.getVersion?.();
+        const res = await window.appApi.app?.getVersion?.();
         const v = (res as { version?: string } | undefined)?.version;
         if (!cancelled && typeof v === "string") setCurrentVersion(v);
       } catch {

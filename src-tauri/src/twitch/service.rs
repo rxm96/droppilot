@@ -1,5 +1,4 @@
-//! Port of `src/main/twitch/service.ts` + `channels.ts`: the high-level Twitch
-//! operations (inventory, channels, claim, watch ping, live drop progress).
+//! The high-level Twitch operations (inventory, channels, claim, watch ping, live drop progress).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
