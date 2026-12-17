@@ -277,9 +277,12 @@ export const computeAutoSwitchAction = ({
   if (allowlistActive && !preferredChannel) return { action: "clear" };
   if (!autoSwitchEnabled && !shouldForceSwitch) return { action: "none" };
   const nextChannel = preferredChannel ?? channels[0];
+  // The watched channel left the list. Within the same game that means it went
+  // offline; only another game can have a higher priority.
+  const otherGame = !sameGameName(watching.game, nextChannel.game);
   return {
     action: "switch",
-    reason: shouldForceSwitch ? "priority" : "offline",
+    reason: shouldForceSwitch && otherGame ? "priority" : "offline",
     nextChannel,
   };
 };
