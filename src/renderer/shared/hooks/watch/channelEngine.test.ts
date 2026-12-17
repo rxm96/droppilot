@@ -150,6 +150,18 @@ describe("channelEngine helpers", () => {
     }
   });
 
+  it("calls a switch within the same game offline even when priority is forced", () => {
+    const action = computeAutoSwitchAction({
+      allowWatching: true,
+      watching: { id: "1", name: "Alpha", game: "Game" },
+      channels: [makeChannel({ id: "2", displayName: "Beta" })],
+      autoSwitchEnabled: true,
+      forcePrioritySwitch: true,
+      canWatchTarget: true,
+    });
+    expect(action).toMatchObject({ action: "switch", reason: "offline" });
+  });
+
   it("switches to an allowlisted channel when current channel is not allowlisted", () => {
     const channels = [
       makeChannel({ id: "1", login: "alpha", displayName: "Alpha" }),

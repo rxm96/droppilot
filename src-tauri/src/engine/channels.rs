@@ -444,13 +444,17 @@ pub fn compute_auto_switch(
     if !auto_switch_enabled && !force {
         return AutoSwitch::None;
     }
+    let next = preferred.unwrap_or(&channels[0]);
+    // The watched channel left the list. Within the same game that means it went
+    // offline; only another game can have a higher priority.
+    let other_game = !same_game_name(&watching.game, &next.game);
     AutoSwitch::Switch {
-        reason: if force {
+        reason: if force && other_game {
             SwitchReason::Priority
         } else {
             SwitchReason::Offline
         },
-        next: Box::new(preferred.unwrap_or(&channels[0]).clone()),
+        next: Box::new(next.clone()),
     }
 }
 
@@ -837,6 +841,22 @@ mod tests {
             compute_auto_switch(true, None, &two, true, true, true, None),
             AutoSwitch::None
         );
+    }
+
+    #[test]
+    fn a_forced_switch_names_the_right_reason() {
+        let mut w = watching("1");
+        let next = [ch(json!({"id": "2", "login": "beta", "game": "Game"}))];
+        for (game, expected) in [
+            ("Game", SwitchReason::Offline),
+            ("Other", SwitchReason::Priority),
+        ] {
+            w.game = game.into();
+            match compute_auto_switch(true, Some(&w), &next, true, true, true, None) {
+                AutoSwitch::Switch { reason, .. } => assert_eq!(reason, expected),
+                other => panic!("expected a switch, got {other:?}"),
+            }
+        }
     }
 
     #[test]
