@@ -67,7 +67,10 @@ async fn live_probe() {
         println!(
             "watch ping {}: {:?}",
             ch.login,
-            service.send_watch_ping(&ch.login).await.map(|_| "ok")
+            service
+                .send_watch_ping(&ch.login, false)
+                .await
+                .map(|_| "ok")
         );
         println!("drop progress: {:?}", service.drop_progress(&ch.id).await);
     }
