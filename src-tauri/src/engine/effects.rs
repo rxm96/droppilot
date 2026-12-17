@@ -189,6 +189,39 @@ fn next_target_game(
 
 /// Runs effect rounds until nothing changes. `now` is fixed for the whole settle.
 pub fn settle(s: &mut EngineState, now: i64) -> Settled {
+    let progress_at = |s: &EngineState| {
+        s.stall_tracker
+            .as_ref()
+            .map(|t| (t.key.clone(), t.last_progress_at))
+    };
+    let progress_before = progress_at(s);
+    let mut out = run_rounds(s, now);
+    log_watching(s, &mut out);
+    if let (Some((key, before)), Some((next_key, after))) = (progress_before, progress_at(s)) {
+        if key == next_key && after - before >= PROGRESS_GAP_LOG_MS {
+            let gap = (after - before) / 1000;
+            out.log("watch: minutes count again", json!({"gapSeconds": gap}));
+        }
+    }
+    out
+}
+
+/// Minutes normally count every 60 s; a longer gap than this is worth a log line.
+const PROGRESS_GAP_LOG_MS: i64 = 3 * 60_000;
+
+/// Logs every change of the watched channel, whoever caused it.
+fn log_watching(s: &mut EngineState, out: &mut Settled) {
+    let current = s.watching.as_ref().map(|w| w.id.clone());
+    if current == s.logged_watching_id {
+        return;
+    }
+    let channel = s.watching.as_ref().map(|w| w.name.clone());
+    let game = s.watching.as_ref().map(|w| w.game.clone());
+    s.logged_watching_id = current;
+    out.log("watch: channel", json!({"channel": channel, "game": game}));
+}
+
+fn run_rounds(s: &mut EngineState, now: i64) -> Settled {
     let mut out = Settled::default();
     for round in 1..=MAX_SETTLE_ROUNDS {
         out.rounds = round;
@@ -676,6 +709,46 @@ mod tests {
         s.inventory = InventoryState::Ready { items };
         s.inventory_fetched_at = Some(0);
         s
+    }
+
+    #[test]
+    fn logs_the_watched_channel_and_gaps_in_the_credit() {
+        let mut s = engine(vec![item("a", "Game", 10)], &["Game"]);
+        let logs = |out: &Settled| -> Vec<String> {
+            out.logs
+                .iter()
+                .filter(|l| l.message.starts_with("watch: "))
+                .map(|l| format!("{} {}", l.message, l.data))
+                .collect()
+        };
+        // The channels arrive and the engine picks one itself.
+        let first = settle(&mut s, 0);
+        assert!(logs(&first).is_empty());
+        deliver_channels(&mut s, &first, vec![channel("x", "Game")], 0);
+        assert_eq!(
+            logs(&settle(&mut s, 0)),
+            [r#"watch: channel {"channel":"X","game":"Game"}"#]
+        );
+        assert!(logs(&settle(&mut s, 1_000)).is_empty());
+        for (earned, now, expected) in [
+            (11, 60_000, vec![]),
+            (
+                12,
+                360_000,
+                vec![r#"watch: minutes count again {"gapSeconds":300}"#],
+            ),
+        ] {
+            s.inventory = InventoryState::Ready {
+                items: vec![item("a", "Game", earned)],
+            };
+            assert_eq!(logs(&settle(&mut s, now)), expected);
+        }
+        clear_watching(&mut s, 400_000);
+        s.auto_select_enabled = false;
+        assert_eq!(
+            logs(&settle(&mut s, 400_000)),
+            [r#"watch: channel {"channel":null,"game":null}"#]
+        );
     }
 
     /// Simulates the channel fetch for `game` coming back with `list`.

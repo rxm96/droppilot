@@ -844,6 +844,22 @@ mod tests {
     }
 
     #[test]
+    fn a_forced_switch_names_the_right_reason() {
+        let mut w = watching("1");
+        let next = [ch(json!({"id": "2", "login": "beta", "game": "Game"}))];
+        for (game, expected) in [
+            ("Game", SwitchReason::Offline),
+            ("Other", SwitchReason::Priority),
+        ] {
+            w.game = game.into();
+            match compute_auto_switch(true, Some(&w), &next, true, true, true, None) {
+                AutoSwitch::Switch { reason, .. } => assert_eq!(reason, expected),
+                other => panic!("expected a switch, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
     fn misc_helpers() {
         assert!(is_fresh_cache(Some(1_000), "Game", "Game", 1_500, 1_000));
         assert!(!is_fresh_cache(None, "Game", "Game", 1_500, 1_000));
