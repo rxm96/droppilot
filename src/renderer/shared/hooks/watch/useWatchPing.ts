@@ -119,7 +119,7 @@ export function useWatchPing({ watching, bumpStats, forwardAuthError, demoMode }
           login: current.login ?? current.name,
           streamId: current.streamId,
         });
-        const res = await window.electronAPI.twitch.watch({
+        const res = await window.appApi.twitch.watch({
           channelId: current.channelId ?? current.id,
           login: current.login ?? current.name,
           streamId: current.streamId,

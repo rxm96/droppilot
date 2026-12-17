@@ -43,16 +43,12 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Build renderer/main
+      - name: Build UI
         run: npm run build
 
   build:
     if: github.event_name != 'pull_request'
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
+    runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -63,7 +59,7 @@ jobs:
           node-version: 24
           cache: npm
 
-      # A tag without changelog notes must not spend a Windows/macOS build.
+      # A tag without changelog notes must not spend a Windows build.
       - name: Changelog has notes for this tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: node scripts/changelog/ci.mjs check
@@ -83,48 +79,33 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Build renderer/main
-        run: npm run build
-
-      # Windows ships the Tauri app. `latest.yml` offers its installer to the
-      # Electron apps out there, `latest.json` is the feed of the Tauri app.
       - name: Setup Rust
-        if: runner.os == 'Windows'
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Rust
-        if: runner.os == 'Windows'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
 
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
+      # Builds the UI too (beforeBuildCommand in tauri.conf.json).
+      - name: Package
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri:build
 
-      - name: Collect installer and update feeds (Windows)
-        if: runner.os == 'Windows'
+      # `latest.json` is the update feed of version 5, `latest.yml` moves the
+      # Electron installs of version 4 to it.
+      - name: Collect installer and update feeds
         run: node scripts/tauri/collect.mjs
-
-      - name: Package (macOS)
-        if: runner.os == 'macOS'
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npx electron-builder --mac --publish never
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: droppilot-${{ runner.os }}
+          name: droppilot-windows
           path: |
             release/*.exe
-            release/*.blockmap
-            release/*.dmg
-            release/*.zip
-            release/*.yml
+            release/latest.yml
             release/latest.json
 
   release:
@@ -211,15 +192,10 @@ jobs:
           body_path: rn-work/release_body.md
           draft: ${{ steps.release_visibility.outputs.draft }}
           prerelease: ${{ steps.release_visibility.outputs.prerelease }}
-          # Keep the release lean. Windows installer + its updater feeds
-          # (latest.yml for Electron installs, latest.json for Tauri ones) —
-          # auto-update is Windows-only. Plus the macOS .dmg (still Electron) for
-          # manual install. Deliberately excludes the dead macOS auto-update
-          # artifacts (*-mac.zip, *.dmg.blockmap, latest-mac.yml) and
-          # electron-builder's builder-debug.yml.
+          # The installer and both update feeds: latest.json for version 5,
+          # latest.yml for the Electron installs of version 4.
           files: |
             artifacts/*.exe
-            artifacts/*.dmg
             artifacts/latest.yml
             artifacts/latest.json
           fail_on_unmatched_files: true

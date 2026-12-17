@@ -81,14 +81,14 @@ export function useWatchingActions({
 
       void (async () => {
         type RevalidateResponse = { ok?: boolean; status?: string };
-        const session = await window.electronAPI.auth.session().catch(() => null);
+        const session = await window.appApi.auth.session().catch(() => null);
         const token = session?.accessToken?.trim?.() ?? "";
         const expiresAt = typeof session?.expiresAt === "number" ? session.expiresAt : 0;
         let revalidateResult: RevalidateResponse | null = null;
         try {
           if (!revalidateInFlightRef.current) {
             revalidateInFlightRef.current =
-              window.electronAPI.auth.revalidate?.().catch(() => null) ?? null;
+              window.appApi.auth.revalidate?.().catch(() => null) ?? null;
           }
           revalidateResult = revalidateInFlightRef.current
             ? ((await revalidateInFlightRef.current) as RevalidateResponse | null)

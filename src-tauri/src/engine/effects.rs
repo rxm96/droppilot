@@ -1,6 +1,5 @@
 //! Step 2 of the engine loop: the effects of `useAppModel` and its hooks, run in
-//! React's order until the state settles (see the plan in
-//! `docs/superpowers/plans/2026-12-16-tauri-engine-loop.md`).
+//! React's order until the state settles.
 //!
 //! Each round derives the "render" values once; every effect of the round reads
 //! those (like effects of one React commit), mutates the state and queues `Io`.

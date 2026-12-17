@@ -1,4 +1,4 @@
-//! Port of `core/session.ts` + the `SessionData` shape from `core/storage.ts`.
+//! The stored Twitch session.
 //! `session.json` keeps the exact field names of the Electron app, so the
 //! imported file (phase 1) is read as-is. Unknown fields are kept on write.
 

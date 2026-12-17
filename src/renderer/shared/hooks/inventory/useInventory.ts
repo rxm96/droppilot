@@ -231,7 +231,7 @@ export function useInventory(isLinked: boolean, events?: InventoryEvents, opts?:
           return;
         }
         try {
-          const res: unknown = await window.electronAPI.twitch.inventory();
+          const res: unknown = await window.appApi.twitch.inventory();
           logDebug("inventory: fetch response", res);
           if (isIpcErrorResponse(res)) {
             if (isIpcAuthErrorResponse(res)) {
@@ -291,7 +291,7 @@ export function useInventory(isLinked: boolean, events?: InventoryEvents, opts?:
 
           if (autoClaimEnabled) {
             void claimEngineRef.current.autoClaimFromInventory(nextItems, {
-              claimDrop: (payload) => window.electronAPI.twitch.claimDrop(payload),
+              claimDrop: (payload) => window.appApi.twitch.claimDrop(payload),
               onAuthError,
               onClaimed,
               setClaimStatus,
@@ -403,7 +403,7 @@ export function useInventory(isLinked: boolean, events?: InventoryEvents, opts?:
       };
     };
 
-    const unsubscribe = window.electronAPI.twitch.onUserPubSubEvent((payload: unknown) => {
+    const unsubscribe = window.appApi.twitch.onUserPubSubEvent((payload: unknown) => {
       if (!isUserPubSubEvent(payload)) return;
       logDebug("inventory: userPubSub event", {
         kind: payload.kind,
@@ -437,7 +437,7 @@ export function useInventory(isLinked: boolean, events?: InventoryEvents, opts?:
         if (!result.patched) return;
         if (autoClaimEnabled) {
           void claimEngineRef.current.claimFromPubSubDropClaim({
-            claimDrop: (claimPayload) => window.electronAPI.twitch.claimDrop(claimPayload),
+            claimDrop: (claimPayload) => window.appApi.twitch.claimDrop(claimPayload),
             onAuthError,
             setClaimStatus,
             onClaimed,
@@ -510,7 +510,7 @@ export function useInventory(isLinked: boolean, events?: InventoryEvents, opts?:
   const claimNowAll = useCallback(async () => {
     if (inventory.status !== "ready") return;
     await claimEngineRef.current.autoClaimFromInventory(inventory.items, {
-      claimDrop: (payload) => window.electronAPI.twitch.claimDrop(payload),
+      claimDrop: (payload) => window.appApi.twitch.claimDrop(payload),
       onAuthError,
       onClaimed,
       setClaimStatus,
@@ -534,9 +534,9 @@ export function useInventory(isLinked: boolean, events?: InventoryEvents, opts?:
       // DropCurrentSessionContext keys off the watched channel id — without it the
       // server always returns a null session, so there's nothing to poll for.
       if (!watchedChannelId) return;
-      let res: Awaited<ReturnType<typeof window.electronAPI.twitch.dropProgress>>;
+      let res: Awaited<ReturnType<typeof window.appApi.twitch.dropProgress>>;
       try {
-        res = await window.electronAPI.twitch.dropProgress({ channelId: watchedChannelId });
+        res = await window.appApi.twitch.dropProgress({ channelId: watchedChannelId });
       } catch {
         return;
       }

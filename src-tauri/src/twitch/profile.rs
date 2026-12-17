@@ -1,4 +1,4 @@
-//! Port of `clientProfile.ts` (login fix branch): which Twitch client a session
+//! Which Twitch client a session
 //! talks as. A token only works with the client id it was issued to, so the id
 //! is stored with the session and every request for that session uses it.
 //!

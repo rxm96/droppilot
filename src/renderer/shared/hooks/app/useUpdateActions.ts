@@ -8,7 +8,7 @@ type Params = {
 
 export function useUpdateActions({ setUpdateStatus }: Params) {
   const handleCheckUpdates = useCallback(async () => {
-    if (!window.electronAPI?.app?.checkUpdates) {
+    if (!window.appApi?.app?.checkUpdates) {
       setUpdateStatus({ state: "error", message: "error.update.check_api_unavailable" });
       return;
     }
@@ -18,7 +18,7 @@ export function useUpdateActions({ setUpdateStatus }: Params) {
       releaseNotes: prev.releaseNotes,
     }));
     try {
-      const res = await window.electronAPI.app.checkUpdates();
+      const res = await window.appApi.app.checkUpdates();
       if (!res) {
         setUpdateStatus({ state: "error", message: "error.update.no_response" });
         return;
@@ -63,7 +63,7 @@ export function useUpdateActions({ setUpdateStatus }: Params) {
   }, [setUpdateStatus]);
 
   const handleDownloadUpdate = useCallback(async () => {
-    if (!window.electronAPI?.app?.downloadUpdate) {
+    if (!window.appApi?.app?.downloadUpdate) {
       setUpdateStatus({ state: "error", message: "error.update.download_api_unavailable" });
       return;
     }
@@ -74,7 +74,7 @@ export function useUpdateActions({ setUpdateStatus }: Params) {
       progress: 0,
     }));
     try {
-      const res = await window.electronAPI.app.downloadUpdate();
+      const res = await window.appApi.app.downloadUpdate();
       if (!res) {
         setUpdateStatus({ state: "error", message: "error.update.no_response" });
         return;
@@ -95,12 +95,12 @@ export function useUpdateActions({ setUpdateStatus }: Params) {
   }, [setUpdateStatus]);
 
   const handleInstallUpdate = useCallback(async () => {
-    if (!window.electronAPI?.app?.installUpdate) {
+    if (!window.appApi?.app?.installUpdate) {
       setUpdateStatus({ state: "error", message: "error.update.install_api_unavailable" });
       return;
     }
     try {
-      const res = await window.electronAPI.app.installUpdate();
+      const res = await window.appApi.app.installUpdate();
       if (res && !res.ok && res.status === "unsupported") {
         setUpdateStatus({ state: "unsupported" });
         return;

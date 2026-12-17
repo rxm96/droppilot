@@ -1,5 +1,5 @@
-//! Port of `src/main/twitch/serviceUtils.ts`: pure helpers that turn Twitch's
-//! drop-campaign GQL data into DropPilot's inventory and campaign shapes.
+//! Pure helpers that turn Twitch's drop-campaign GQL data into DropPilot's
+//! inventory and campaign shapes.
 //!
 //! Campaign and drop nodes stay `serde_json::Value` (see `js.rs` for why).
 

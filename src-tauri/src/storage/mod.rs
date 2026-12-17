@@ -1,4 +1,4 @@
-//! Durable JSON files, ported from `src/main/core/{storage,settings,stats,jsonText}.ts`.
+//! Durable JSON files.
 //!
 //! Same on-disk format and the same safety rules as the Electron app:
 //! - writes go to a temp file and are renamed over the target, so a reader

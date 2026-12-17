@@ -1,4 +1,4 @@
-//! Port of `errors.ts` + the Twitch part of `shared/errorCodes.ts`.
+//! Errors of the Twitch layer. The codes match `src/shared/errorCodes.ts`.
 
 use std::fmt;
 

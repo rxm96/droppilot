@@ -2,17 +2,17 @@
 title DropPilot Watch Runtime Flow
 
 actor User
-participant "useAppModel" as App
-participant "usePriorityOrchestration" as Prio
-participant "watchEngine\nreducer" as Engine
-participant "useTargetDrops\n(inventory view)" as Drops
-participant "useChannels" as Channels
-participant "useWatchPing" as Ping
-participant "watchStallRecovery\nhelpers" as Stall
-participant "electronAPI.twitch\n(IPC)" as Twitch
+participant "runtime.rs +\neffects.rs" as App
+participant "priority.rs" as Prio
+participant "watch_engine.rs\nreducer" as Engine
+participant "target.rs\n(inventory view)" as Drops
+participant "channels.rs" as Channels
+participant "timers.rs\nwatch ping" as Ping
+participant "stall.rs" as Stall
+participant "twitch/" as Twitch
 
 == Target + Priority ==
-App -> Prio: computeNextActiveTargetGame(...)
+App -> Prio: compute_next_active_target_game(...)
 note right of Prio
 Strict priority guard:
 if current target is actively watched
@@ -20,53 +20,53 @@ and still actionable, do not preempt
 immediately.
 end note
 Prio --> App: activeTargetGame
-App -> Engine: selectVisibleTargetGame(activeTargetGame)
+App -> Engine: visible_target_game(active_target_game)
 Engine --> App: targetGame (hidden when suppressed)
-App -> Drops: computeTargetDrops(targetGame, watching, inventory)
+App -> Drops: compute_target_drops(...)
 Drops --> App: activeDropInfo + canWatchTarget
 
 == Channels ==
-App -> Channels: fetchChannels(targetGame)
+App -> Channels: fetch_channels(target_game)
 Channels -> Twitch: tracker channels request
 Twitch --> Channels: channel list
 Channels --> App: prioritized channels + auto-switch decision
-App -> Channels: setWatchingFromChannel(...)
+App -> Channels: set_watching_from_channel(...)
 
 == Watch Ping Loop ==
 loop every ~20s (± jitter)
-  Ping -> Twitch: watch(channelId, login, streamId)
+  Ping -> Twitch: send_watch_ping(login)
   note right: HEAD on each HLS segment of the media playlist
   Twitch --> Ping: ok / error
-  Ping --> App: watchStats + bumpStats(1 minute per 3 ok pings)
+  Ping --> App: watch stats (1 minute per 3 ok pings)
 end
 
 == Stall Detection ==
-App -> Stall: evaluateNoProgressStall(...)
-alt shouldRecover == false
+App -> Stall: evaluate_no_progress_stall(...)
+alt should_recover == false
   Stall --> App: keep/reset tracker only
-else shouldRecover == true
+else should_recover == true
   alt channel-level recovery possible
-    App -> Stall: pickStallRecoveryChannel(...)
+    App -> Stall: pick_stall_recovery_channel(...)
     Stall --> App: nextChannel
-    App -> Channels: setWatchingFromChannel(nextChannel)
+    App -> Channels: set_watching_from_channel(next)
   else no channel or retry budget exhausted
-    App -> Prio: getNextPriorityTargetGame(current)
+    App -> Prio: rotate_to_next_priority_target(current)
     Prio --> App: next game (actionable-first, fallback to next priority)
-    App -> App: clearWatching + setAutoSelectEnabled(true)
-    App -> Engine: dispatch(watch/stall_stop, activeTargetGame)
+    App -> App: clear_watching + auto select on
+    App -> Engine: WatchStallStop(active_target_game)
   end
 end
 
 == Suppression Lifecycle ==
 loop on sync + hold-expire timer
-  App -> Engine: dispatch(sync(activeTargetGame, watchingGame, now))
-  alt suppressionReason == manual-stop
+  App -> Engine: Sync(watching_game, now)
+  alt suppression_reason == manual-stop
     alt different game watched
       Engine --> App: clear immediately
     else idle or same game
       Engine --> App: keep during 2-min hold, then clear
     end
-  else suppressionReason == stall-stop
+  else suppression_reason == stall-stop
     alt hold window active
       Engine --> App: keep suppressed
     else hold expired
@@ -81,8 +81,8 @@ end
 
 == Manual Actions ==
 User -> App: manual start watching(channel)
-App -> Engine: dispatch(watch/manual_start)
+App -> Engine: WatchManualStart(game)
 User -> App: stop watching
-App -> Engine: dispatch(watch/stop, activeTargetGame)
+App -> Engine: WatchStop(active_target_game)
 
 @enduml

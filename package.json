@@ -2,25 +2,19 @@
   "name": "droppilot",
   "version": "5.0.0-rc.3",
   "type": "commonjs",
-  "description": "DropPilot - Twitch drops automation with Electron + React + TypeScript",
-  "main": "dist-electron/main/index.js",
+  "description": "DropPilot - Twitch drops automation with Tauri, Rust and React",
   "author": "",
   "license": "MIT",
   "scripts": {
-    "dev": "vite dev",
-    "build": "vite build",
-    "preview": "vite preview",
+    "dev": "tauri dev",
     "tauri": "tauri",
-    "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "dev:tauri-ui": "vite -c vite.tauri.config.ts",
-    "build:tauri-ui": "vite build -c vite.tauri.config.ts",
+    "dev:ui": "vite",
+    "build": "vite build",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint \"src/**/*.{ts,tsx}\" --max-warnings 0",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
-    "inspect:electron": "node scripts/playwright-inspect-electron.cjs",
-    "build:icon": "electron scripts/build-icon.mjs",
+    "typecheck": "tsc --noEmit",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"scripts/{changelog,tauri}/**/*.mjs\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"scripts/{changelog,tauri}/**/*.mjs\"",
     "release:patch": "node scripts/changelog/release.mjs patch",
@@ -31,50 +25,8 @@
     "release:rc:major": "node scripts/changelog/release.mjs rc:major",
     "release:rc": "node scripts/changelog/release.mjs rc"
   },
-  "build": {
-    "appId": "com.droppilot.app",
-    "productName": "DropPilot",
-    "icon": "icons/icon.png",
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "rxm96",
-        "repo": "droppilot"
-      }
-    ],
-    "files": [
-      "dist/**",
-      "dist-electron/**",
-      "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": "icons",
-        "to": "icons"
-      }
-    ],
-    "directories": {
-      "output": "release"
-    },
-    "win": {
-      "artifactName": "DropPilot-Setup-${version}.${ext}",
-      "target": "nsis"
-    },
-    "nsis": {
-      "oneClick": true,
-      "allowToChangeInstallationDirectory": false
-    }
-  },
   "overrides": {
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.10"
-    },
-    "app-builder-lib": {
-      "minimatch": "^11.0.10",
-      "tar": "^8.1.6",
-      "node-gyp": "^13.2.0"
-    },
-    "@electron/universal": {
       "minimatch": "^11.0.10"
     },
     "semver@6": "^6.3.2",
@@ -91,37 +43,30 @@
     "@tauri-apps/api": "^2.13.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "electron-updater": "^6.8.11",
     "lucide-react": "^1.17.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
-    "tailwind-merge": "^3.6.0",
-    "ws": "^8.23.2"
+    "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.0",
     "@tauri-apps/cli": "^2.13.1",
     "@types/react": "^19.2.15",
     "@types/react-dom": "^19.2.3",
-    "@types/ws": "^8.18.1",
     "@typescript-eslint/eslint-plugin": "^8.60.0",
     "@typescript-eslint/parser": "^8.60.0",
     "@vitejs/plugin-react": "^5.2.0",
     "autoprefixer": "^10.5.0",
-    "electron": "^42.11.18",
-    "electron-builder": "^26.18.0",
     "eslint": "^9.39.4",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "playwright": "^1.60.0",
     "postcss": "^8.5.32",
     "prettier": "^3.8.3",
     "tailwindcss": "^4.3.0",
     "tailwindcss-animate": "^1.0.7",
     "typescript": "^6.0.3",
     "vite": "^7.3.8",
-    "vite-plugin-electron": "^0.29.1",
-    "vite-plugin-electron-renderer": "^0.14.7",
     "vitest": "^4.1.12"
-  }
+  },
+  "private": true
 }

@@ -62,7 +62,7 @@ export function NotificationsSection(props: NotificationsSectionProps) {
     });
     setTestSending(true);
     try {
-      const res = await window.electronAPI.webhook.send(props.webhookUrl, body);
+      const res = await window.appApi.webhook.send(props.webhookUrl, body);
       setTestStatus(
         res.ok
           ? t("settings.webhook.testOk")

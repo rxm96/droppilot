@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createSettingsApi,
-  createTauriApi,
+  createAppApi,
   createUpdatesApi,
   ipcChannelToCommand,
   subscribe,
   type ListenFn,
-} from "./tauriBridge";
+} from "./appApi";
 import { SETTINGS_DEFAULTS } from "../../../shared/settingsSchema";
 
 describe("ipcChannelToCommand", () => {
-  it("maps Electron channels to snake_case commands", () => {
+  it("maps channels to snake_case commands", () => {
     expect(ipcChannelToCommand("settings/get")).toBe("settings_get");
     expect(ipcChannelToCommand("twitch/priorityPlan")).toBe("twitch_priority_plan");
     expect(ipcChannelToCommand("app/isMaximized")).toBe("app_is_maximized");
@@ -20,10 +20,10 @@ describe("ipcChannelToCommand", () => {
   });
 });
 
-describe("createTauriApi", () => {
+describe("createAppApi", () => {
   it("wraps payloads and leaves argument-free calls empty", async () => {
     const invoke = vi.fn().mockResolvedValue("ok");
-    const api = createTauriApi(invoke, vi.fn());
+    const api = createAppApi(invoke, vi.fn());
     await api.stats.bump({ minutes: 1 });
     await api.app.windowControl("hide-to-tray");
     await api.openExternal("https://twitch.tv");

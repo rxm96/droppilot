@@ -1,5 +1,4 @@
-//! Port of `src/main/twitch/watchPlaylist.ts`: pure helpers for the HLS-based
-//! watch ping. Twitch credits drop minutes when the stream's segments are
+//! Pure helpers for the HLS-based watch ping. Twitch credits drop minutes when the stream's segments are
 //! requested like a real player does; a HEAD per segment is enough.
 
 /// Usher URL that returns the master playlist (one variant per quality).

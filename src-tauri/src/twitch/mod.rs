@@ -1,6 +1,5 @@
-//! Phase 2: the Twitch layer ported from `src/main/twitch` (see
-//! docs/superpowers/specs/2026-12-16-tauri-rewrite-design.md).
-//! Not wired into the app yet; the engine (phase 3) will drive it.
+//! The Twitch layer: login, GQL client, watch pings, live channel tracking and
+//! the user's PubSub events. The engine drives it.
 
 pub mod auth;
 pub mod client;

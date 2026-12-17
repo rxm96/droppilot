@@ -80,7 +80,7 @@ export function useChannelStore({
     resetAll();
   }, [demoMode, resetAll]);
 
-  // Tracking turned off -> wipe state AND tell the main process to stop the tracker.
+  // Tracking turned off -> wipe state AND tell the backend to stop the tracker.
   // The trackerClearChannels IPC is co-located with resetAll (rather than split into a
   // separate effect in useChannels) so the "disabled" transition stays atomic and the
   // trackerCleared guard has a single owner.
@@ -92,7 +92,7 @@ export function useChannelStore({
     resetAll();
     if (!trackerClearedRef.current) {
       trackerClearedRef.current = true;
-      void window.electronAPI.twitch.trackerClearChannels?.();
+      void window.appApi.twitch.trackerClearChannels?.();
     }
   }, [resetAll, shouldTrackChannels]);
 

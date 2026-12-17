@@ -1,5 +1,4 @@
-//! Port of `src/main/twitch/tracker.ts`: keeps the channel list of each game
-//! fresh. `polling` refetches every time; `ws`/`hybrid` (default) fetch now and
+//! Keeps the channel list of each game fresh. `polling` refetches every time; `ws`/`hybrid` (default) fetch now and
 //! then, and follow live viewer counts and stream up/down over PubSub
 //! (`video-playback-by-id.<channel>`), spread over up to 8 sockets of 50 topics.
 //! When the sockets keep failing it falls back to polling for 30 minutes.

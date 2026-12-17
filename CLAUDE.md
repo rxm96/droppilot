@@ -2,16 +2,15 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-DropPilot is a Windows-first desktop app that automates Twitch Drops (track inventory, auto-select/switch streams, auto-claim, respect a priority list). Windows ships the Tauri 2 app (`src-tauri/`, Rust); macOS still ships the Electron app (`src/main`, `src/preload`). Both share the React 19 + TypeScript + Vite 7 + Tailwind v4 UI in `src/renderer`. (The README's "Electron 30 / React 18 / Vite 5" is stale — trust `package.json`.)
+DropPilot is a Windows desktop app that automates Twitch Drops (track inventory, auto-select/switch streams, auto-claim, respect a priority list). It is a Tauri 2 app: the engine and everything with side effects is Rust (`src-tauri/`), the UI is React 19 + TypeScript + Vite 7 + Tailwind v4 (`src/renderer`). Version 4 was an Electron app; what is left of it is the update path from there.
 
 ## Commands
 
 ```bash
-npm run dev            # Vite dev server + Electron (hot reload)
-npm run tauri:dev      # Tauri app (debug build, window from the Vite dev server)
+npm run dev            # the app with hot reload (debug build, UI from the Vite dev server)
 npm run tauri:build    # Windows installer (needs TAURI_SIGNING_PRIVATE_KEY)
 cargo test             # in src-tauri/; CI also runs cargo fmt --check and clippy -D warnings
-npm run build          # builds renderer (dist/) + main & preload (dist-electron/)
+npm run build          # only the UI -> dist/
 npm test               # vitest run — full suite
 npm run test:watch     # vitest watch
 npx vitest run <path>  # single test file, e.g. src/shared/releaseHistory.test.ts
@@ -19,7 +18,7 @@ npx vitest run <path> -t "name"   # single test by name
 npm run lint           # eslint (--max-warnings 0: warnings FAIL, and gate CI)
 npm run format         # prettier --write
 npm run format:check   # prettier --check (this DOES gate CI)
-npm run typecheck      # tsc on BOTH configs: tsconfig.json (renderer) + tsconfig.node.json (main/preload)
+npm run typecheck      # tsc on src/
 ```
 
 Release notes live in `CHANGELOG.md` (Keep a Changelog, English only). **Every user-facing change adds a short line under `## [Unreleased]` in the same PR**, written for users (what they notice, not how the code changed), under `### Added` / `### Changed` / `### Fixed` / `### Removed`.
@@ -33,50 +32,37 @@ Releases: `npm run release:patch` (also `:minor`, `:major`, and prerelease `:rc:
 The tag push triggers CI:
 
 - Before packaging, `scripts/changelog/ci.mjs check` verifies that tag, `package.json` and changelog agree.
-- The artifacts are built: Windows is the Tauri app (`src-tauri/`, plus the feeds `latest.yml` for Electron installs and `latest.json` for Tauri ones, see `scripts/tauri/`), macOS is still the Electron app.
+- The Windows installer is built, plus the two update feeds: `latest.json` for version 5 and `latest.yml`, which moves Electron installs of version 4 over (see `scripts/tauri/`).
 - The GitHub Release body is the changelog section plus GitHub's PR list (`ci.mjs body`), in the shape `src/shared/releaseHistory.ts` parses for the in-app update history.
 
-The scripts are dependency-free Node with pure rules in `scripts/changelog/rules.mjs`, tested via `scripts/**/*.test.mjs` (spec: `docs/superpowers/specs/2026-11-06-repo-changelog-design.md`).
+The scripts are dependency-free Node with pure rules in `scripts/changelog/rules.mjs`, tested via `scripts/**/*.test.mjs`.
 
 ## CI / verification gotchas (important)
 
-- **CI (`.github/workflows/build.yml`):** pull requests run a `verify` job (ubuntu: lint → `format:check` → `npm run typecheck` → `npm test` → `npm run build`); pushes to `main` and `v*` tags run the full `build` job (same steps + Win/macOS packaging). Packaging/release never runs on PRs.
-- `npm run typecheck` covers **both** tsconfigs (renderer + main/preload) and the tree is clean — keep it that way before pushing. Note that `npm run build` itself uses esbuild/Vite and does NOT type-check, so `tsc` is the only thing catching type regressions.
+- **CI (`.github/workflows/build.yml`):** pull requests run a `verify` job (ubuntu: lint → `format:check` → `npm run typecheck` → `npm test` → `npm run build`); pushes to `main` and `v*` tags run the full `build` job (same steps + the Windows installer). Packaging/release never runs on PRs. `.github/workflows/tauri.yml` runs `cargo fmt --check`, clippy and `cargo test` on PRs.
+- The type check is clean; keep it that way before pushing. `npm run build` uses esbuild/Vite and does NOT type-check, so `tsc` is the only thing catching type regressions.
 - A clean `format:check` is required — run `prettier --write` on new/changed files before committing or CI fails.
 - `main` is protected (PRs required) but release pushes bypass it. Commit messages follow Conventional Commits (`feat`, `fix`, `docs`, `style`, `refactor`, `chore(release)`).
 
 ## Architecture
 
-### Tauri app (`src-tauri/src`)
+### Rust (`src-tauri/src`)
 
-- `engine/` — the watch engine in Rust: pure rules ported from the React hooks, plus one tokio task (`runtime.rs`) that owns the state. It runs without a window; the webview is destroyed in the tray, so anything that must work there belongs in Rust.
-- `twitch/` — the Twitch layer, ported from `src/main/twitch`. `storage/` — the JSON files and the one-time import from `%APPDATA%\droppilot`. `app/` — commands, login window, updates, alerts, autostart, logs.
-- The renderer keeps the `window.electronAPI` shape through `shared/platform/tauriBridge.ts`, and `shared/hooks/app/engineHooks.ts` swaps the React engine for a view of the Rust snapshot. **A change to engine rules has to be made in both** as long as macOS ships Electron.
+- `engine/`: the watch engine. Pure rules plus one tokio task (`runtime.rs`) that owns the state. It runs without a window; the webview is destroyed in the tray, so anything that must work there belongs in Rust.
+- `twitch/`: `client.rs` (GQL/persisted queries, cookies, integrity), `service.rs` (inventory, channels, claim, watch ping), `user_pubsub.rs` (live drop progress and claims), `tracker.rs` (live channel lists), `auth.rs` + `profile.rs` (device login and which Twitch client a session talks as).
+- `storage/`: the JSON files and the one-time import of version 4 data from `%APPDATA%\droppilot`.
+- `app/`: commands, login window, updates (`stable`/`preview` channels), alerts and webhooks, autostart, logs (`logs/engine.log` in the data folder).
 - `windows/hooks.nsh` makes the update from the Electron app seamless; read its comments before touching it.
 - To test with a copy of the data, set `DROPPILOT_DATA_DIR`. Such runs leave the autostart alone.
 
-### Electron app
+The **watch engine** (auto-select / auto-switch / stall recovery / target suppression) is the most subtle subsystem. Read `docs/watch-engine.md` and `docs/watch-flow.puml` before changing anything in `engine/`: the suppression reducer (`watch_engine.rs`) and stall recovery (`stall.rs`) have non-obvious bounce-prevention rules.
 
-Three Electron layers under `src/`:
+### UI (`src/renderer`)
 
-- **`src/main`** — Node/Electron main process. App lifecycle + window/tray (`index.ts`), all IPC handlers (`ipc/index.ts`), persistence (`core/`: `settings.ts`, `stats.ts`+`statsDaily.ts`, `session.ts` → JSON files in `app.getPath("userData")`), and the Twitch integration (`twitch/`). Auto-update (electron-updater) is Windows-only with `stable`/`preview` channels (`allowsPrereleaseBuilds`).
-- **`src/preload`** — context-bridge. Exposes a single `api` object as `window.electronAPI`. **`ElectronAPI = typeof api`**, and the renderer types it via `src/renderer/global.d.ts` — so adding a method to the preload `api` object automatically types it on the renderer side (no separate type declaration needed).
-- **`src/renderer`** — React UI. Feature folders in `features/` (control, inventory, overview, priority, settings, stats, debug); shared code in `shared/` (hooks, domain logic, UI components, i18n, utils).
-
-**All network calls go through the main process, never the renderer** (avoids CORS, centralizes auth/cookies). The renderer calls `window.electronAPI.*` → IPC → a handler in `src/main/ipc/index.ts`. Code shared by both processes lives in `src/shared/` (e.g. `updateChannels.ts`, `releaseHistory.ts`) and is imported via relative paths like `../../../../shared/...`.
-
-### Twitch layer (`src/main/twitch`)
-
-- `client.ts` — low-level GQL/persisted-query + cookie/integrity handling.
-- `service.ts` — high-level operations (inventory, channels, `claimDrop`, `sendWatchPing`). Claim success is determined by GQL status codes (`ELIGIBLE_FOR_ALL`, `ALREADY_CLAIMED`, …).
-- `userPubSub.ts` — live drop-progress / drop-claim events over WebSocket.
-- `tracker.ts` — live channel list tracking; `spade.ts` — watch-minute pings.
-
-### Renderer orchestration
-
-`src/renderer/shared/hooks/app/useAppModel.ts` is the central composition hook — it wires together auth, settings, inventory, channels, watch ping, priority orchestration, stats, and alerts, and is the single source the top-level `App.tsx`/views consume. It's large; most subsystem logic is factored into sibling hooks (`useStats`, `useUpdateActions`, …) and into `shared/domain/` and `shared/hooks/{watch,inventory,priority}/`.
-
-The **watch engine** (auto-select / auto-switch / stall recovery / target suppression) is the most subtle subsystem. Read `docs/watch-engine.md` and `docs/watch-flow.puml` before changing anything in `shared/hooks/watch/` — the suppression reducer (`watchEngine.ts`) and stall recovery have non-obvious bounce-prevention rules.
+- Feature folders in `features/` (overview, inventory, priority, stats, settings, debug, …); shared code in `shared/` (hooks, domain logic, UI components, i18n, utils). Code without UI dependencies lives in `src/shared/` (settings schema, release history, error codes).
+- **The UI never talks to the network.** It calls `window.appApi.*`, built in `shared/platform/appApi.ts` (types in `appApiTypes.ts`); every channel is a Tauri command in `src-tauri/src/app/commands.rs`. A new call needs the command, its registration in `main.rs`, the type and the mapping.
+- `shared/platform/engineStore.ts` holds the engine snapshot that Rust pushes. `shared/hooks/app/useAppModel.ts` is the central composition hook that `App.tsx` and the views consume.
+- **Demo mode** is the only place where an engine still runs in React: `shared/hooks/app/engineHooks.ts` picks the hooks in `shared/hooks/{watch,inventory,priority}` on sample data instead of the Rust snapshot. Engine rules are changed in Rust.
 
 ### Design system
 
@@ -88,15 +74,11 @@ The **watch engine** (auto-select / auto-switch / stall recovery / target suppre
 
 ## Testing convention
 
-Tests are Vitest and cover **pure functions, not rendered hooks/components** — `@testing-library/react` is not a dependency. When adding logic, extract it into a pure, exported function (in `shared/domain/`, `shared/` , or a `*.ts` helper next to the hook) and unit-test that; keep the hook/component a thin wrapper. Existing examples: `watchEngine.test.ts`, `statsDaily.test.ts`, `releaseHistory.test.ts`, `inventoryClaimEngine.test.ts`.
-
-## Process
-
-Feature work uses a spec → plan → implementation flow with documents under `docs/superpowers/specs/` and `docs/superpowers/plans/`.
+Tests are Vitest and cover **pure functions, not rendered hooks/components** — `@testing-library/react` is not a dependency. When adding logic, extract it into a pure, exported function (in `shared/domain/`, `shared/` , or a `*.ts` helper next to the hook) and unit-test that; keep the hook/component a thin wrapper. Existing examples: `watchEngine.test.ts`, `releaseHistory.test.ts`, `inventoryClaimEngine.test.ts`.
 
 ## Working style
 
-- **Plan non-trivial work first.** For anything with 3+ steps or an architectural choice, write the approach down before coding (use the spec → plan flow above). If a task goes sideways, stop and re-plan instead of pushing through.
+- **Plan non-trivial work first.** For anything with 3+ steps or an architectural choice, write the approach down before coding. If a task goes sideways, stop and re-plan instead of pushing through.
 - **Prove it works before calling it done.** Run the tests, read the output/logs, and for behavioral changes diff against the previous behavior — don't claim success on assertions alone. Remember the CI gotchas above: CI won't catch type errors or PR regressions for you, so verify locally.
 - **Fix root causes, not symptoms.** No temporary patches or papered-over failures. Given a bug, trace the logs/failing tests and resolve it rather than asking for hand-holding.
 - **Keep changes minimal and focused.** Touch only what the task needs; don't bundle unrelated refactors. Prefer the simplest change that's correct.

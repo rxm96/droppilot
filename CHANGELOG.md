@@ -34,6 +34,10 @@ GitHub Release (which the app's update history shows) is built from that section
 - When a channel goes offline, the activity list says so instead of naming a higher-priority game.
 - If Twitch counts no minutes for four minutes, DropPilot reconnects to the stream by itself.
 
+### Removed
+
+- The macOS version. DropPilot is for Windows only now; 4.2.3 was the last version for macOS.
+
 ## [4.2.3] - 2026-12-16
 
 ### Fixed

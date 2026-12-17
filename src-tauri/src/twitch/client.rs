@@ -1,5 +1,4 @@
-//! Port of `src/main/twitch/client.ts`: low-level Twitch HTTP (GQL, Helix,
-//! validate/refresh, integrity, web cookies).
+//! Low-level Twitch HTTP (GQL, Helix, validate/refresh, integrity, web cookies).
 //!
 //! Differences from the Electron client, on purpose:
 //! - The client id and user agent come from the stored session (TV client for

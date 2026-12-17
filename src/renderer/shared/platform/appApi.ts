@@ -1,4 +1,4 @@
-import type { ElectronAPI } from "../../../preload";
+import type { AppApi } from "./appApiTypes";
 import {
   applySettingsPatch,
   normalizeSettings,
@@ -9,11 +9,10 @@ import { allowsPrereleaseBuilds } from "../../../shared/updateChannels";
 import { normalizeReleaseNotes } from "../../../shared/updateNotes";
 
 /**
- * Builds `window.electronAPI` for the Tauri app, so the UI keeps one API shape
- * in both shells. Every Electron IPC channel maps to a Tauri command of the same
- * name in snake_case (`settings/get` → `settings_get`), and the payload goes in
- * as the single `payload` argument. Push events keep their Electron channel
- * names (Tauri allows `/` in event names).
+ * Builds `window.appApi`, the UI's only way to the Rust side. Every channel maps to
+ * a Tauri command of the same name in snake_case (`settings/get` → `settings_get`),
+ * and the payload goes in as the single `payload` argument. Push events use the
+ * channel names as they are (Tauri allows `/` in event names).
  */
 
 export type InvokeFn = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -47,8 +46,7 @@ export function subscribe(
 }
 
 /**
- * Settings like `src/main/core/settings.ts`: Rust only stores the JSON, the
- * schema rules run here. Saves are chained so read-modify-writes never overlap.
+ * Rust only stores the settings JSON, the schema rules run here. Saves are chained so read-modify-writes never overlap.
  */
 export function createSettingsApi(invoke: InvokeFn) {
   let queue: Promise<unknown> = Promise.resolve();
@@ -71,9 +69,9 @@ function withUserNotes<T>(status: T): T {
   return { ...status, releaseNotes: normalizeReleaseNotes(status.releaseNotes) };
 }
 
-type UpdateStatusHandler = Parameters<ElectronAPI["app"]["onUpdateStatus"]>[0];
+type UpdateStatusHandler = Parameters<AppApi["app"]["onUpdateStatus"]>[0];
 
-/** The update part of `window.electronAPI.app` (`src-tauri/src/app/updates.rs`). */
+/** The update part of `window.appApi.app` (`src-tauri/src/app/updates.rs`). */
 export function createUpdatesApi(
   invoke: InvokeFn,
   listen: ListenFn,
@@ -123,24 +121,17 @@ export function createUpdatesApi(
   };
 }
 
-export function createTauriApi(invoke: InvokeFn, listen: ListenFn): ElectronAPI {
-  const call =
-    (channel: string) =>
-    (payload?: unknown): Promise<never> =>
-      invoke(
-        ipcChannelToCommand(channel),
-        payload === undefined ? {} : { payload },
-      ) as Promise<never>;
+export function createAppApi(invoke: InvokeFn, listen: ListenFn): AppApi {
+  const call = (channel: string) => (payload?: unknown) =>
+    invoke(ipcChannelToCommand(channel), payload === undefined ? {} : { payload });
   const on =
     <T>(event: string) =>
     (handler: (payload: T) => void) =>
-      // Electron's unsubscribe returns the IpcRenderer; callers ignore it.
-      subscribe(listen, event, (payload) => handler(payload as T)) as () => never;
+      subscribe(listen, event, (payload) => handler(payload as T));
   const settings = createSettingsApi(invoke);
 
   return {
-    openExternal: (url: string) =>
-      invoke("open_external", { url }) as unknown as ReturnType<ElectronAPI["openExternal"]>,
+    openExternal: (url: string) => invoke("open_external", { url }),
     auth: {
       login: call("auth/login"),
       revalidate: call("auth/revalidate"),
@@ -156,7 +147,7 @@ export function createTauriApi(invoke: InvokeFn, listen: ListenFn): ElectronAPI 
       trackerStatus: call("twitch/trackerStatus"),
       // Only the React engine of a demo window asks for this; the real tracker
       // belongs to the Rust engine and must keep its channels.
-      trackerClearChannels: (async () => ({ ok: true })) as unknown as ReturnType<typeof call>,
+      trackerClearChannels: async () => ({ ok: true }),
       userPubSubStatus: call("twitch/userPubSubStatus"),
       debugEmitUserPubSubEvent: call("twitch/debugEmitUserPubSubEvent"),
       watch: call("twitch/watch"),
@@ -165,7 +156,7 @@ export function createTauriApi(invoke: InvokeFn, listen: ListenFn): ElectronAPI 
       onChannelsDiff: on("twitch/channelsDiff"),
       onUserPubSubEvent: on("twitch/userPubSubEvent"),
     },
-    settings: settings as unknown as ElectronAPI["settings"],
+    settings,
     stats: {
       get: call("stats/get"),
       save: call("stats/save"),
@@ -176,10 +167,7 @@ export function createTauriApi(invoke: InvokeFn, listen: ListenFn): ElectronAPI 
       windowControl: (action) => call("app/windowControl")({ action }),
       isMaximized: call("app/isMaximized"),
       onMaximizedChange: on("app/maximizedChange"),
-      ...(createUpdatesApi(invoke, listen, settings.get) as unknown as Pick<
-        ElectronAPI["app"],
-        "checkUpdates" | "downloadUpdate" | "installUpdate" | "onUpdateStatus" | "releaseHistory"
-      >),
+      ...createUpdatesApi(invoke, listen, settings.get),
       getVersion: call("app/getVersion"),
       notify: call("app/notify"),
     },

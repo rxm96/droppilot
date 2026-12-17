@@ -117,7 +117,7 @@ export function useChannelFetch({
         requestId,
         shouldTrackChannels: shouldTrack,
       });
-      void window.electronAPI.twitch.trackerClearChannels?.();
+      void window.appApi.twitch.trackerClearChannels?.();
     },
     [shouldTrackChannelsRef, targetGameRef],
   );
@@ -164,7 +164,7 @@ export function useChannelFetch({
           return;
         }
         logInfo("channels: fetch start", { game: gameName, force });
-        const res: unknown = await window.electronAPI.twitch.channels({ game: gameName });
+        const res: unknown = await window.appApi.twitch.channels({ game: gameName });
         if (gameName !== targetGameRef.current || requestId < latestAppliedRequestRef.current) {
           logDebug("channels: ignore stale response", {
             game: gameName,
@@ -266,7 +266,7 @@ export function useChannelFetch({
     if (!allowWatching || !targetGame || !shouldTrackChannels) return;
     const previous = lastTrackedGameRef.current;
     if (previous && previous !== targetGame) {
-      void window.electronAPI.twitch.trackerClearChannels?.();
+      void window.appApi.twitch.trackerClearChannels?.();
       resetChannelData();
     }
     lastTrackedGameRef.current = targetGame;

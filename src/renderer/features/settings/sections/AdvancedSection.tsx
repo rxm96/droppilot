@@ -35,7 +35,7 @@ export function AdvancedSection(props: AdvancedSectionProps) {
   // otherwise the preview looks stale (e.g. accent / uiPrefsMigrated missing).
   React.useEffect(() => {
     let cancelled = false;
-    void window.electronAPI?.settings?.get?.().then((s) => {
+    void window.appApi?.settings?.get?.().then((s) => {
       if (!cancelled && s) setSettingsJson(JSON.stringify(s, null, 2));
     });
     return () => {

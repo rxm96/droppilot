@@ -28,7 +28,7 @@ export function useAuth(): AuthHook {
   const [auth, setAuth] = useState<AuthState>({ status: "idle" });
 
   const loadSession = async () => {
-    const session = await window.electronAPI.auth.session();
+    const session = await window.appApi.auth.session();
     if (!session?.accessToken) {
       setAuth({ status: "idle" });
       return;
@@ -45,7 +45,7 @@ export function useAuth(): AuthHook {
   const startLogin = async () => {
     setAuth({ status: "pending" });
     try {
-      await window.electronAPI.auth.login();
+      await window.appApi.auth.login();
       setAuth({
         status: "ok",
       });
@@ -58,7 +58,7 @@ export function useAuth(): AuthHook {
   };
 
   const logout = async () => {
-    await window.electronAPI.auth.logout({ forgetWebLogin: true });
+    await window.appApi.auth.logout({ forgetWebLogin: true });
     setAuth({ status: "idle" });
   };
 
@@ -69,7 +69,7 @@ export function useAuth(): AuthHook {
     // stuck on this auto-triggered error path. Never stomps an in-flight re-login
     // (pending) or an already-expired state.
     try {
-      await window.electronAPI.auth.logout();
+      await window.appApi.auth.logout();
     } catch {
       // ignore — fall through to the state change below
     }

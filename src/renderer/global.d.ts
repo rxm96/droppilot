@@ -1,8 +1,8 @@
-import type { ElectronAPI } from "../preload";
+import type { AppApi } from "@renderer/shared/platform/appApiTypes";
 
 declare global {
   interface Window {
-    electronAPI: ElectronAPI;
+    appApi: AppApi;
   }
 }
 

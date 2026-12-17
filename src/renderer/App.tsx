@@ -47,7 +47,6 @@ const TITLEBAR_HEIGHT = 36;
 function AppShell({ model }: { model: Model }) {
   const { t } = useI18n();
   const {
-    isMac,
     titleBarProps,
     navProps,
     overviewProps,
@@ -184,21 +183,19 @@ function AppShell({ model }: { model: Model }) {
       className="h-screen overflow-hidden flex flex-col"
       style={{ background: "var(--dp-bg-app)", color: "var(--dp-text)" }}
     >
-      {!isMac && (
-        <Titlebar
-          title="droppilot"
-          theme={resolvedTheme}
-          onThemeToggle={toggleTheme}
-          updateStatus={titleBarProps.updateStatus}
-          onDownloadUpdate={titleBarProps.onDownloadUpdate}
-          onShowUpdate={reopenUpdate}
-        />
-      )}
+      <Titlebar
+        title="droppilot"
+        theme={resolvedTheme}
+        onThemeToggle={toggleTheme}
+        updateStatus={titleBarProps.updateStatus}
+        onDownloadUpdate={titleBarProps.onDownloadUpdate}
+        onShowUpdate={reopenUpdate}
+      />
       <UpdateDialog
         {...updateDialogProps}
         dismissedVersion={dismissedUpdate}
         onLater={dismissUpdate}
-        topInset={isMac ? 0 : TITLEBAR_HEIGHT}
+        topInset={TITLEBAR_HEIGHT}
       />
       <AppNav view={navProps.view} onChange={setView} items={navItems} right={navRight} />
       {/* On overview the needs-you panel carries the re-login prompt. */}

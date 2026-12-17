@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAlertEffects } from "./useAlertEffects";
 import { useAppActions } from "./useAppActions";
 import { useAppBootstrap } from "./useAppBootstrap";
 import { useAuth } from "./useAuth";
@@ -14,7 +13,6 @@ import {
 } from "@renderer/shared/hooks/watch";
 import { useActiveCampaignDebugLog } from "./useActiveCampaignDebugLog";
 import { useActivityFeedWiring } from "./useActivityFeedWiring";
-import { useDebugCpu } from "./useDebugCpu";
 import { useDebugSnapshot } from "./useDebugSnapshot";
 import { computeFallbackOrder, resolvePriorityGameNames } from "@renderer/shared/hooks/priority";
 import { pickAutoSelectChannel } from "@renderer/shared/hooks/watch/channelEngine";
@@ -28,13 +26,11 @@ import {
 } from "@renderer/features/overview/overviewModel";
 import { buildPlanTable } from "@renderer/features/overview/planTable";
 import { useSettingsStore } from "./useSettingsStore";
-import { useSmartAlerts } from "./useSmartAlerts";
 import { isEngineInBackend, pickEngineHooks } from "./engineHooks";
 import { sendEngineCommand, useEngineSnapshot } from "@renderer/shared/platform/engineStore";
 import { useAccent, useFontPair, useTheme } from "@renderer/shared/theme";
 import { useInterval } from "@renderer/shared/hooks/useInterval";
 import type { ChannelEntry, FilterKey, View } from "@renderer/shared/types";
-import { isVerboseLoggingEnabled } from "@renderer/shared/utils/logger";
 
 export function useAppModel() {
   const engineInBackend = isEngineInBackend();
@@ -133,7 +129,7 @@ export function useAppModel() {
     },
     [engineInBackend],
   );
-  // Tauri: engine state from Rust (unused in Electron, where the store stays empty).
+  // Engine state from Rust (stays empty in demo mode).
   const backendSnapshot = useEngineSnapshot();
   // Channel the user picked in that popover. "your pick" shows only while this
   // exact channel is still the one being watched, so it disappears as soon as
@@ -166,10 +162,6 @@ export function useAppModel() {
   const isLinkedOrDemo = isLinked || demoMode;
   const allowWatching = isLinkedOrDemo;
   const effectiveAuthStatus = demoMode ? "ok" : auth.status;
-  const isMac = useMemo(
-    () => typeof navigator !== "undefined" && /mac/i.test(navigator.platform),
-    [],
-  );
   const isWindows = useMemo(
     () => typeof navigator !== "undefined" && /win/i.test(navigator.platform),
     [],
@@ -183,7 +175,7 @@ export function useAppModel() {
     const fallbackUrl = "https://www.twitch.tv/settings/connections";
     const url = typeof rawUrl === "string" && rawUrl.trim() ? rawUrl.trim() : fallbackUrl;
     try {
-      const maybeApi = (globalThis as { electronAPI?: unknown }).electronAPI;
+      const maybeApi = (globalThis as { appApi?: unknown }).appApi;
       const maybeOpenExternal =
         maybeApi && typeof maybeApi === "object"
           ? (maybeApi as { openExternal?: unknown }).openExternal
@@ -199,29 +191,8 @@ export function useAppModel() {
   }, []);
 
   const { stats, bumpStats, resetStats } = engineHooks.useStats({ demoMode });
-  const { notify } = useSmartAlerts({
-    alertsEnabled,
-    notifyWhileFocused: alertsNotifyWhileFocused,
-    osToggles: {
-      "drop-claimed": alertsDropClaimed,
-      "drop-ending-soon": alertsDropEndingSoon,
-      "watch-error": alertsWatchError,
-      "auto-switch": alertsAutoSwitch,
-      "new-drops": alertsNewDrops,
-    },
-    webhookEnabled,
-    webhookUrl,
-    webhookToggles: {
-      "drop-claimed": webhookDropClaimed,
-      "drop-ending-soon": webhookDropEndingSoon,
-      "watch-error": webhookWatchError,
-      "auto-switch": webhookAutoSwitch,
-      "new-drops": webhookNewDrops,
-    },
-  });
   const { handleDropClaimed, handleTestAlert } = useDropClaimAlerts({
     language,
-    notify,
     bumpStats,
   });
 
@@ -466,19 +437,6 @@ export function useAppModel() {
     manualWatchOverride,
   });
 
-  useAlertEffects({
-    language,
-    notify,
-    alertsDropEndingMinutes,
-    inventory,
-    inventoryItems,
-    inventoryChanges,
-    watchStats,
-    autoSwitch,
-    activeDropInfo,
-    watching,
-  });
-
   useActivityFeedWiring({
     autoSwitch,
     inventoryChanges,
@@ -526,9 +484,6 @@ export function useAppModel() {
     fetchInventory,
   });
 
-  const debugCpu = useDebugCpu({
-    enabled: debugEnabled && view === "debug" && isVerboseLoggingEnabled(),
-  });
   const debugSnapshot = useDebugSnapshot({
     appVersion,
     authStatus: auth.status,
@@ -559,7 +514,6 @@ export function useAppModel() {
     activeTargetGame,
     priorityOrder,
     stats,
-    cpu: debugCpu,
     trackerStatus,
     userPubSubStatus,
   });
@@ -1003,7 +957,6 @@ export function useAppModel() {
 
   return {
     language,
-    isMac,
     titleBarProps,
     updateDialogProps,
     navProps,
