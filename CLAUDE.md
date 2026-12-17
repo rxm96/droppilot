@@ -39,7 +39,7 @@ The scripts are dependency-free Node with pure rules in `scripts/changelog/rules
 
 ## CI / verification gotchas (important)
 
-- **CI (`.github/workflows/build.yml`):** pull requests run a `verify` job (ubuntu: lint → `format:check` → `npm run typecheck` → `npm test` → `npm run build`); pushes to `main` and `v*` tags run the full `build` job (same steps + the Windows installer). Packaging/release never runs on PRs. `.github/workflows/tauri.yml` runs `cargo fmt --check`, clippy and `cargo test` on PRs.
+- **CI (`.github/workflows/build.yml`):** pull requests run a `verify` job (ubuntu: lint → `format:check` → `npm run typecheck` → `npm test` → `npm run build`); pushes to `main` and `v*` tags run the full `build` job (same steps + the Windows installer). Packaging/release never runs on PRs. `.github/workflows/tauri.yml` runs `cargo fmt --check`, clippy and `cargo test` on PRs; `build.yml` calls it on `main` and tags, and a release needs it to pass.
 - The type check is clean; keep it that way before pushing. `npm run build` uses esbuild/Vite and does NOT type-check, so `tsc` is the only thing catching type regressions.
 - A clean `format:check` is required — run `prettier --write` on new/changed files before committing or CI fails.
 - `main` is protected (PRs required) but release pushes bypass it. Commit messages follow Conventional Commits (`feat`, `fix`, `docs`, `style`, `refactor`, `chore(release)`).

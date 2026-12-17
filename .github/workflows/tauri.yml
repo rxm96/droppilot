@@ -1,11 +1,13 @@
 name: tauri
 
-# Rust checks on every PR that touches the app. Started by hand, it also builds a
-# Windows installer for testing (not published).
+# Rust checks on every PR that touches the app, and through build.yml on main and
+# before every release. Started by hand, it also builds a Windows installer for
+# testing (not published).
 on:
   pull_request:
     branches: [main]
     paths: ["src-tauri/**", "src/**", "vite.config.ts", "package*.json", ".github/workflows/tauri.yml"]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -60,7 +62,7 @@ jobs:
 
   windows-installer:
     needs: rust
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     steps:
       - name: Checkout
