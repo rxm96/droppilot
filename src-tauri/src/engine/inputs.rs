@@ -294,7 +294,8 @@ pub fn user_pubsub_event(s: &mut EngineState, ev: &UserPubSubEvent, now: i64, ou
             ReconcilePolicy {
                 force_loading: true,
                 min_gap_ms: 2_000,
-                base_delay_ms: 450,
+                // Same delay as a claim: a finished drop sends both, one fetch is enough.
+                base_delay_ms: 4_000,
             },
             now,
         ),

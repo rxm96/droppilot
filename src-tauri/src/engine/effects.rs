@@ -24,7 +24,6 @@ use super::priority::{
 use super::stall::{
     decide_idle_no_farmable, decide_no_progress_recovery, decide_watching_no_farmable,
     IdleNoFarmableInput, NoProgressInput, StallAction, WatchingNoFarmableInput,
-    CLAIM_PROBE_NEAR_END_MINUTES,
 };
 use super::state::{derive, AutoSwitchInfo, ChannelRef, Derived, EngineState};
 use super::watch_engine::{reduce, SuppressionReason, WatchEngineEvent};
@@ -34,7 +33,9 @@ use crate::twitch::service::ChannelInfo;
 
 /// Safety net against effect loops (React would warn about a render loop).
 pub const MAX_SETTLE_ROUNDS: usize = 8;
-pub const CLAIM_PROBE_INTERVAL_MS: i64 = 25_000;
+/// How long a drop may be overdue before the inventory is checked for it.
+const CLAIM_PROBE_OVERDUE_MINUTES: f64 = 1.0;
+pub const CLAIM_PROBE_INTERVAL_MS: i64 = 5 * 60_000;
 /// Channel cache window: 10 min with the live tracker, 5 min when polling.
 pub const TRACKER_REFRESH_WINDOW_MS: i64 = 10 * 60_000;
 pub const POLLING_REFRESH_WINDOW_MS: i64 = 5 * 60_000;
@@ -511,7 +512,8 @@ fn autopilot_effects(
     }
 }
 
-/// `useClaimProbe`: near a drop's end, poll the inventory so the claim lands fast.
+/// Twitch reports a finished drop by itself (`drop-claim` event). This only checks
+/// the inventory when a drop should be done and that report did not come.
 fn claim_probe(
     s: &mut EngineState,
     d: &Derived,
@@ -525,7 +527,7 @@ fn claim_probe(
     let anchor = info.progress_anchor_at.or(s.inventory_fetched_at);
     let remaining_base = (info.required_minutes - info.earned_minutes).max(0.0);
     let elapsed = anchor.map_or(0.0, |a| ((now - a) as f64 / 60_000.0).max(0.0));
-    if (remaining_base - elapsed).max(0.0) > CLAIM_PROBE_NEAR_END_MINUTES {
+    if elapsed - remaining_base < CLAIM_PROBE_OVERDUE_MINUTES {
         return;
     }
     if s.inventory_fetch_in_flight || now - s.claim_probe_last_at < CLAIM_PROBE_INTERVAL_MS {
@@ -668,7 +670,12 @@ fn run_stall_actions(s: &mut EngineState, actions: Vec<StallAction>, now: i64, o
                 );
             }
             StallAction::RefreshChannels(game) => fetch_channels(s, &game, true, now, out),
-            StallAction::RefreshInventory => request_inventory_fetch(s, true, out),
+            // The claim probe may have asked in this very round.
+            StallAction::RefreshInventory => {
+                if !s.inventory_fetch_in_flight {
+                    request_inventory_fetch(s, true, out)
+                }
+            }
         }
     }
 }
@@ -879,6 +886,30 @@ mod tests {
         assert!(is_game_in_cooldown(&s.cooldowns, "A", t));
         settle(&mut s, t);
         assert_eq!(s.watching.as_ref().map(|w| w.game.as_str()), Some("B"));
+    }
+
+    #[test]
+    fn an_overdue_drop_is_looked_up_once() {
+        let start = 1_000_000_000;
+        let mut s = engine(vec![item("a", "A", 58)], &["A"]);
+        s.inventory_fetched_at = Some(start);
+        let out = settle(&mut s, start);
+        deliver_channels(&mut s, &out, vec![channel("x", "A")], start);
+        let mut fetches = Vec::new();
+        for t in (0..10 * 60_000).step_by(15_000) {
+            let out = settle(&mut s, start + t);
+            if out
+                .io
+                .iter()
+                .any(|io| matches!(io, Io::FetchInventory { .. }))
+            {
+                fetches.push(t / 1000);
+                s.inventory_fetch_in_flight = false;
+            }
+        }
+        // 2 minutes to go and 1 minute of patience; then stall recovery takes over
+        assert_eq!(fetches, [180]);
+        assert_eq!(s.inventory_fetch_queued, None);
     }
 
     #[test]

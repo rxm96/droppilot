@@ -33,6 +33,10 @@ GitHub Release (which the app's update history shows) is built from that section
 - A channel switch shows up once in the activity list, not again and again.
 - When a channel goes offline, the activity list says so instead of naming a higher-priority game.
 - If Twitch counts no minutes for four minutes, DropPilot reconnects to the stream by itself.
+- The inventory is checked far less often, above all near the end of a drop and when you open the
+  window.
+- DropPilot no longer tries to claim drops that cannot be earned by watching, which failed again and
+  again.
 
 ### Removed
 

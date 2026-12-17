@@ -268,8 +268,8 @@ export function useAppBootstrap({
       return;
     }
     if (authStatus === "ok") {
+      // Rust fetches the inventory itself and keeps it current without a window.
       void fetchProfile();
-      void fetchInventoryRef.current({ forceLoading: true });
     } else {
       setProfile({ status: "idle" });
     }
