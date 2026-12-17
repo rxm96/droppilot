@@ -114,6 +114,13 @@ export function normalizeReleaseNotes(value: unknown): string | undefined {
   return userFacing.length > 0 ? userFacing : undefined;
 }
 
+/** The app shows notes as plain text, so bold, code and link markup would show up raw. */
+export const stripInlineMarkup = (text: string) =>
+  text
+    .replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1")
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1");
+
 const cleanHeading = (text: string) =>
   text
     .replace(/^[*_]+|[*_]+$/g, "")
@@ -129,7 +136,7 @@ export function parseUpdateNoteSections(text: string | null | undefined): Update
   type Draft = UpdateNoteSection & { bare: string | null };
   const drafts: Draft[] = [];
   for (const rawLine of String(text ?? "").split(/\r?\n/)) {
-    const line = rawLine.trim();
+    const line = stripInlineMarkup(rawLine.trim());
     if (!line) continue;
     const bullet = line.match(BULLET_RE);
     if (bullet) {

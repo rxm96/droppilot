@@ -11,4 +11,9 @@ describe("CHANGELOG.md", () => {
     const stable = changelog.match(/^## \[(\d+\.\d+\.\d+)\]/m);
     expect(sectionBody(changelog, stable?.[1] ?? "")).not.toBe("");
   });
+
+  // The app shows the notes as plain text, also versions that cannot strip markup.
+  it("has no inline Markdown in the Unreleased notes", () => {
+    expect(sectionBody(changelog, "Unreleased")).not.toMatch(/\*\*|`|\]\(/);
+  });
 });

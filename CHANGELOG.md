@@ -6,41 +6,25 @@ What changed in DropPilot, for the people who use it. The format follows
 
 Every change users notice gets a short line under `## [Unreleased]`, in the pull request that
 makes it, under `### Added`, `### Changed`, `### Fixed` or `### Removed`. Write what users see,
-not how the code changed. `npm run release:*` moves the lines under the next version, and the
+not how the code changed, and write plain text: the app shows the lines as they are, without
+Markdown. `npm run release:*` moves the lines under the next version, and the
 GitHub Release (which the app's update history shows) is built from that section.
 
 ## [Unreleased]
 
 ### Changed
 
-- **DropPilot for Windows is rewritten in Rust.** It no longer runs on Electron but on Tauri, and
-  the part that picks streams, farms and claims your drops is now a small Rust program.
-- Far less memory: about 15 to 30 MB in the tray instead of almost 400 MB, because the window is
-  really closed there and not just hidden.
-- Hardly any CPU in the tray, and it runs in Windows' efficiency mode.
-- A 3 MB download instead of 114 MB.
-- You switch with a normal update: login, settings and stats move over by themselves, and the old
-  version is removed.
-- The window reacts faster, above all the drops page. The logo no longer moves, which redrew the
-  whole window all the time.
-- Notifications and webhook messages also arrive while the window is closed.
-- Logging in shows the Twitch login first and then the page with your code.
-
-### Fixed
-
-- If Twitch cannot be reached when DropPilot starts, it tries again after two minutes instead of an
-  hour.
-- A channel switch shows up once in the activity list, not again and again.
-- When a channel goes offline, the activity list says so instead of naming a higher-priority game.
-- If Twitch counts no minutes for four minutes, DropPilot reconnects to the stream by itself.
-- The inventory is checked far less often, above all near the end of a drop and when you open the
-  window.
-- DropPilot no longer tries to claim drops that cannot be earned by watching, which failed again and
-  again.
+- DropPilot is rewritten in Rust. It looks the same, but the part that does the work is completely
+  new, and it no longer needs Electron.
+- Far less memory: about 15 to 30 MB in the tray instead of almost 400 MB.
+- Hardly any CPU while it farms in the background.
+- The window reacts faster.
+- The download is 3 MB instead of 114 MB.
+- Your login, settings and stats move over by themselves.
 
 ### Removed
 
-- The macOS version. DropPilot is for Windows only now; 4.2.3 was the last version for macOS.
+- The macOS version. DropPilot is for Windows only now.
 
 ## [4.2.3] - 2026-12-16
 

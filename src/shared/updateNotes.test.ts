@@ -122,6 +122,14 @@ describe("normalizeReleaseNotes", () => {
 });
 
 describe("parseUpdateNoteSections", () => {
+  it("shows bold, code and links as plain text", () => {
+    const text =
+      "### Changed\n- **Rewritten in Rust.** See `settings` and [the docs](https://example.com).";
+    expect(parseUpdateNoteSections(text)).toEqual([
+      { heading: "changed", items: ["Rewritten in Rust. See settings and the docs."] },
+    ]);
+  });
+
   it("groups the normalized v4.1.0 notes by heading", () => {
     const sections = parseUpdateNoteSections(normalizeReleaseNotes(V410_BODY));
     expect(sections.map((s) => s.heading)).toEqual(["added", "changed", "removed", "fixed"]);

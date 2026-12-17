@@ -84,7 +84,7 @@ latter only when something the app is built from changes). Installers are built 
 - **Changelog:** every change users notice adds a short line under `## [Unreleased]` in
   [`CHANGELOG.md`](CHANGELOG.md), in the same pull request, under `### Added`,
   `### Changed`, `### Fixed` or `### Removed`. Write what users see, not how the code
-  changed. These lines are the release notes.
+  changed, in plain text without bold, code or links. These lines are the release notes.
 
 ## Releases
 

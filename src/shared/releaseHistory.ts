@@ -1,3 +1,5 @@
+import { stripInlineMarkup } from "./updateNotes";
+
 export const GITHUB_RELEASES_URL =
   "https://api.github.com/repos/rxm96/droppilot/releases?per_page=100";
 
@@ -42,7 +44,7 @@ export function parseReleaseNotes(body: string | null | undefined): {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.startsWith("- "))
-    .map((line) => line.slice(2).trim())
+    .map((line) => stripInlineMarkup(line.slice(2).trim()))
     .filter(Boolean);
 
   if (notes.length === 0 && !fullChangelog) {
