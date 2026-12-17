@@ -178,7 +178,9 @@ pub fn can_claim_drop(
     if item.is_claimable {
         return true;
     }
-    if !allow_fallback_when_not_explicit {
+    // Without required minutes there is nothing to watch for (Twitch hands such drops
+    // out for other things), so only Twitch can say that it is ready.
+    if !allow_fallback_when_not_explicit || required == 0.0 {
         return false;
     }
     !has_hard_claim_blockers(item)
@@ -375,6 +377,11 @@ mod tests {
             json!({"requiredMinutes": 0, "earnedMinutes": 0, "status": "locked", "dropInstanceId": null, "isClaimable": false, "blocked": true, "blockingReasonHints": ["subscription_required"]}),
         );
         assert!(!can_claim_drop(&sub, now, true));
+        // "Piñata" drops: nothing to watch, and no blocker that says so
+        let event = json!({"requiredMinutes": 0, "earnedMinutes": 0, "status": "locked", "dropInstanceId": null, "isClaimable": false, "blockingReasonHints": ["account_not_linked"]});
+        assert!(!can_claim_drop(&item(event), now, true));
+        let ready = json!({"requiredMinutes": 0, "earnedMinutes": 0, "isClaimable": true});
+        assert!(can_claim_drop(&item(ready), now, true));
         assert!(can_claim_drop(
             &item(json!({"earnedMinutes": 60, "isClaimable": true})),
             now,

@@ -113,7 +113,9 @@ export const canClaimDrop = (
   if (!progressDone) return false;
 
   if (item.isClaimable === true) return true;
-  if (!allowFallbackWhenNotExplicit) return false;
+  // Without required minutes there is nothing to watch for (Twitch hands such drops
+  // out for other things), so only Twitch can say that it is ready.
+  if (!allowFallbackWhenNotExplicit || required === 0) return false;
   if (item.isClaimable === false && hasHardClaimBlockers(item)) return false;
   return true;
 };

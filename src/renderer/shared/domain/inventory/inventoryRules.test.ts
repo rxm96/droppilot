@@ -138,6 +138,12 @@ describe("canClaimDrop", () => {
     expect(canClaimDrop(item)).toBe(false);
   });
 
+  it("claims drops without watch time only when Twitch says they are ready", () => {
+    const item = makeItem({ requiredMinutes: 0, earnedMinutes: 0, status: "locked" });
+    expect(canClaimDrop({ ...item, isClaimable: false })).toBe(false);
+    expect(canClaimDrop({ ...item, isClaimable: true })).toBe(true);
+  });
+
   it("accepts explicit claimable drops when progress is complete", () => {
     const item = makeItem({
       status: "progress",

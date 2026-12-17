@@ -147,8 +147,11 @@ pub fn apply_command(s: &mut EngineState, cmd: Command, now: i64, out: &mut Sett
             }
         }
         Command::SetChannelPickerOpen(open) => s.channel_picker_open = open,
+        // A fetch that already runs brings the same data.
         Command::RefreshInventory { force_loading } => {
-            request_inventory_fetch(s, force_loading, out)
+            if !s.inventory_fetch_in_flight {
+                request_inventory_fetch(s, force_loading, out)
+            }
         }
         Command::ClaimNow => {
             if let InventoryState::Ready { items } = &s.inventory {
