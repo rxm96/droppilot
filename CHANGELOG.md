@@ -14,14 +14,13 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Changed
 
-- DropPilot is rewritten in Rust. It looks the same, but the part that does the work is completely
-  new, and it no longer needs Electron.
+- DropPilot is rewritten in Rust instead of Electron. The screens are much the same, and what
+  runs behind them is completely new.
 - Far less memory: about 15 to 30 MB in the tray instead of almost 400 MB.
 - Hardly any CPU while it farms in the background.
 - The window reacts faster.
-- The download is 3 MB instead of 114 MB.
+- The installer is 3 MB instead of 114 MB.
 - Your login, settings and stats move over by themselves.
-- Notifications and Discord messages also arrive while the window is closed.
 - DropPilot has a new logo, in the app, the taskbar, the tray and the installer.
 - Loading no longer looks like an empty list: placeholders show while DropPilot loads, and empty
   pages say what to do next.
@@ -29,8 +28,8 @@ GitHub Release (which the app's update history shows) is built from that section
   button to try again. Failed stats and updates say why.
 - Dim text is easier to read in both themes, and so are amber text and violet buttons in the
   light theme.
-- Demo mode shows a fixed sample state. Pause, resume and switching channels still work in it,
-  but it no longer pretends to farm.
+- Demo mode shows a fixed sample state. Pause, resume and switching channels work in it,
+  but no drops are farmed.
 
 ### Fixed
 
