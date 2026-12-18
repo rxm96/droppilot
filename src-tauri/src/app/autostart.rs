@@ -6,6 +6,7 @@
 
 use serde_json::Value;
 
+#[cfg(any(windows, test))]
 /// Value name under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 pub const RUN_VALUE_NAME: &str = "com.droppilot.app";
 /// Autostart opens no window, only the tray (Electron used `--start-in-tray`).
@@ -19,10 +20,12 @@ pub fn wants_autostart(settings: &Value) -> bool {
         .unwrap_or(false)
 }
 
+#[cfg(any(windows, test))]
 pub fn command_line(exe: &str) -> String {
     format!("\"{exe}\" {HIDDEN_ARG}")
 }
 
+#[cfg(any(windows, test))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunChange {
     None,
@@ -31,6 +34,7 @@ pub enum RunChange {
 }
 
 /// What to do with the Run value, given what is stored now.
+#[cfg(any(windows, test))]
 pub fn plan(enabled: bool, current: Option<&str>, desired: &str) -> RunChange {
     match (enabled, current) {
         (true, Some(c)) if c == desired => RunChange::None,
