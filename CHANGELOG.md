@@ -14,44 +14,19 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Changed
 
-- DropPilot has a new logo, in the app, the taskbar, the tray and the installer.
-- DropPilot is rewritten in Rust. It looks the same, but the part that does the work is completely
-  new, and it no longer needs Electron.
+- DropPilot is rewritten in Rust instead of Electron. The screens are much the same, and what
+  runs behind them is completely new.
 - Far less memory: about 15 to 30 MB in the tray instead of almost 400 MB.
 - Hardly any CPU while it farms in the background.
 - The window reacts faster.
-- The download is 3 MB instead of 114 MB.
-- Your login, settings and stats move over by themselves.
-- Demo mode shows a fixed sample state. Pause, resume and switching channels still work in it,
-  but it no longer pretends to farm.
-- Loading no longer looks like an empty list: placeholders show while DropPilot loads, and empty
-  pages say what to do next.
-- When Twitch cannot be reached, a notice at the top says how old the shown drops are, with a
-  button to try again. Failed stats and updates say why.
-- Dim text is easier to read in both themes, and so are amber text and violet buttons in the
-  light theme.
-
-### Fixed
-
-- Drops are farmed again when their reward was already handed out by an earlier campaign.
-  DropPilot showed them as claimed and skipped them.
-- A channel you picked by hand is still marked as your pick after you open the window from the
-  tray.
-- When Twitch ends your login, DropPilot says so right away and asks you to sign in again. A
-  short network problem no longer stops farming.
-- The start no longer flashes "sign in", "signed out" or "nothing to farm" while your session
-  and drops are still loading.
-- A failed sign-in now says why and offers to try again.
-- The window no longer shows German for a moment at start when English is set.
-- Live drop progress comes back by itself after sleep or a Wi-Fi switch.
-- A short network drop no longer ends the Twitch login.
-- Settings and stats survive a power cut while they are being saved.
-- Campaign start and end times stay right after the PC was asleep.
-- The tray menu follows the app language.
+- The installer is 3 MB instead of 114 MB.
+- Closing the window to the tray really closes it. Farming, claiming and notifications go on
+  without it.
+- You update as usual: your login, settings and stats move over by themselves.
 
 ### Removed
 
-- The macOS version. DropPilot is for Windows only now.
+- The macOS version. DropPilot is for Windows only now. 4.2.3 was the last version for macOS.
 
 ## [4.2.3] - 2026-12-16
 
