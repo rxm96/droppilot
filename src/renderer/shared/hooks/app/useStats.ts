@@ -1,33 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import type { StatsData, StatsState } from "@renderer/shared/types";
+import type { StatsState } from "@renderer/shared/types";
 import { isIpcErrorResponse, isStatsData } from "@renderer/shared/utils/ipc";
 import { errorInfoFromIpc, errorInfoFromUnknown } from "@renderer/shared/utils/errors";
 import { RENDERER_ERROR_CODES } from "../../../../shared/errorCodes";
-
-const computeNext = (
-  current: StatsData,
-  delta: { minutes?: number; claims?: number; lastDropTitle?: string; lastGame?: string },
-): StatsData => {
-  const minutes = Math.max(0, delta.minutes ?? 0);
-  const claims = Math.max(0, delta.claims ?? 0);
-  const nextClaimsByGame = { ...(current.claimsByGame ?? {}) };
-  if (claims > 0 && delta.lastGame) {
-    const key = String(delta.lastGame).trim();
-    if (key) {
-      nextClaimsByGame[key] = Math.max(0, (nextClaimsByGame[key] ?? 0) + claims);
-    }
-  }
-  return {
-    ...current,
-    totalMinutes: Math.max(0, current.totalMinutes + minutes),
-    totalClaims: Math.max(0, current.totalClaims + claims),
-    lastMinuteAt: minutes > 0 ? Date.now() : current.lastMinuteAt,
-    lastClaimAt: claims > 0 ? Date.now() : current.lastClaimAt,
-    lastDropTitle: delta.lastDropTitle ?? current.lastDropTitle,
-    lastGame: delta.lastGame ?? current.lastGame,
-    claimsByGame: nextClaimsByGame,
-  };
-};
 
 type StatsHookOptions = {
   demoMode?: boolean;
@@ -75,29 +50,15 @@ export function useStats(options: StatsHookOptions = {}) {
     }
   }, []);
 
+  // Watch minutes and claims are counted in Rust; the demo counts nothing.
   const bumpStats = useCallback(
-    async (delta: {
+    async (_delta: {
       minutes?: number;
       claims?: number;
       lastDropTitle?: string;
       lastGame?: string;
-    }) => {
-      if (demoMode) return;
-      setStats((prev) => {
-        if (prev.status === "ready" && prev.data) {
-          return { status: "ready", data: computeNext(prev.data, delta) };
-        }
-        return prev;
-      });
-      try {
-        const res: unknown = await window.appApi.stats.bump(delta);
-        if (!isStatsData(res)) return;
-        setStats({ status: "ready", data: res });
-      } catch {
-        // ignore
-      }
-    },
-    [demoMode],
+    }) => {},
+    [],
   );
 
   const resetStats = useCallback(async () => {

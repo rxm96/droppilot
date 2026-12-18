@@ -182,8 +182,6 @@ fn main() {
             app::commands::settings_read,
             app::commands::settings_write,
             app::commands::stats_get,
-            app::commands::stats_save,
-            app::commands::stats_bump,
             app::commands::stats_reset,
             app::commands::auth_session,
             app::commands::auth_login,

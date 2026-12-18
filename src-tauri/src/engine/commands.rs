@@ -29,9 +29,7 @@ pub enum Command {
     /// Drop the manual pick and go back to the channel auto-select would choose.
     ReturnToAuto,
     SetChannelPickerOpen(bool),
-    RefreshInventory {
-        force_loading: bool,
-    },
+    RefreshInventory,
     ClaimNow,
     /// A request failed with an auth error (`handleAuthError`'s engine part; the
     /// shell revalidates the session and may log out).
@@ -81,7 +79,7 @@ pub fn apply_command(s: &mut EngineState, cmd: Command, now: i64, out: &mut Sett
                     .reset();
                 s.reconciler.reset();
             } else if !was_linked {
-                request_inventory_fetch(s, true, out);
+                request_inventory_fetch(s, out);
             }
         }
         Command::UpdateSettings(settings) => {
@@ -148,9 +146,9 @@ pub fn apply_command(s: &mut EngineState, cmd: Command, now: i64, out: &mut Sett
         }
         Command::SetChannelPickerOpen(open) => s.channel_picker_open = open,
         // A fetch that already runs brings the same data.
-        Command::RefreshInventory { force_loading } => {
+        Command::RefreshInventory => {
             if !s.inventory_fetch_in_flight {
-                request_inventory_fetch(s, force_loading, out)
+                request_inventory_fetch(s, out)
             }
         }
         Command::ClaimNow => {
@@ -262,9 +260,7 @@ mod tests {
         settle(&mut s, 0);
         assert!(s.watching.is_none());
         apply_command(&mut s, Command::SetAuth(AuthStatus::Ok), 1, &mut out);
-        assert!(out.io.contains(&Io::FetchInventory {
-            force_loading: true
-        }));
+        assert!(out.io.contains(&Io::FetchInventory));
     }
 
     #[test]
