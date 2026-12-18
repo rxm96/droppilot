@@ -167,7 +167,7 @@ impl DeviceLogin {
                 ));
             }
             tokio::time::sleep(interval).await;
-            let res = self
+            let sent = self
                 .http
                 .post(TOKEN_URL)
                 .header("Client-Id", &self.client_id)
@@ -177,7 +177,9 @@ impl DeviceLogin {
                     ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
                 ])
                 .send()
-                .await?;
+                .await;
+            // A network blip must not end the login: poll again until the deadline.
+            let Ok(res) = sent else { continue };
             let status = res.status().as_u16();
             let body = res.text().await.unwrap_or_default();
             match classify_token_response(status, &body) {

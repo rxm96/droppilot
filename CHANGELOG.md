@@ -24,6 +24,14 @@ GitHub Release (which the app's update history shows) is built from that section
 - Demo mode shows a fixed sample state. Pause, resume and switching channels still work in it,
   but it no longer pretends to farm.
 
+### Fixed
+
+- Live drop progress comes back by itself after sleep or a Wi-Fi switch.
+- A short network drop no longer ends the Twitch login.
+- Settings and stats survive a power cut while they are being saved.
+- Campaign start and end times stay right after the PC was asleep.
+- The tray menu follows the app language.
+
 ### Removed
 
 - The macOS version. DropPilot is for Windows only now.

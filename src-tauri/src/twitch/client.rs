@@ -337,7 +337,13 @@ impl TwitchClient {
             return Err(TwitchError::unauthorized());
         }
         if !status.is_success() {
-            let text = res.text().await.unwrap_or_default();
+            let text: String = res
+                .text()
+                .await
+                .unwrap_or_default()
+                .chars()
+                .take(MAX_ERROR_PAYLOAD)
+                .collect();
             return Err(TwitchError::Other(format!(
                 "Twitch GQL error {}: {text}",
                 status.as_u16()
@@ -719,7 +725,13 @@ impl TwitchClient {
         }
         if !res.status().is_success() {
             let code = res.status().as_u16();
-            let text = res.text().await.unwrap_or_default();
+            let text: String = res
+                .text()
+                .await
+                .unwrap_or_default()
+                .chars()
+                .take(MAX_ERROR_PAYLOAD)
+                .collect();
             return Err(TwitchError::Other(format!(
                 "Twitch GQL error {code}: {text}"
             )));

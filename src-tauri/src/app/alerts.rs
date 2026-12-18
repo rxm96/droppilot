@@ -116,7 +116,7 @@ fn route(alert: &Alert, settings: &Value, focused: bool) -> Targets {
 }
 
 /// `language` setting; the schema default is German.
-fn is_german(settings: &Value) -> bool {
+pub fn is_german(settings: &Value) -> bool {
     settings["language"].as_str() != Some("en")
 }
 

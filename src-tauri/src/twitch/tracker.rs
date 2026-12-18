@@ -279,6 +279,8 @@ struct Shard {
     reconnect_pending: bool,
     reconnect_attempts: u32,
     subscribed: Vec<String>,
+    /// A PING went out and no PONG has come back yet.
+    awaiting_pong: bool,
 }
 
 impl Shard {
@@ -777,6 +779,7 @@ impl TrackerCore {
         s.state = Some(ConnState::Connected);
         s.open = true;
         s.reconnect_attempts = 0;
+        s.awaiting_pong = false;
         s.subscribed.clear();
         self.mark_ok(now);
         if desired.is_empty() {
@@ -839,17 +842,11 @@ impl TrackerCore {
             .unwrap_or("")
             .to_uppercase();
         match kind.as_str() {
-            "PONG" => self.mark_ok(now),
-            "RECONNECT" => {
-                // Same as the socket closing: drop it and reconnect with backoff.
-                out.push(Action::Close { shard });
-                let s = &mut self.shards[shard];
-                s.generation += 1;
-                s.state = Some(ConnState::Disconnected);
-                s.open = false;
-                s.subscribed.clear();
-                self.schedule_reconnect(shard, now, out);
+            "PONG" => {
+                self.shards[shard].awaiting_pong = false;
+                self.mark_ok(now);
             }
+            "RECONNECT" => self.drop_and_reconnect(shard, now, out),
             "RESPONSE" => {
                 if let Some(err) = envelope
                     .get("error")
@@ -1056,15 +1053,35 @@ impl TrackerCore {
         }
     }
 
-    /// Send a PING on every open socket.
-    pub fn ping(&self, out: &mut Vec<Action>) {
-        for (shard, s) in self.shards.iter().enumerate() {
-            if s.open {
-                out.push(Action::Send {
-                    shard,
-                    text: r#"{"type":"PING"}"#.into(),
-                });
+    /// Same as the socket closing: drop it and reconnect with backoff.
+    fn drop_and_reconnect(&mut self, shard: usize, now: i64, out: &mut Vec<Action>) {
+        out.push(Action::Close { shard });
+        let s = &mut self.shards[shard];
+        s.generation += 1;
+        s.state = Some(ConnState::Disconnected);
+        s.open = false;
+        s.awaiting_pong = false;
+        s.subscribed.clear();
+        self.schedule_reconnect(shard, now, out);
+    }
+
+    /// Send a PING on every open socket. A socket that never answered the
+    /// previous PING is half-open (sleep, Wi-Fi switch): reconnect it.
+    pub fn ping(&mut self, now: i64, out: &mut Vec<Action>) {
+        for shard in 0..self.shards.len() {
+            let s = &mut self.shards[shard];
+            if !s.open {
+                continue;
             }
+            if s.awaiting_pong {
+                self.drop_and_reconnect(shard, now, out);
+                continue;
+            }
+            s.awaiting_pong = true;
+            out.push(Action::Send {
+                shard,
+                text: r#"{"type":"PING"}"#.into(),
+            });
         }
     }
 
@@ -1222,7 +1239,7 @@ impl ChannelTracker {
                     _ = ping.tick() => {
                         let Some(t) = weak.upgrade() else { break };
                         let mut out = Vec::new();
-                        t.lock().ping(&mut out);
+                        t.lock().ping(now_ms(), &mut out);
                         t.run(out);
                     }
                 }
@@ -1641,6 +1658,34 @@ mod tests {
         assert!(out
             .iter()
             .any(|a| matches!(a, Action::Send { text, .. } if text.contains("UNLISTEN"))));
+    }
+
+    #[test]
+    fn missing_pong_reconnects_the_shard() {
+        let mut core = TrackerCore::new(opts(1, 10));
+        let mut out = Vec::new();
+        core.finish_request("G", Ok(channels(2, "G")), 0, &mut out)
+            .unwrap();
+        let gen = core.shards[0].generation;
+        open_all(&mut core, &out, 0);
+
+        // Answered PINGs keep the socket.
+        let mut out = Vec::new();
+        core.ping(1, &mut out);
+        assert!(matches!(&out[..], [Action::Send { text, .. }] if text.contains("PING")));
+        core.on_socket_text(0, gen, r#"{"type":"PONG"}"#, 2, &mut Vec::new());
+        let mut out = Vec::new();
+        core.ping(3, &mut out);
+        assert!(!out.iter().any(|a| matches!(a, Action::Close { .. })));
+
+        // No PONG before the next PING: the socket is half-open.
+        let mut out = Vec::new();
+        core.ping(4, &mut out);
+        assert!(out.contains(&Action::Close { shard: 0 }));
+        assert!(out
+            .iter()
+            .any(|a| matches!(a, Action::ReconnectAfter { .. })));
+        assert_ne!(core.shards[0].generation, gen);
     }
 
     #[test]

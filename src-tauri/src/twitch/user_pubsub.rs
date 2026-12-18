@@ -250,6 +250,8 @@ pub struct PubSubCore {
     state: PubSubState,
     conn: ConnState,
     has_socket: bool,
+    /// A PING went out and no PONG has come back yet.
+    awaiting_pong: bool,
     resolving: bool,
     reconnect_attempts: u32,
     reconnect_pending: bool,
@@ -273,6 +275,7 @@ impl PubSubCore {
             state: PubSubState::Idle,
             conn: ConnState::Disconnected,
             has_socket: false,
+            awaiting_pong: false,
             resolving: false,
             reconnect_attempts: 0,
             reconnect_pending: false,
@@ -413,6 +416,7 @@ impl PubSubCore {
     fn disconnect(&mut self, clear_state: bool, out: &mut Vec<Action>) {
         let had_socket = self.has_socket;
         self.has_socket = false;
+        self.awaiting_pong = false;
         self.resolving = false;
         self.generation += 1;
         self.conn = ConnState::Disconnected;
@@ -450,6 +454,7 @@ impl PubSubCore {
             return;
         }
         self.reconnect_pending = false;
+        self.awaiting_pong = false;
         self.conn = ConnState::Connected;
         self.state = PubSubState::Ok;
         // Attempts reset only once Twitch accepts the LISTEN.
@@ -485,8 +490,16 @@ impl PubSubCore {
         self.schedule_reconnect(None, out);
     }
 
-    pub fn ping(&self, out: &mut Vec<Action>) {
+    /// Send a PING. A socket that never answered the previous PING is
+    /// half-open (sleep, Wi-Fi switch): reconnect it.
+    pub fn ping(&mut self, out: &mut Vec<Action>) {
         if self.conn == ConnState::Connected && self.has_socket {
+            if self.awaiting_pong {
+                self.disconnect(false, out);
+                self.schedule_reconnect(None, out);
+                return;
+            }
+            self.awaiting_pong = true;
             out.push(Action::Send {
                 text: r#"{"type":"PING"}"#.into(),
             });
@@ -507,6 +520,7 @@ impl PubSubCore {
             .to_uppercase();
         match kind.as_str() {
             "PONG" => {
+                self.awaiting_pong = false;
                 self.state = PubSubState::Ok;
                 self.last_error_message = None;
             }
@@ -983,6 +997,32 @@ mod tests {
         core.on_socket_text(gen, r#"{"type":"RESPONSE","error":""}"#, 0, &mut out);
         assert_eq!(core.status().reconnect_attempts, 0);
         assert!(core.status().listening);
+    }
+
+    #[test]
+    fn missing_pong_reconnects() {
+        let mut core = PubSubCore::new(opts());
+        let mut out = Vec::new();
+        core.start(&mut out);
+        let gen = connect(&mut core, &mut out);
+
+        // Answered PINGs keep the socket.
+        let mut out = Vec::new();
+        core.ping(&mut out);
+        assert!(matches!(&out[..], [Action::Send { text }] if text.contains("PING")));
+        core.on_socket_text(gen, r#"{"type":"PONG"}"#, 0, &mut Vec::new());
+        let mut out = Vec::new();
+        core.ping(&mut out);
+        assert!(!out.contains(&Action::Close));
+
+        // No PONG before the next PING: the socket is half-open.
+        let mut out = Vec::new();
+        core.ping(&mut out);
+        assert!(out.contains(&Action::Close));
+        assert!(out
+            .iter()
+            .any(|a| matches!(a, Action::ReconnectAfter { .. })));
+        assert_eq!(core.status().connection_state, ConnState::Disconnected);
     }
 
     #[test]

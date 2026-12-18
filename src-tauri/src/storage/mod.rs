@@ -11,7 +11,7 @@
 pub mod migrate;
 
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -63,7 +63,13 @@ pub fn atomic_write(path: &Path, contents: &str) -> io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(format!(".{}.{}.tmp", std::process::id(), n));
     let tmp = PathBuf::from(tmp);
-    if let Err(err) = fs::write(&tmp, contents).and_then(|_| fs::rename(&tmp, path)) {
+    // Flush the temp file before the rename: otherwise the rename can reach
+    // the disk first and a power loss leaves a file of NUL bytes.
+    let written = fs::File::create(&tmp).and_then(|mut file| {
+        file.write_all(contents.as_bytes())?;
+        file.sync_all()
+    });
+    if let Err(err) = written.and_then(|_| fs::rename(&tmp, path)) {
         // Don't leave the temp file behind (the Electron app leaked these).
         let _ = fs::remove_file(&tmp);
         return Err(err);

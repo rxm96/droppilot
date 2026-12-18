@@ -109,12 +109,8 @@ pub async fn login(app: &AppHandle) -> Result<Value, String> {
     state.service.reset_user_state();
     state.pubsub.notify_session_changed();
     state.engine.send(Command::SetAuth(AuthStatus::Ok));
-    Ok(json!({
-        "accessToken": grant.access_token,
-        "refreshToken": grant.refresh_token,
-        "expiresIn": grant.expires_in,
-        "scopes": grant.scopes,
-    }))
+    // Tokens stay in Rust: the UI only needs to know the login worked.
+    Ok(json!({ "ok": true }))
 }
 
 /// Signs the login window out of twitch.tv (explicit logout / account switch).

@@ -93,6 +93,52 @@ fn open_main(app: &AppHandle) {
     }
 }
 
+/// The release build aborts on a panic and has no console, so without this a
+/// crash would leave no trace. Appends the panic to `logs/engine.log`.
+fn log_panics(data_dir: &std::path::Path) {
+    let dir = app::logs::log_dir(data_dir);
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
+        let _ = app::logs::append(&dir, &format!("{at} PANIC {info}\n"), app::logs::MAX_BYTES);
+        default_hook(info);
+    }));
+}
+
+/// The tray icon. Its labels follow the language set at startup.
+fn build_tray(app: &tauri::App, german: bool) -> tauri::Result<()> {
+    let (open_label, quit_label) = if german {
+        ("Öffnen", "Beenden")
+    } else {
+        ("Open", "Quit")
+    };
+    let open = MenuItem::with_id(app, "open", open_label, true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
+    TrayIconBuilder::with_id("tray")
+        .icon(app.default_window_icon().unwrap().clone())
+        .tooltip("DropPilot")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "open" => open_main(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                open_main(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
 fn main() {
     let app = tauri::Builder::default()
         // First plugin, as its docs ask: a second start shows the running app
@@ -105,34 +151,10 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
-            let open = MenuItem::with_id(app, "open", "Öffnen", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &quit])?;
-            TrayIconBuilder::with_id("tray")
-                .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("DropPilot")
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "open" => open_main(app),
-                    "quit" => app.exit(0),
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        open_main(tray.app_handle());
-                    }
-                })
-                .build(app)?;
-
             // Before the engine starts: its first notices already use it.
             app.manage(app::alerts::AlertState::default());
             let dir = app::data_dir(app.path().app_data_dir()?);
+            log_panics(&dir);
             // Release builds take over the Electron data once (the marker file keeps
             // it to one run). Dev builds only on request, so a dev run never sets it.
             let import = !cfg!(debug_assertions)
@@ -155,7 +177,9 @@ fn main() {
             // Snapshots only once a window exists (`open_main` turns them on).
             state.engine.set_snapshots(false);
             app::power::set_efficient(true);
+            let settings = state.settings.load().unwrap_or_default();
             app.manage(state);
+            build_tray(app, app::alerts::is_german(&settings))?;
             app::updates::start(app.handle());
             // Re-point "start with Windows" at this exe (it also takes over the
             // Electron app's entry after the bridge update).
