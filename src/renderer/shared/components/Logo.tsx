@@ -5,7 +5,15 @@ type LogoProps = React.SVGAttributes<SVGSVGElement> & {
   size?: number;
 };
 
-const INK = "#0a0b0d";
+// The DropPilot mark: a drop split into two wings around an arrow.
+// Same shapes as icons/logo.svg. The wings follow the user-picked accent.
+const WINGS =
+  "M466 100L466 258C412 350 285 510 296 654L243 749C192 650 195.2 535 245 455Z" +
+  "M534 100L534 258C588 350 715 510 704 654L757 749C808 650 804.8 535 755 455Z" +
+  "M265 780L315 738C345 810 400 868 466 900C370 886 305 842 265 780Z" +
+  "M735 780L685 738C655 810 600 868 534 900C630 886 695 842 735 780Z";
+const TIP = "M500 355L639 606L500 482L361 606Z";
+const CHEVRON = "M500 482L639 606L735 780L500 586L265 780L361 606Z";
 
 export const Logo = React.forwardRef<SVGSVGElement, LogoProps>(
   ({ className, size = 16, ...props }, ref) => {
@@ -14,49 +22,16 @@ export const Logo = React.forwardRef<SVGSVGElement, LogoProps>(
         ref={ref}
         width={size}
         height={size}
-        viewBox="0 0 64 64"
+        viewBox="100 100 800 800"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         className={cn("inline-block flex-shrink-0", className)}
         aria-label="Droppilot"
         {...props}
       >
-        <defs>
-          <linearGradient
-            id="dp-logo-grad"
-            x1="0"
-            y1="0"
-            x2="64"
-            y2="64"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="var(--dp-accent)" />
-            {/* End-stop derived from the live accent so the tile follows the
-                user-picked accent colour. */}
-            <stop offset="100%" stopColor="color-mix(in srgb, var(--dp-accent) 80%, black)" />
-          </linearGradient>
-        </defs>
-
-        {/* App tile */}
-        <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#dp-logo-grad)" />
-        <rect
-          x="2.5"
-          y="2.5"
-          width="59"
-          height="59"
-          rx="14.5"
-          fill="none"
-          stroke="color-mix(in srgb, var(--dp-accent) 35%, transparent)"
-        />
-
-        {/* Tilted orbit: ring + node circling the centre */}
-        <g transform="rotate(-28 32 32)">
-          <ellipse cx="32" cy="32" rx="21" ry="8.5" fill="none" stroke={INK} strokeWidth="4" />
-          <circle cx="53" cy="32" r="3.9" fill={INK} />
-        </g>
-
-        {/* Centre node */}
-        <circle cx="32" cy="32" r="5.6" fill={INK} />
+        <path d={WINGS} fill="var(--dp-accent)" />
+        <path d={TIP} fill="#00d965" />
+        <path d={CHEVRON} fill="#2355ff" />
       </svg>
     );
   },
