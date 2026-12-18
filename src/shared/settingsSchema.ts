@@ -15,14 +15,6 @@ export type SettingDescriptor<T> = {
   normalize(raw: unknown, fallback: T): T;
 };
 
-export type WindowBounds = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  isMaximized: boolean;
-};
-
 const bool = (def: boolean): SettingDescriptor<boolean> => ({
   default: def,
   normalize: (raw, fallback) => (typeof raw === "boolean" ? raw : fallback),
@@ -69,34 +61,10 @@ const stringArray = (): SettingDescriptor<string[]> => ({
   normalize: (raw, fallback) => (Array.isArray(raw) ? (raw as string[]) : fallback),
 });
 
-const toWindowBounds = (raw: unknown): WindowBounds | undefined => {
-  if (!raw || typeof raw !== "object") return undefined;
-  const candidate = raw as Record<string, unknown>;
-  const num = (val: unknown) => (typeof val === "number" && Number.isFinite(val) ? val : null);
-  const x = num(candidate.x);
-  const y = num(candidate.y);
-  const width = num(candidate.width);
-  const height = num(candidate.height);
-  const isMaximized = typeof candidate.isMaximized === "boolean" ? candidate.isMaximized : false;
-  if (x === null || y === null || width === null || height === null) return undefined;
-  // Guard against degenerate bounds (e.g. 0x0 from a destroyed window snapshot)
-  if (width < 200 || height < 200) return undefined;
-  return { x, y, width, height, isMaximized };
-};
-
-const windowBoundsDescriptor = (): SettingDescriptor<WindowBounds | undefined> => ({
-  default: undefined,
-  // Deliberately ignores `fallback`: an invalid patch value CLEARS the
-  // persisted bounds instead of keeping the current ones (legacy persist
-  // semantics — degenerate bounds must never be restored).
-  normalize: (raw) => toWindowBounds(raw),
-});
-
 // Key order matters: it is the JSON serialization order of settings.json and
 // matches the legacy defaultSettings literal, keeping the file byte-compatible.
 export const SETTINGS_SCHEMA = {
   priorityGames: stringArray(),
-  excludeGames: stringArray(),
   obeyPriority: bool(false),
   language: enumOf(["de", "en"] as const, "de"),
   autoStart: bool(false),
@@ -131,7 +99,6 @@ export const SETTINGS_SCHEMA = {
   accent: nullableString(),
   fontPair: stringWithDefault("pro-console"),
   uiPrefsMigrated: bool(false),
-  windowBounds: windowBoundsDescriptor(),
 } satisfies Record<string, SettingDescriptor<unknown>>;
 
 type SchemaShape = typeof SETTINGS_SCHEMA;
@@ -141,9 +108,6 @@ export type AppSettings = {
 };
 
 export type SettingKey = keyof AppSettings;
-
-/** Renderer-facing setter signature (key ↔ value type enforced). */
-export type SettingsSetter = <K extends SettingKey>(key: K, value: AppSettings[K]) => void;
 
 /** Save payload: any subset of settings, plus the accepted legacy input key. */
 export type SettingsSaveData = Partial<AppSettings> & { betaUpdates?: boolean };
@@ -214,11 +178,10 @@ export function normalizeSettings(raw: unknown): AppSettings {
 /**
  * Save path: only keys PRESENT in the patch are applied, each normalized with
  * fallback = current[key] (an invalid patch value keeps the stored value).
- * Unknown keys are dropped. Two legacy quirks are preserved deliberately:
+ * Unknown keys are dropped. One legacy quirk is preserved deliberately:
  * updateChannel resolves through normalizeUpdateChannel whenever the patch
  * carries a string channel OR a boolean betaUpdates (an invalid string thus
- * resolves to the default, not to current), and windowBounds' descriptor
- * ignores the fallback (invalid bounds clear the stored value).
+ * resolves to the default, not to current).
  */
 export function applySettingsPatch(current: AppSettings, patch: unknown): AppSettings {
   const source = asRecord(patch);

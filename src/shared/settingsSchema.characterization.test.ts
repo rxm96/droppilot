@@ -12,7 +12,6 @@ describe("characterization: legacy loadSettings equivalence", () => {
   it("empty file object → exact legacy defaults", () => {
     expect(normalizeSettings({})).toEqual({
       priorityGames: [],
-      excludeGames: [],
       obeyPriority: false,
       language: "de",
       autoStart: false,
@@ -47,7 +46,6 @@ describe("characterization: legacy loadSettings equivalence", () => {
       accent: null,
       fontPair: "pro-console",
       uiPrefsMigrated: false,
-      windowBounds: undefined,
     });
   });
 
@@ -81,7 +79,6 @@ describe("characterization: legacy loadSettings equivalence", () => {
       accent: "#22ccff",
       fontPair: 7,
       uiPrefsMigrated: "true",
-      windowBounds: { x: 100, y: 100, width: 1280, height: 720, isMaximized: true },
     };
     const result = normalizeSettings(mangled);
     expect(result.priorityGames).toEqual([]);
@@ -96,19 +93,19 @@ describe("characterization: legacy loadSettings equivalence", () => {
     expect(result.accent).toBe("#22ccff");
     expect(result.fontPair).toBe("pro-console");
     expect(result.uiPrefsMigrated).toBe(false); // legacy: `=== true` check
-    expect(result.windowBounds).toEqual({
-      x: 100,
-      y: 100,
-      width: 1280,
-      height: 720,
-      isMaximized: true,
+  });
+
+  it("keys of version 4 that are gone are dropped", () => {
+    const result = normalizeSettings({
+      excludeGames: ["Rust"],
+      windowBounds: { x: 0, y: 0, width: 1024, height: 768, isMaximized: false },
     });
+    expect(result).toEqual(SETTINGS_DEFAULTS);
   });
 
   it("full modern file passes through unchanged", () => {
     const modern = {
       priorityGames: ["Apex Legends"],
-      excludeGames: [],
       obeyPriority: true,
       language: "en",
       autoStart: true,
@@ -143,7 +140,6 @@ describe("characterization: legacy loadSettings equivalence", () => {
       accent: "#ff5500",
       fontPair: "humanist",
       uiPrefsMigrated: true,
-      windowBounds: { x: 0, y: 0, width: 1024, height: 768, isMaximized: false },
     };
     expect(normalizeSettings(modern)).toEqual(modern);
   });

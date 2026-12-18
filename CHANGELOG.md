@@ -26,6 +26,11 @@ GitHub Release (which the app's update history shows) is built from that section
 
 - The macOS version. DropPilot is for Windows only now.
 
+### Fixed
+
+- A channel you picked by hand is still marked as your pick after you open the window from the
+  tray.
+
 ## [4.2.3] - 2026-12-16
 
 ### Fixed

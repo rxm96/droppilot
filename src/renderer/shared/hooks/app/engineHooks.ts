@@ -35,7 +35,7 @@ import { useStats } from "./useStats";
  * commands; the effect-only hooks do nothing. The choice is fixed per window, so hook order never
  * changes.
  */
-export const localEngineHooks = {
+const localEngineHooks = {
   useWatchEngine,
   useWatchingController,
   useWatchSessionMeta,
@@ -255,7 +255,7 @@ const useBackendStats: Hooks["useStats"] = (options) => {
   return { ...stats, bumpStats: noopAsync } as ReturnType<Hooks["useStats"]>;
 };
 
-export const backendEngineHooks: Hooks = {
+const backendEngineHooks: Hooks = {
   useWatchEngine: useBackendWatchEngine,
   useWatchingController: useBackendWatchingController,
   useWatchSessionMeta: useBackendWatchSessionMeta,

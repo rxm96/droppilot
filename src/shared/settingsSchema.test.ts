@@ -66,27 +66,9 @@ describe("SETTINGS_SCHEMA descriptors", () => {
     expect(d.normalize([1, "b"], [])).toEqual([1, "b"]);
   });
 
-  it("windowBounds: invalid shapes normalize to undefined REGARDLESS of fallback (legacy clear-on-invalid)", () => {
-    const d = SETTINGS_SCHEMA.windowBounds;
-    const valid = { x: 10, y: 20, width: 800, height: 600, isMaximized: false };
-    expect(d.normalize(valid, undefined)).toEqual(valid);
-    // Degenerate bounds (< 200px) are rejected:
-    expect(d.normalize({ x: 0, y: 0, width: 100, height: 600, isMaximized: false }, valid)).toBe(
-      undefined,
-    );
-    // Wrong shape is rejected even with a valid fallback — fallback is IGNORED here:
-    expect(d.normalize({ x: "a" }, valid)).toBe(undefined);
-    expect(d.normalize(undefined, valid)).toBe(undefined);
-    // isMaximized defaults to false when not a boolean:
-    expect(
-      d.normalize({ x: 1, y: 2, width: 300, height: 300, isMaximized: "yes" }, undefined),
-    ).toEqual({ x: 1, y: 2, width: 300, height: 300, isMaximized: false });
-  });
-
   it("SETTINGS_DEFAULTS matches the legacy defaultSettings values", () => {
     expect(SETTINGS_DEFAULTS).toEqual({
       priorityGames: [],
-      excludeGames: [],
       obeyPriority: false,
       language: "de",
       autoStart: false,
@@ -121,7 +103,6 @@ describe("SETTINGS_SCHEMA descriptors", () => {
       accent: null,
       fontPair: "pro-console",
       uiPrefsMigrated: false,
-      windowBounds: undefined,
     });
   });
 
@@ -151,7 +132,6 @@ describe("SETTINGS_SCHEMA descriptors", () => {
   it("schema key order is the settings.json serialization contract", () => {
     expect(Object.keys(SETTINGS_SCHEMA)).toEqual([
       "priorityGames",
-      "excludeGames",
       "obeyPriority",
       "language",
       "autoStart",
@@ -186,7 +166,6 @@ describe("SETTINGS_SCHEMA descriptors", () => {
       "accent",
       "fontPair",
       "uiPrefsMigrated",
-      "windowBounds",
     ]);
   });
 });
@@ -277,24 +256,9 @@ describe("applySettingsPatch (save path: fallback = current)", () => {
   });
 
   it("keys explicitly set to undefined are treated as absent", () => {
-    const withBounds = {
-      ...current,
-      windowBounds: { x: 1, y: 2, width: 800, height: 600, isMaximized: false },
-    };
-    const next = applySettingsPatch(withBounds, { windowBounds: undefined, autoClaim: undefined });
-    expect(next.windowBounds).toEqual(withBounds.windowBounds);
+    const next = applySettingsPatch(current, { language: undefined, autoClaim: undefined });
+    expect(next.language).toBe(current.language);
     expect(next.autoClaim).toBe(false);
-  });
-
-  it("windowBounds: an INVALID present value clears the current bounds (legacy quirk)", () => {
-    const withBounds = {
-      ...current,
-      windowBounds: { x: 1, y: 2, width: 800, height: 600, isMaximized: false },
-    };
-    const next = applySettingsPatch(withBounds, {
-      windowBounds: { x: 0, y: 0, width: 10, height: 10, isMaximized: false },
-    });
-    expect(next.windowBounds).toBe(undefined);
   });
 
   it("updateChannel: an invalid string in the patch resolves to the DEFAULT, not current (legacy quirk)", () => {

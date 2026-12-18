@@ -11,7 +11,6 @@ import {
 type SettingsData = {
   priorityGames: string[];
   obeyPriority: boolean;
-  excludeGames?: string[];
   language?: Language;
   autoStart?: boolean;
   autoClaim?: boolean;
