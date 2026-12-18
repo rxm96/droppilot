@@ -5,7 +5,9 @@ What changed in DropPilot, for the people who use it. The format follows
 [Semantic Versioning](https://semver.org/).
 
 Every change users notice gets a short line under `## [Unreleased]`, in the pull request that
-makes it, under `### Added`, `### Changed`, `### Fixed` or `### Removed`. Write what users see,
+makes it, under `### Added`, `### Changed`, `### Fixed` - Drops are farmed again when their reward was already handed out by an earlier campaign.
+  DropPilot showed them as claimed and skipped them.
+or `### Removed`. Write what users see,
 not how the code changed, and write plain text: the app shows the lines as they are, without
 Markdown. `npm run release:*` moves the lines under the next version, and the
 GitHub Release (which the app's update history shows) is built from that section.

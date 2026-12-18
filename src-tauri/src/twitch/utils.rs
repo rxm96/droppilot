@@ -497,14 +497,30 @@ pub fn drop_image_url(drop: &Value) -> Option<String> {
     })
 }
 
-pub fn has_claimed_benefit(claimed: &HashSet<String>, drop: &Value) -> bool {
-    if claimed.is_empty() {
+/// Benefits the user was awarded (`gameEventDrops`): id → when (`lastAwardedAt`).
+pub type ClaimedBenefits = HashMap<String, Option<i64>>;
+
+/// Whether the drop counts as claimed because of its benefits. Same rule as Twitch
+/// Drops Miner: a campaign can hand out a reward that an older campaign already gave.
+/// - Where Twitch says itself whether the drop is claimed (`self.isClaimed`), that wins.
+/// - Otherwise the benefits count only if they were awarded while the drop ran.
+///   A missing time counts, as before.
+pub fn has_claimed_benefit(claimed: &ClaimedBenefits, drop: &Value) -> bool {
+    if at(drop, &["self", "isClaimed"]).is_some_and(Value::is_boolean) {
         return false;
     }
-    drop_benefits(drop)
+    let awarded: Vec<Option<i64>> = drop_benefits(drop)
         .iter()
         .filter_map(|b| trimmed(b, &["id"]))
-        .any(|id| claimed.contains(id))
+        .filter_map(|id| claimed.get(id).copied())
+        .collect();
+    let starts = parse_iso_ms(str_at(drop, &["startAt"]));
+    let ends = parse_iso_ms(str_at(drop, &["endAt"]));
+    !awarded.is_empty()
+        && awarded.iter().all(|at| match (at, starts, ends) {
+            (Some(at), Some(starts), Some(ends)) => (starts..ends).contains(at),
+            _ => true,
+        })
 }
 
 fn account_link_url(campaign: &Value) -> Option<String> {
@@ -669,7 +685,7 @@ pub fn drop_raw_status(drop: &Value, include_drop_state: bool) -> Option<&str> {
 
 pub fn build_campaign_summaries(
     nodes: &[Value],
-    claimed_benefit_ids: &HashSet<String>,
+    claimed_benefit_ids: &ClaimedBenefits,
     now: i64,
 ) -> Vec<CampaignInfo> {
     let mut out = Vec::new();
@@ -899,8 +915,37 @@ mod tests {
     // --- buildCampaignSummaries ---
 
     fn summaries(nodes: Value, claimed: &[&str]) -> Vec<CampaignInfo> {
-        let set: HashSet<String> = claimed.iter().map(|s| s.to_string()).collect();
+        let set: ClaimedBenefits = claimed.iter().map(|s| (s.to_string(), None)).collect();
         build_campaign_summaries(nodes.as_array().unwrap(), &set, 0)
+    }
+
+    #[test]
+    fn a_reward_from_an_older_campaign_does_not_claim_the_drop() {
+        let at = |iso: &str| parse_iso_ms(Some(iso));
+        let drop = json!({
+            "startAt": "2026-12-17T10:00:00Z", "endAt": "2027-01-01T10:00:00Z",
+            "benefitEdges": [{"benefit": {"id": "kit"}}],
+        });
+        let claimed = |when: Option<i64>| -> ClaimedBenefits { [("kit".to_string(), when)].into() };
+        // awarded in an earlier campaign: the drop is still open
+        assert!(!has_claimed_benefit(
+            &claimed(at("2026-08-01T12:00:00Z")),
+            &drop
+        ));
+        // awarded while this drop ran, or at an unknown time
+        assert!(has_claimed_benefit(
+            &claimed(at("2026-12-18T12:00:00Z")),
+            &drop
+        ));
+        assert!(has_claimed_benefit(&claimed(None), &drop));
+        // Twitch's own answer for this drop wins over the benefits
+        let mut with_self = drop.clone();
+        with_self["self"] = json!({"isClaimed": false, "currentMinutesWatched": 75});
+        assert!(!has_claimed_benefit(
+            &claimed(at("2026-12-18T12:00:00Z")),
+            &with_self
+        ));
+        assert!(!has_claimed_benefit(&ClaimedBenefits::new(), &drop));
     }
 
     #[test]
