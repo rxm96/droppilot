@@ -34,6 +34,8 @@ export type GamesOrderPanelProps = {
   newGame: string;
   setNewGame: (val: string) => void;
   addGame: () => void;
+  /** The drops are still loading: the meta lines show placeholders, not "no drops". */
+  loading: boolean;
 };
 
 const ICON_BUTTON = cn(
@@ -46,7 +48,7 @@ const ICON_BUTTON = cn(
 const ROW_BASE = "relative flex items-center gap-3.5 py-3 pl-[18px] pr-3";
 
 /** Rank, tile, name with pills and the meta line. */
-function RowSummary({ row }: { row: GamesRow }) {
+function RowSummary({ row, loading }: { row: GamesRow; loading: boolean }) {
   return (
     <>
       <span
@@ -64,7 +66,7 @@ function RowSummary({ row }: { row: GamesRow }) {
           {row.farming && <FarmingPill />}
           {row.needsLink && <DropStatusPill status="needs-link" />}
         </div>
-        <GameMetaLine meta={row.meta} variant="left" />
+        <GameMetaLine meta={row.meta} variant="left" loading={loading} />
       </div>
     </>
   );
@@ -72,10 +74,12 @@ function RowSummary({ row }: { row: GamesRow }) {
 
 function OrderRow({
   row,
+  loading,
   onMove,
   onRemove,
 }: {
   row: GamesRow;
+  loading: boolean;
   onMove: (game: string, direction: -1 | 1) => void;
   onRemove: (game: string) => void;
 }) {
@@ -119,7 +123,7 @@ function OrderRow({
       >
         <GripVertical size={12} strokeWidth={1.7} />
       </button>
-      <RowSummary row={row} />
+      <RowSummary row={row} loading={loading} />
       <button
         type="button"
         className={ICON_BUTTON}
@@ -162,6 +166,7 @@ export function GamesOrderPanel({
   newGame,
   setNewGame,
   addGame,
+  loading,
 }: GamesOrderPanelProps) {
   const { t } = useI18n();
   const headingId = React.useId();
@@ -227,7 +232,13 @@ export function GamesOrderPanel({
           <SortableContext items={priorityGames} strategy={verticalListSortingStrategy}>
             <ol className="m-0 list-none p-0">
               {rows.map((row) => (
-                <OrderRow key={row.game} row={row} onMove={handleMove} onRemove={removeGame} />
+                <OrderRow
+                  key={row.game}
+                  row={row}
+                  loading={loading}
+                  onMove={handleMove}
+                  onRemove={removeGame}
+                />
               ))}
             </ol>
           </SortableContext>
@@ -239,7 +250,7 @@ export function GamesOrderPanel({
                   "cursor-grabbing rounded-[var(--dp-radius-md)] border border-[color:var(--dp-border)] bg-[color:var(--dp-bg-elevated-2)] shadow-[0_8px_24px_rgba(0,0,0,0.45)]",
                 )}
               >
-                <RowSummary row={draggedRow} />
+                <RowSummary row={draggedRow} loading={loading} />
               </div>
             ) : null}
           </DragOverlay>

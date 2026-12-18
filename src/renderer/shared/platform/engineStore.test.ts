@@ -32,3 +32,25 @@ describe("startEngineStore", () => {
     );
   });
 });
+
+describe("snapshot received", () => {
+  it("is false until the engine sent a state, then true", async () => {
+    vi.resetModules();
+    const fresh = await import("./engineStore");
+    expect(fresh.isSnapshotReceived()).toBe(false);
+    let resolveSnapshot: (value: unknown) => void = () => {};
+    const invoke = vi.fn(
+      (command: string) =>
+        new Promise<unknown>((resolve) => {
+          if (command === "engine_snapshot") resolveSnapshot = resolve;
+        }),
+    );
+    const listen = vi.fn(async () => () => {});
+    fresh.startEngineStore(invoke, listen);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fresh.isSnapshotReceived()).toBe(false);
+    resolveSnapshot({ inventory: { status: "idle" } });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fresh.isSnapshotReceived()).toBe(true);
+  });
+});

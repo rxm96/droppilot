@@ -155,12 +155,6 @@
   --drop-image-glow: rgba(255, 255, 255, 0.25);
   --progress-track: var(--muted);
   --progress-fill: linear-gradient(135deg, var(--accent), var(--accent-2));
-  --skeleton-surface: color-mix(in srgb, var(--panel) 70%, var(--secondary));
-  --skeleton-border: color-mix(in srgb, var(--border) 88%, var(--foreground) 12%);
-  --skeleton-line-1: color-mix(in srgb, var(--muted) 92%, var(--panel));
-  --skeleton-line-2: color-mix(in srgb, var(--muted) 75%, var(--panel));
-  --skeleton-chip-border: color-mix(in srgb, var(--border-strong) 86%, transparent);
-  --skeleton-shimmer-duration: 2.4s;
   --debug-panel-height: 460px;
   --type-overline-size: 10.5px;
   --type-overline-tracking: 0.12em;
@@ -250,11 +244,6 @@
   --drop-image-glow: rgba(255, 255, 255, 0.12);
   --progress-track: var(--muted);
   --progress-fill: linear-gradient(135deg, var(--accent), var(--accent-2));
-  --skeleton-surface: color-mix(in srgb, var(--panel) 78%, var(--foreground) 4%);
-  --skeleton-border: color-mix(in srgb, var(--border-strong) 70%, var(--foreground) 10%);
-  --skeleton-line-1: color-mix(in srgb, var(--foreground) 8%, var(--panel));
-  --skeleton-line-2: color-mix(in srgb, var(--foreground) 14%, var(--panel));
-  --skeleton-chip-border: color-mix(in srgb, var(--border-strong) 70%, var(--foreground) 10%);
 }
 
 /* === DESIGN OVERHAUL: NEW TOKEN SYSTEM ===
@@ -274,13 +263,16 @@
   /* Text */
   --dp-text: #e8eaed;
   --dp-text-dim: #9aa0a8;
-  --dp-text-dimmer: #6b7280;
+  /* 4.9:1 on elevated panels (WCAG AA for small text). */
+  --dp-text-dimmer: #7d838c;
 
   /* Accent: Soft Violet */
   --dp-accent: #a78bfa;
   --dp-accent-soft: rgba(167, 139, 250, 0.12);
   --dp-accent-glow: rgba(167, 139, 250, 0.4);
   --dp-accent-hover: #b89bff;
+  /* Fill of primary buttons (--dp-ink text on it). */
+  --dp-accent-fill: var(--dp-accent);
 
   /* Signal colors */
   --dp-signal-ok: #4ade80;
@@ -315,17 +307,64 @@
   --dp-border-soft: #ededea;
   --dp-text: #1a1c1f;
   --dp-text-dim: #555a62;
-  --dp-text-dimmer: #8a8f96;
+  /* 4.8:1 on the app background, 5:1 on panels. */
+  --dp-text-dimmer: #6b7079;
   --dp-accent: #7c5fe6;
   --dp-accent-soft: rgba(124, 95, 230, 0.1);
   --dp-accent-glow: rgba(124, 95, 230, 0.25);
   --dp-accent-hover: #9170db;
+  /* A touch lighter than the accent, so --dp-ink on it reaches 4.6:1 (the
+     accent itself stays dark enough for accent text on white). */
+  --dp-accent-fill: #8164e9;
   --dp-signal-ok: #16a34a;
-  --dp-signal-warn: #ca8a04;
+  /* Darker than the dark theme's amber so amber text reaches 4.7:1. */
+  --dp-signal-warn: #a16207;
   --dp-signal-err: #dc2626;
   --dp-signal-info: #2563eb;
-  --dp-warn-soft: rgba(202, 138, 4, 0.08);
+  --dp-warn-soft: rgba(161, 98, 7, 0.08);
   --dp-image-overlay: rgba(250, 250, 249, 0.55);
+}
+
+/* Skeleton placeholder: the shape of content that is still loading. It shows
+ * only after 150 ms, so fast loads never flash, then pulses slowly. Static
+ * under reduced motion. In @layer components so size utilities win. */
+@layer components {
+  .sk {
+    display: inline-block;
+    vertical-align: middle;
+    border-radius: var(--dp-radius-xs);
+    background: var(--dp-border);
+    animation:
+      dpSkAppear 0s linear 150ms both,
+      dpSkPulse 1.6s ease-in-out 150ms infinite;
+  }
+  :root:not(.dark) .sk {
+    background: #eceae5;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sk {
+      animation: dpSkAppear 0s linear 150ms both;
+    }
+  }
+}
+
+@keyframes dpSkAppear {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+
+@keyframes dpSkPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
 }
 
 .dark .label {
@@ -674,115 +713,6 @@ body {
   align-items: center;
   gap: 6px;
   --spinner-size: 10px;
-}
-
-.skeleton-line {
-  height: 9px;
-  border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    var(--skeleton-line-1) 0%,
-    var(--skeleton-line-2) 50%,
-    var(--skeleton-line-1) 100%
-  );
-  background-size: 200% 100%;
-  animation: skeletonShimmer var(--skeleton-shimmer-duration) ease-in-out infinite;
-  margin: 0;
-}
-
-.skeleton-line.tiny {
-  width: 28%;
-  height: 8px;
-}
-
-.skeleton-line.medium {
-  width: 74%;
-}
-
-.skeleton-line.short {
-  width: 56%;
-}
-
-.skeleton-body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.skeleton-line.skeleton-thumb {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
-  flex: 0 0 auto;
-}
-
-.skeleton-line.skeleton-thumb.large {
-  width: 48px;
-  height: 48px;
-}
-
-.skeleton-line.bar {
-  width: 100%;
-  height: 6px;
-  border-radius: 999px;
-}
-
-.skeleton-line.bar.small {
-  height: 4px;
-}
-
-.inv-card.skeleton-card {
-  border-color: var(--skeleton-border);
-  background: var(--skeleton-surface);
-  cursor: default;
-  transform: none;
-}
-
-.inv-card.skeleton-card:hover {
-  transform: none;
-  border-color: var(--skeleton-border);
-}
-
-.skeleton-tile {
-  min-height: 116px;
-  border-color: var(--skeleton-border);
-  background: var(--skeleton-surface);
-  cursor: default;
-  transform: none;
-  gap: 10px;
-}
-
-.skeleton-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.skeleton-chip {
-  width: 58px;
-  height: 16px;
-  border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    var(--skeleton-line-1) 0%,
-    var(--skeleton-line-2) 50%,
-    var(--skeleton-line-1) 100%
-  );
-  background-size: 200% 100%;
-  animation: skeletonShimmer var(--skeleton-shimmer-duration) ease-in-out infinite;
-  border: 1px solid var(--skeleton-chip-border);
-}
-
-.skeleton-chip.small {
-  width: 42px;
-  height: 14px;
-}
-
-.skeleton-chip.wide {
-  width: 82px;
 }
 
 .channel-grid.channel-grid-skeleton .channel-tile {
@@ -1797,17 +1727,6 @@ code {
   }
 }
 
-@keyframes skeletonFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .animate-exit {
   animation: fadeOutDown 0.22s ease forwards;
 }
@@ -2455,8 +2374,6 @@ code {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton-line,
-  .skeleton-chip,
   .campaign-list.is-entering .campaign-card {
     animation: none;
   }

@@ -1,34 +1,68 @@
 import type { StatsState } from "@renderer/shared/types";
 import { useI18n } from "@renderer/shared/i18n";
+import { Button } from "@renderer/shared/components/ui/button";
+import { EmptyState } from "@renderer/shared/components/EmptyState";
+import { Skeleton } from "@renderer/shared/components/ui/skeleton";
+import { resolveErrorMessage } from "@renderer/shared/utils/errors";
 import { StatsHeader } from "./StatsHeader";
-import { KpiCards } from "./KpiCards";
-import { WatchTimeTrend } from "./WatchTimeTrend";
+import { KpiCards, KpiCardsSkeleton } from "./KpiCards";
+import { WatchTimeTrend, WatchTimeTrendSkeleton } from "./WatchTimeTrend";
 import { TopGamesPanel } from "./TopGamesPanel";
 import { ActivityHeatmap } from "./ActivityHeatmap";
-import { computeStreaks } from "./statsDerive";
+import { computeStreaks, hasNoWatchTime } from "./statsDerive";
 
 export type StatsViewProps = {
   stats: StatsState;
+  onRetry: () => void;
 };
 
-export function StatsView({ stats }: StatsViewProps) {
+const PAGE = "mx-auto flex w-full max-w-[1280px] flex-col gap-5";
+
+/** The page's real structure with placeholders, so nothing jumps when the stats arrive. */
+function StatsSkeleton() {
+  const { t } = useI18n();
+  return (
+    <div aria-busy="true" className={PAGE}>
+      <span role="status" className="sr-only">
+        {t("stats.loading")}
+      </span>
+      <div>
+        <h1 className="m-0 text-[22px] font-semibold text-[color:var(--dp-text)]">
+          {t("stats.title")}
+        </h1>
+        <div className="mt-1 flex h-[16.5px] items-center">
+          <Skeleton className="h-[11px] w-[180px]" />
+        </div>
+      </div>
+      <KpiCardsSkeleton />
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
+        <WatchTimeTrendSkeleton />
+      </div>
+    </div>
+  );
+}
+
+export function StatsView({ stats, onRetry }: StatsViewProps) {
   const { t } = useI18n();
 
-  if (stats.status === "idle" || stats.status === "loading") {
-    return (
-      <div className="flex min-h-40 items-center justify-center text-[13px] text-[color:var(--dp-text-dimmer)]">
-        {t("stats.loading")}
-      </div>
-    );
-  }
+  if (stats.status === "idle" || stats.status === "loading") return <StatsSkeleton />;
 
   if (stats.status === "error") {
     return (
-      <div className="flex min-h-40 flex-col items-center justify-center gap-1 text-center">
-        <span className="text-[13px] text-[color:var(--dp-signal-err)]">{t("stats.error")}</span>
-        <span className="font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
-          {stats.message}
-        </span>
+      <div className={PAGE}>
+        <h1 className="m-0 text-[22px] font-semibold text-[color:var(--dp-text)]">
+          {t("stats.title")}
+        </h1>
+        <EmptyState
+          text={t("stats.error")}
+          hint={resolveErrorMessage(t, { code: stats.code, message: stats.message })}
+          mono
+          action={
+            <Button variant="dp-outline" size="dp-md" onClick={onRetry}>
+              {t("common.tryAgain")}
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -38,7 +72,7 @@ export function StatsView({ stats }: StatsViewProps) {
   const gamesCount = Object.keys(data.claimsByGame).length;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-5">
+    <div className={PAGE}>
       <StatsHeader lastReset={data.lastReset} />
 
       <KpiCards
@@ -50,7 +84,7 @@ export function StatsView({ stats }: StatsViewProps) {
       />
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
-        <WatchTimeTrend daily={data.daily} />
+        <WatchTimeTrend daily={data.daily} empty={hasNoWatchTime(data)} />
         <TopGamesPanel claimsByGame={data.claimsByGame} />
         <ActivityHeatmap daily={data.daily} />
       </div>

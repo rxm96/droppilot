@@ -8,6 +8,7 @@ import {
   LEVELS,
   escapeRegExp,
   formatArgs,
+  resolveLogEmpty,
   type LevelCounts,
   type LevelFilter,
   type LogLevel,
@@ -140,6 +141,8 @@ export type DebugLogPanelProps = {
   listRef: React.RefObject<HTMLDivElement | null>;
   totalLogs: number;
   onClear: () => void;
+  /** Shows every level again and clears the search. */
+  onResetFilter: () => void;
   onTogglePaused: () => void;
   onToggleAutoScroll: () => void;
   formatNumber: (val: number) => string;
@@ -151,6 +154,7 @@ export function DebugLogPanel(props: DebugLogPanelProps) {
   const titleId = React.useId();
   const searchId = React.useId();
   const showJumpToLatest = props.visibleCount > props.logWindowStep && !props.highlightTerm;
+  const hiddenByFilter = resolveLogEmpty(props.totalLogs, props.filteredLength);
 
   return (
     <section
@@ -279,8 +283,19 @@ export function DebugLogPanel(props: DebugLogPanelProps) {
 
       {/* Log list (scrollable; auto-scroll pins it to the bottom) */}
       <div ref={props.listRef} className="max-h-[560px] min-h-[320px] overflow-y-auto py-1.5">
-        {props.structuredRows.length === 0 ? (
-          <div className="py-10 text-center text-[13px] text-[color:var(--dp-text-dimmer)]">
+        {hiddenByFilter > 0 ? (
+          <div className="flex flex-col items-center gap-2 py-10 text-center">
+            <p className="m-0 text-[13px] text-[color:var(--dp-text-dim)]">
+              {t(hiddenByFilter === 1 ? "debug.filtered.one" : "debug.filtered.other", {
+                count: props.formatNumber(hiddenByFilter),
+              })}
+            </p>
+            <Button type="button" variant="dp-outline" size="dp-sm" onClick={props.onResetFilter}>
+              {t("debug.resetFilter")}
+            </Button>
+          </div>
+        ) : props.structuredRows.length === 0 ? (
+          <div className="py-10 text-center text-[13px] text-[color:var(--dp-text-dim)]">
             {t("debug.empty")}
           </div>
         ) : (

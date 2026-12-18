@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatClockSince,
   formatEndsIn,
   formatRelative,
   formatUptime,
@@ -93,5 +94,17 @@ describe("formatEndsIn", () => {
     expect(formatEndsIn(undefined, now)).toBeNull();
     expect(formatEndsIn("not a date", now)).toBeNull();
     expect(formatEndsIn("2026-11-05T00:00:00Z", now)).toBeNull();
+  });
+});
+
+describe("formatClockSince", () => {
+  it("is the clock time for today", () => {
+    const now = new Date(2026, 11, 18, 15, 0).getTime();
+    expect(formatClockSince(new Date(2026, 11, 18, 14, 32).getTime(), now)).toBe("14:32");
+  });
+
+  it("puts the day in front for an older time", () => {
+    const now = new Date(2026, 11, 18, 0, 10).getTime();
+    expect(formatClockSince(new Date(2026, 11, 17, 23, 5).getTime(), now)).toBe("17.12. 23:05");
   });
 });

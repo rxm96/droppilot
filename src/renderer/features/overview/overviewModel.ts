@@ -23,6 +23,7 @@ export function resolveAutopilotState(input: {
 }
 
 export type HeroState =
+  | "loading"
   | "earning"
   | "paused"
   | "off"
@@ -48,7 +49,11 @@ export function resolveHeroState(input: {
   channelsFailed: boolean;
   /** The target game has a drop watching can earn (useTargetDrops). */
   canWatchTarget: boolean;
+  /** The session or the first drops are still loading (resolveInventoryPhase). */
+  loading: boolean;
 }): HeroState {
+  // Nothing is known yet: never claim "nothing to farm" or "signed out".
+  if (input.loading && !input.watching && input.autopilot !== "paused") return "loading";
   if (input.autopilot === "off") return "off";
   if (input.autopilot === "paused") return "paused";
   if (input.watching) return input.hasActiveDrop ? "earning" : "watching-no-drop";

@@ -1,6 +1,7 @@
 import type * as React from "react";
 import { useI18n } from "@renderer/shared/i18n";
 import { cn } from "@renderer/shared/lib/utils";
+import { Skeleton } from "@renderer/shared/components/ui/skeleton";
 import { formatWatchTime } from "./statsDerive";
 
 export type KpiCardsProps = {
@@ -32,6 +33,21 @@ function Kpi({
         {children}
       </dd>
     </div>
+  );
+}
+
+/** The KPI strip with real labels and placeholder values, same height. */
+export function KpiCardsSkeleton() {
+  const { t } = useI18n();
+  const labels = ["stats.kpi.claims", "stats.kpi.watchTime", "stats.kpi.games", "stats.kpi.streak"];
+  return (
+    <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-px overflow-hidden rounded-[var(--dp-radius-xl)] border border-[color:var(--dp-border)] bg-[color:var(--dp-border)]">
+      {labels.map((label) => (
+        <Kpi key={label} label={t(label)}>
+          <Skeleton className="h-[22px] w-16" />
+        </Kpi>
+      ))}
+    </dl>
   );
 }
 

@@ -15,6 +15,7 @@ import {
 import { resetPerfStore } from "@renderer/shared/utils/perfStore";
 import { isChannelTrackerStatus } from "@renderer/shared/utils/ipc";
 import {
+  ALL_LEVELS,
   LOG_WINDOW_STEP,
   SEARCH_LOG_WINDOW,
   buildDebugReport,
@@ -51,12 +52,7 @@ export function DebugView({ snapshot }: DebugViewProps) {
   const [simDropId, setSimDropId] = useState("");
   const [simProgress, setSimProgress] = useState("1");
   const [simBusy, setSimBusy] = useState(false);
-  const [levels, setLevels] = useState<LevelFilter>({
-    debug: true,
-    info: true,
-    warn: true,
-    error: true,
-  });
+  const [levels, setLevels] = useState<LevelFilter>(ALL_LEVELS);
   const [visibleCount, setVisibleCount] = useState(LOG_WINDOW_STEP);
   const deferredQuery = useDeferredValue(query);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -592,6 +588,10 @@ export function DebugView({ snapshot }: DebugViewProps) {
             clearLogBuffer();
             resetPerfStore();
             setLogs([]);
+          }}
+          onResetFilter={() => {
+            setLevels(ALL_LEVELS);
+            setQuery("");
           }}
           onTogglePaused={togglePaused}
           onToggleAutoScroll={toggleAutoScroll}

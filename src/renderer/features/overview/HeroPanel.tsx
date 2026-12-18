@@ -1,10 +1,12 @@
 import * as React from "react";
 import { Button } from "@renderer/shared/components/ui/button";
+import { Skeleton } from "@renderer/shared/components/ui/skeleton";
 import { ExternalLink } from "@renderer/shared/lib/icons";
 import { cn } from "@renderer/shared/lib/utils";
 import { useI18n } from "@renderer/shared/i18n";
 import { TimeText } from "@renderer/shared/components/TimeText";
 import type { ClaimStatus, WatchingState } from "@renderer/shared/types";
+import { resolveErrorMessage } from "@renderer/shared/utils/errors";
 import { formatEndsIn, formatReadyAt, formatRelative, resolveHeroProgress } from "./formatters";
 import { narrateClaim } from "./claimNarration";
 import { channelInitials, type HeroState } from "./overviewModel";
@@ -30,10 +32,16 @@ export type HeroPanelProps = {
   claimStatus: ClaimStatus | null;
   onToggleAutopilot: () => void;
   onOpenStream: (login: string) => void;
+  /** A sign-in window is open. */
+  signingIn: boolean;
+  /** Why the last sign-in failed (i18n key or message); null when it did not. */
+  signInError: string | null;
+  onSignIn: () => void;
   picker: ChannelPickerProps;
 };
 
 const KICKER_TONE: Record<HeroState, string> = {
+  loading: "text-[color:var(--dp-text-dimmer)]",
   earning: "text-[color:var(--dp-accent)]",
   paused: "text-[color:var(--dp-signal-warn)]",
   "watching-no-drop": "text-[color:var(--dp-signal-warn)]",
@@ -46,6 +54,7 @@ const KICKER_TONE: Record<HeroState, string> = {
 };
 
 const KICKER_KEY: Record<HeroState, string> = {
+  loading: "overview.hero.kicker.starting",
   earning: "overview.hero.kicker.earning",
   paused: "overview.hero.kicker.paused",
   "watching-no-drop": "overview.hero.kicker.noDrop",
@@ -57,7 +66,122 @@ const KICKER_KEY: Record<HeroState, string> = {
   "idle-starting": "overview.hero.kicker.waiting",
 };
 
-export function HeroPanel({
+const SECTION =
+  "flex flex-col gap-4 rounded-[var(--dp-radius-xl)] border bg-[color:var(--dp-bg-elevated)] px-[26px] pt-6 pb-[22px]";
+
+/**
+ * Session or first drops still loading: the real layout with placeholders, so
+ * nothing jumps when the data arrives. The buttons stay, disabled.
+ */
+function HeroLoading({ picker }: { picker: ChannelPickerProps }) {
+  const { t } = useI18n();
+  return (
+    <section
+      aria-label={t("overview.hero.loadingSr")}
+      aria-busy="true"
+      className={cn(SECTION, "border-[color:var(--dp-border)]")}
+    >
+      <span role="status" className="sr-only">
+        {t("overview.hero.loadingSr")}
+      </span>
+      <div className="flex justify-between gap-4 font-mono text-[11px]">
+        <span className={KICKER_TONE.loading}>{t(KICKER_KEY.loading)}</span>
+        <Skeleton className="h-[11px] w-[150px]" />
+      </div>
+      <div className="flex flex-wrap items-end justify-between gap-6">
+        <div className="min-w-[200px] flex-1">
+          <div className="flex h-[35px] items-center">
+            <Skeleton className="h-[26px] w-[62%]" />
+          </div>
+          <div className="mt-1.5 flex h-[21px] items-center">
+            <Skeleton className="h-[14px] w-[44%]" />
+          </div>
+        </div>
+        <div className="text-right">
+          <div className="font-mono text-[30px] font-medium leading-none text-[color:var(--dp-text-dimmer)]">
+            —
+          </div>
+          <div className="mt-1.5 font-mono text-[11px] text-[color:var(--dp-text-dim)]">
+            {t("overview.hero.loadingLine")}
+          </div>
+        </div>
+      </div>
+      <div>
+        <div className="h-1 rounded-[2px] bg-[color:var(--dp-border)]" />
+        <div className="mt-2 flex font-mono text-[11px]">
+          <Skeleton className="h-[11px] w-[120px]" />
+          {"\u00a0"}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 border-t border-[color:var(--dp-border)] pt-3.5">
+        <div className="flex min-w-[200px] flex-1 items-center gap-2.5">
+          <Skeleton className="h-7 w-7 rounded-full" />
+          <Skeleton className="h-3 w-[110px]" />
+        </div>
+        <Button variant="dp-outline" size="dp-lg" disabled>
+          {t("overview.hero.pause")}
+        </Button>
+        <ChannelPicker {...picker} disabled />
+      </div>
+    </section>
+  );
+}
+
+/** Signed out (or the sign-in failed): one sentence and one way in. */
+function HeroSignedOut({
+  signingIn,
+  signInError,
+  onSignIn,
+}: Pick<HeroPanelProps, "signingIn" | "signInError" | "onSignIn">) {
+  const { t } = useI18n();
+  const failed = signInError !== null && !signingIn;
+  return (
+    <section
+      aria-labelledby="hero-title"
+      className={cn(SECTION, "border-[color:var(--dp-border)]")}
+    >
+      <div className="font-mono text-[11px]">
+        <span className={KICKER_TONE.off}>{t(KICKER_KEY.off)}</span>
+      </div>
+      <div className="min-w-0">
+        <h1
+          id="hero-title"
+          className="m-0 text-[28px] font-semibold leading-tight tracking-[-0.01em] text-[color:var(--dp-text)]"
+        >
+          {t("overview.hero.title.off")}
+        </h1>
+        <p className="mt-1.5 mb-0 text-[14px] text-[color:var(--dp-text-dim)]">
+          {failed ? t("overview.hero.loginFailed") : t("overview.hero.sub.off")}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 border-t border-[color:var(--dp-border)] pt-3.5">
+        <div
+          className={cn(
+            "min-w-[200px] flex-1 text-[color:var(--dp-text-dim)]",
+            failed ? "font-mono text-[11px]" : "text-[13px]",
+          )}
+        >
+          {failed ? resolveErrorMessage(t, { message: signInError }) : t("overview.hero.offHint")}
+        </div>
+        <Button variant="dp-primary" size="dp-lg" onClick={onSignIn} disabled={signingIn}>
+          {signingIn
+            ? t("session.login")
+            : failed
+              ? t("common.tryAgain")
+              : t("overview.hero.signIn")}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+export function HeroPanel(props: HeroPanelProps) {
+  if (props.state === "loading") return <HeroLoading picker={props.picker} />;
+  if (props.state === "off") return <HeroSignedOut {...props} />;
+  return <HeroActive {...props} state={props.state} />;
+}
+
+function HeroActive({
   state,
   activeGame,
   campaignName,
@@ -76,7 +200,7 @@ export function HeroPanel({
   onToggleAutopilot,
   onOpenStream,
   picker,
-}: HeroPanelProps) {
+}: HeroPanelProps & { state: Exclude<HeroState, "loading" | "off"> }) {
   const { t, language } = useI18n();
   const paused = state === "paused";
   const channelName = watching?.name || watching?.login || "";
@@ -93,8 +217,6 @@ export function HeroPanel({
           : t("overview.hero.sub.earningManualClaim", { channel: channelName });
       case "paused":
         return t("overview.hero.sub.paused");
-      case "off":
-        return t("overview.hero.sub.off");
       case "watching-no-drop":
         return t("overview.hero.sub.noDrop", { channel: channelName });
       case "idle-no-target":
@@ -116,7 +238,7 @@ export function HeroPanel({
     <section
       aria-labelledby="hero-title"
       className={cn(
-        "flex flex-col gap-4 rounded-[var(--dp-radius-xl)] border bg-[color:var(--dp-bg-elevated)] px-[26px] pt-6 pb-[22px]",
+        SECTION,
         paused
           ? "border-[color-mix(in_srgb,var(--dp-signal-warn)_25%,transparent)]"
           : "border-[color:var(--dp-border)]",
@@ -237,12 +359,7 @@ export function HeroPanel({
             {t("overview.hero.noChannel")}
           </div>
         )}
-        <Button
-          variant="dp-outline"
-          size="dp-lg"
-          onClick={onToggleAutopilot}
-          disabled={state === "off"}
-        >
+        <Button variant="dp-outline" size="dp-lg" onClick={onToggleAutopilot}>
           {paused ? t("overview.hero.resume") : t("overview.hero.pause")}
         </Button>
         <ChannelPicker {...picker} />

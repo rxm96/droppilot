@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { FarmPlan, FarmPlanDropRow } from "@renderer/shared/domain/farmPlan";
 import type { CampaignSummary, InventoryItem } from "@renderer/shared/types";
-import { buildDropsView, classifyDrop, formatRank, gameCode, orderGames } from "./dropsModel";
+import {
+  buildDropsView,
+  classifyDrop,
+  formatRank,
+  gameCode,
+  orderGames,
+  resolveDropsEmpty,
+} from "./dropsModel";
 
 const now = new Date(2026, 10, 6, 14, 14, 0).getTime();
 const at = (h: number, m: number, day = 6) => new Date(2026, 10, day, h, m, 0).getTime();
@@ -363,5 +370,34 @@ describe("buildDropsView", () => {
       ],
     });
     expect(view.groups[0].rows.map((r) => r.id)).toEqual(["z4", "z1", "z2", "z5", "z3"]);
+  });
+});
+
+describe("resolveDropsEmpty", () => {
+  const base = { phase: "ready" as const, itemCount: 0, filter: "all" as const, search: "" };
+
+  it("never says empty while loading or signed out", () => {
+    expect(resolveDropsEmpty({ ...base, phase: "loading" })).toBe("loading");
+    expect(resolveDropsEmpty({ ...base, phase: "signed-out", filter: "claimed" })).toBe(
+      "signed-out",
+    );
+  });
+
+  it("reports a failed fetch with nothing to show", () => {
+    expect(resolveDropsEmpty({ ...base, phase: "error" })).toBe("failed");
+  });
+
+  it("blames the filter or the search when they hide everything", () => {
+    expect(resolveDropsEmpty({ ...base, itemCount: 4, filter: "claimed" })).toBe("no-match");
+    expect(resolveDropsEmpty({ ...base, itemCount: 4, search: " rust " })).toBe("no-match");
+    expect(resolveDropsEmpty({ ...base, phase: "error", itemCount: 4, search: "x" })).toBe(
+      "no-match",
+    );
+  });
+
+  it("says there are no drops otherwise", () => {
+    expect(resolveDropsEmpty(base)).toBe("none");
+    // Only expired drops left: nothing to filter away.
+    expect(resolveDropsEmpty({ ...base, itemCount: 3 })).toBe("none");
   });
 });

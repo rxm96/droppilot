@@ -140,7 +140,12 @@ export function ActivityPanel({ maxItems = 8 }: ActivityPanelProps) {
         {t("activity.header")}
       </h2>
       {slice.length === 0 ? (
-        <div className="text-[13px] text-[color:var(--dp-text-dimmer)]">{t("activity.empty")}</div>
+        <div>
+          <p className="m-0 text-[13px] text-[color:var(--dp-text)]">{t("activity.empty")}</p>
+          <p className="mt-1 mb-0 text-[12px] leading-snug text-[color:var(--dp-text-dim)]">
+            {t("activity.emptyHint")}
+          </p>
+        </div>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3.5 p-0">
           {slice.map((event) => {

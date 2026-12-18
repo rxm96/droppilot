@@ -23,6 +23,12 @@ GitHub Release (which the app's update history shows) is built from that section
 - Your login, settings and stats move over by themselves.
 - Demo mode shows a fixed sample state. Pause, resume and switching channels still work in it,
   but it no longer pretends to farm.
+- Loading no longer looks like an empty list: placeholders show while DropPilot loads, and empty
+  pages say what to do next.
+- When Twitch cannot be reached, a notice at the top says how old the shown drops are, with a
+  button to try again. Failed stats and updates say why.
+- Dim text is easier to read in both themes, and so are amber text and violet buttons in the
+  light theme.
 
 ### Fixed
 
@@ -44,6 +50,10 @@ GitHub Release (which the app's update history shows) is built from that section
   tray.
 - When Twitch ends your login, DropPilot says so right away and asks you to sign in again. A
   short network problem no longer stops farming.
+- The start no longer flashes "sign in", "signed out" or "nothing to farm" while your session
+  and drops are still loading.
+- A failed sign-in now says why and offers to try again.
+- The window no longer shows German for a moment at start when English is set.
 
 ## [4.2.3] - 2026-12-16
 

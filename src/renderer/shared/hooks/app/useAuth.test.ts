@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSessionLost, toExpired } from "./useAuth";
+import { afterSessionCheck, isSessionLost, toExpired } from "./useAuth";
 
 describe("toExpired", () => {
   it("expires a signed-in or idle session", () => {
@@ -20,5 +20,19 @@ describe("isSessionLost", () => {
     expect(isSessionLost({ kind: "auth-error", message: "x", loggedOut: true })).toBe(true);
     expect(isSessionLost({ kind: "auth-error", message: "x", loggedOut: false })).toBe(false);
     expect(isSessionLost({ kind: "watch-minute", game: "G" })).toBe(false);
+  });
+});
+
+describe("afterSessionCheck", () => {
+  it("resolves the start-up check to signed in or signed out", () => {
+    expect(afterSessionCheck({ status: "checking" }, true)).toEqual({ status: "ok" });
+    expect(afterSessionCheck({ status: "checking" }, false)).toEqual({ status: "idle" });
+  });
+
+  it("keeps a state that changed while the check ran", () => {
+    const pending = { status: "pending" } as const;
+    const expired = { status: "expired" } as const;
+    expect(afterSessionCheck(pending, false)).toBe(pending);
+    expect(afterSessionCheck(expired, true)).toBe(expired);
   });
 });

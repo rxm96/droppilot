@@ -4,6 +4,7 @@ import App from "@renderer/App";
 import { initUiPrefs } from "@renderer/shared/theme";
 import { initDemoShell, isDemoShell } from "@renderer/shared/platform/demoShell";
 import { isTauri } from "@renderer/shared/platform/appApi";
+import { primeSettings } from "@renderer/shared/hooks/app/useSettingsStore";
 import "./app.css";
 
 // Stale keys: the removed warmup mode, and the old first-paint cache of the UI
@@ -35,6 +36,7 @@ if (isTauri()) {
       installAppApi();
       const settings = await window.appApi.settings.get().catch(() => null);
       initUiPrefs(settings);
+      primeSettings(settings);
       await initDemoShell(async () => settings ?? { demoMode: false });
       connectEngine(isDemoShell());
       render(reportUiReady);

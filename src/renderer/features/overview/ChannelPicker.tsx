@@ -2,6 +2,7 @@ import * as React from "react";
 import type { ChannelAllowlist } from "@renderer/shared/domain/dropDomain";
 import type { ChannelEntry, ErrorInfo } from "@renderer/shared/types";
 import { Button } from "@renderer/shared/components/ui/button";
+import { Skeleton } from "@renderer/shared/components/ui/skeleton";
 import { ChevronDown, Search } from "@renderer/shared/lib/icons";
 import { cn } from "@renderer/shared/lib/utils";
 import { useI18n } from "@renderer/shared/i18n";
@@ -51,6 +52,7 @@ export function ChannelPicker({
   const [query, setQuery] = React.useState("");
   const containerRef = React.useRef<HTMLDivElement>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const filterRef = React.useRef<HTMLInputElement>(null);
   const dialogId = React.useId();
 
   const close = React.useCallback(
@@ -129,6 +131,7 @@ export function ChannelPicker({
             <Search size={14} strokeWidth={1.7} aria-hidden="true" />
             <span className="sr-only">{t("overview.picker.filterLabel")}</span>
             <input
+              ref={filterRef}
               autoFocus
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -137,11 +140,25 @@ export function ChannelPicker({
             />
           </label>
           <div className="flex max-h-[320px] flex-col gap-px overflow-y-auto">
-            {rows.length === 0 ? (
-              <div className="px-2.5 py-4 text-center text-[12px] text-[color:var(--dp-text-dimmer)]">
-                {channelsLoading ? (
-                  t("overview.picker.loading")
-                ) : channelError ? (
+            {channels.length === 0 && channelsLoading ? (
+              // Three rows of real height, so the popover does not grow when they arrive.
+              <div aria-busy="true" className="flex min-h-[134px] flex-col gap-px">
+                <span role="status" className="sr-only">
+                  {t("overview.picker.loading")}
+                </span>
+                {[110, 84, 96].map((width) => (
+                  <div key={width} className="flex min-h-[44px] items-center gap-2.5 px-2.5 py-1.5">
+                    <Skeleton className="h-7 w-7 flex-none rounded-full" />
+                    <span className="flex flex-col gap-1.5">
+                      <Skeleton className="h-3" style={{ width }} />
+                      <Skeleton className="h-[9px] w-[120px]" />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : rows.length === 0 ? (
+              <div className="px-2.5 py-4 text-center text-[12px] text-[color:var(--dp-text-dim)]">
+                {channelError ? (
                   <>
                     <span className="block">{t("overview.picker.error")}</span>
                     <span className="mt-1 block font-mono text-[11px]">
@@ -149,7 +166,22 @@ export function ChannelPicker({
                     </span>
                   </>
                 ) : query.trim() ? (
-                  t("overview.picker.noMatch")
+                  <>
+                    <span className="block">
+                      {t("overview.picker.noMatch", { query: query.trim() })}
+                    </span>
+                    <Button
+                      variant="dp-ghost"
+                      size="dp-sm"
+                      className="mt-2"
+                      onClick={() => {
+                        setQuery("");
+                        filterRef.current?.focus();
+                      }}
+                    >
+                      {t("overview.picker.clearFilter")}
+                    </Button>
+                  </>
                 ) : (
                   t("overview.picker.empty", { game: targetGame })
                 )}

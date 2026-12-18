@@ -11,7 +11,7 @@ export const buttonVariants = cva(
         // themes): the dark- and light-mode accents are both mid-tone shades, so
         // dark text reads well on either.
         "dp-primary":
-          "bg-[var(--dp-accent)] text-[color:var(--dp-ink)] font-semibold hover:bg-[var(--dp-accent-hover)] rounded-[var(--dp-radius-sm)] font-mono tracking-[0.02em]",
+          "bg-[var(--dp-accent-fill)] text-[color:var(--dp-ink)] font-semibold hover:bg-[var(--dp-accent-hover)] rounded-[var(--dp-radius-sm)] font-mono tracking-[0.02em]",
         "dp-secondary":
           "bg-[var(--dp-bg-elevated)] text-[var(--dp-text)] border border-[var(--dp-border)] hover:bg-[var(--dp-bg-elevated-2)] hover:border-[var(--dp-accent-soft)] rounded-[var(--dp-radius-sm)] font-mono tracking-[0.02em]",
         "dp-outline":

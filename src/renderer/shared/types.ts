@@ -1,4 +1,6 @@
 export type AuthState =
+  /** At start, until the stored session is checked. */
+  | { status: "checking" }
   | { status: "idle" }
   | { status: "pending" }
   | { status: "ok" }

@@ -13,17 +13,22 @@ const FILTERS: Array<{ key: FilterKey; label: string }> = [
 export type DropsFilterProps = {
   filter: FilterKey;
   counts: Record<FilterKey, number>;
+  /** No counts yet: the chips show without numbers, dimmed. */
+  loading?: boolean;
   onFilterChange: (key: FilterKey) => void;
 };
 
 /** Segmented filter: all · farming · needs you · claimed · not farmed, with counts. */
-export function DropsFilter({ filter, counts, onFilterChange }: DropsFilterProps) {
+export function DropsFilter({ filter, counts, loading, onFilterChange }: DropsFilterProps) {
   const { t } = useI18n();
   return (
     <div
       role="group"
       aria-label={t("drops.filter.aria")}
-      className="flex flex-wrap gap-0.5 self-start rounded-[var(--dp-radius-md)] border border-[color:var(--dp-border)] bg-[color:var(--dp-bg-elevated)] p-[3px]"
+      className={cn(
+        "flex flex-wrap gap-0.5 self-start rounded-[var(--dp-radius-md)] border border-[color:var(--dp-border)] bg-[color:var(--dp-bg-elevated)] p-[3px]",
+        loading && "opacity-50",
+      )}
     >
       {FILTERS.map(({ key, label }) => {
         const active = key === filter;
@@ -32,6 +37,7 @@ export function DropsFilter({ filter, counts, onFilterChange }: DropsFilterProps
             key={key}
             type="button"
             aria-pressed={active}
+            disabled={loading}
             onClick={() => onFilterChange(key)}
             className={cn(
               "inline-flex min-h-[30px] items-center gap-2 rounded-[var(--dp-radius-sm)] px-3 font-mono text-[12px] transition-colors",
@@ -41,7 +47,9 @@ export function DropsFilter({ filter, counts, onFilterChange }: DropsFilterProps
             )}
           >
             {t(label)}
-            <span className="text-[color:var(--dp-text-dimmer)] tabular-nums">{counts[key]}</span>
+            {!loading && (
+              <span className="text-[color:var(--dp-text-dimmer)] tabular-nums">{counts[key]}</span>
+            )}
           </button>
         );
       })}

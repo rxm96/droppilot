@@ -3,6 +3,8 @@ import { Search, RotateCw } from "@renderer/shared/lib/icons";
 import { useI18n } from "@renderer/shared/i18n";
 
 export type DropsHeaderProps = {
+  /** The first drops are still loading: "loading…" instead of "0 drops · 0 games". */
+  loading: boolean;
   totalDrops: number;
   totalGames: number;
   search: string;
@@ -14,6 +16,7 @@ export type DropsHeaderProps = {
 
 /** "Drops" title, the mono count line, search and refresh. */
 export function DropsHeader({
+  loading,
   totalDrops,
   totalGames,
   search,
@@ -30,11 +33,21 @@ export function DropsHeader({
           {t("drops.title")}
         </h1>
         <div className="mt-1 font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
-          {t(totalDrops === 1 ? "drops.count.one" : "drops.count.other", { count: totalDrops })}
-          {" · "}
-          {t(totalGames === 1 ? "drops.games.one" : "drops.games.other", { count: totalGames })}
-          {" · "}
-          {t("drops.sorted")}
+          {loading ? (
+            t("drops.count.loading")
+          ) : (
+            <>
+              {t(totalDrops === 1 ? "drops.count.one" : "drops.count.other", {
+                count: totalDrops,
+              })}
+              {" · "}
+              {t(totalGames === 1 ? "drops.games.one" : "drops.games.other", {
+                count: totalGames,
+              })}
+              {" · "}
+              {t("drops.sorted")}
+            </>
+          )}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -59,7 +72,7 @@ export function DropsHeader({
           <RotateCw
             size={14}
             strokeWidth={1.7}
-            className={refreshing ? "animate-spin" : undefined}
+            className={refreshing ? "motion-safe:animate-spin" : undefined}
           />
           {refreshing ? t("drops.refreshing") : t("drops.refresh")}
         </Button>

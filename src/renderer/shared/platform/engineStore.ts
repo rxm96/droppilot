@@ -124,6 +124,8 @@ export const EMPTY_SNAPSHOT: EngineSnapshot = {
 
 type Store = {
   snapshot: EngineSnapshot;
+  /** False until the engine sent its first state: until then, nothing is known yet. */
+  received: boolean;
   listeners: Set<() => void>;
   noticeHandlers: Set<(notice: EngineNotice) => void>;
   invoke: InvokeFn | null;
@@ -133,6 +135,7 @@ type Store = {
 
 const store: Store = {
   snapshot: EMPTY_SNAPSHOT,
+  received: false,
   listeners: new Set(),
   noticeHandlers: new Set(),
   invoke: null,
@@ -152,6 +155,7 @@ function setSnapshot(patch: unknown) {
   const next = applySnapshotPatch(store.snapshot, patch);
   if (next === store.snapshot) return;
   store.snapshot = next;
+  store.received = true;
   for (const l of store.listeners) l();
 }
 
@@ -198,4 +202,13 @@ const getSnapshot = () => store.snapshot;
 
 export function useEngineSnapshot(): EngineSnapshot {
   return useSyncExternalStore(subscribeStore, getSnapshot, getSnapshot);
+}
+
+/** Whether the engine sent its first state yet. */
+export function isSnapshotReceived(): boolean {
+  return store.received;
+}
+
+export function useSnapshotReceived(): boolean {
+  return useSyncExternalStore(subscribeStore, isSnapshotReceived, isSnapshotReceived);
 }
