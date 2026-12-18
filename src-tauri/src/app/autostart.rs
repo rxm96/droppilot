@@ -6,7 +6,7 @@
 
 use serde_json::Value;
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 /// Value name under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 pub const RUN_VALUE_NAME: &str = "com.droppilot.app";
 /// Autostart opens no window, only the tray (Electron used `--start-in-tray`).
