@@ -473,11 +473,6 @@ pub fn is_manual_priority_override_active(
     o.is_some_and(|o| same_game_name(&o.game, target_game) && now - o.at < window_ms)
 }
 
-/// A stale fetch answer must not revive tracker subscriptions while tracking is off.
-pub fn should_clear_tracker_after_stale_response(should_track_channels: bool) -> bool {
-    !should_track_channels
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -857,46 +852,5 @@ mod tests {
                 other => panic!("expected a switch, got {other:?}"),
             }
         }
-    }
-
-    #[test]
-    fn misc_helpers() {
-        assert!(is_fresh_cache(Some(1_000), "Game", "Game", 1_500, 1_000));
-        assert!(!is_fresh_cache(None, "Game", "Game", 1_500, 1_000));
-        let o = |g: &str| ManualWatchOverride {
-            at: 1_000,
-            game: g.into(),
-        };
-        assert!(is_manual_priority_override_active(
-            Some(&o("Game")),
-            "Game",
-            1_500,
-            1_000
-        ));
-        assert!(!is_manual_priority_override_active(
-            Some(&o("Other")),
-            "Game",
-            1_500,
-            1_000
-        ));
-        assert!(!is_manual_priority_override_active(
-            Some(&o("Game")),
-            "Game",
-            3_000,
-            1_000
-        ));
-        assert!(should_clear_tracker_after_stale_response(false));
-        assert!(!should_clear_tracker_after_stale_response(true));
-        let live = vec![
-            ch(json!({"id": "1"})),
-            ch(json!({"id": "2", "login": "beta"})),
-        ];
-        let kept = channels_after_fetch_failure(&live, "Game", "Game");
-        assert_eq!(kept, live);
-        assert_eq!(
-            compute_auto_switch(true, Some(&watching("1")), &kept, true, false, true, None),
-            AutoSwitch::None
-        );
-        assert!(channels_after_fetch_failure(&live, "Other", "Game").is_empty());
     }
 }

@@ -151,13 +151,8 @@ const useBackendInventory: Hooks["useInventory"] = (isLinked, events, opts) => {
     () => Array.from(new Set(inventoryItems.map((i) => i.game))).sort(),
     [inventoryItems],
   );
-  // A window that opens on a running engine already has the inventory: refresh
-  // it in the background instead of blanking the list.
-  const inventoryReadyRef = useRef(false);
-  inventoryReadyRef.current = inventory.status === "ready";
-  const fetchInventory = useCallback(async (o?: { forceLoading?: boolean }) => {
-    const forceLoading = o?.forceLoading === true && !inventoryReadyRef.current;
-    sendEngineCommand({ type: "refreshInventory", forceLoading });
+  const fetchInventory = useCallback(async (_opts?: { forceLoading?: boolean }) => {
+    sendEngineCommand({ type: "refreshInventory" });
   }, []);
   const claimNowAll = useCallback(async () => sendEngineCommand({ type: "claimNow" }), []);
 
@@ -252,7 +247,7 @@ const useBackendStats: Hooks["useStats"] = (options) => {
       }),
     [loadStats],
   );
-  return { ...stats, bumpStats: noopAsync } as ReturnType<Hooks["useStats"]>;
+  return stats;
 };
 
 const backendEngineHooks: Hooks = {

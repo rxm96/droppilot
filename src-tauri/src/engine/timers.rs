@@ -184,7 +184,7 @@ pub fn timer_effects(
     if mode.is_some() && !s.timers.refresh_in_flight && now >= s.timers.refresh_next_at {
         s.timers.refresh_in_flight = true;
         s.timers.refresh_last_run = now;
-        request_inventory_fetch(s, false, out);
+        request_inventory_fetch(s, out);
     }
 
     // --- drop progress poll
@@ -213,8 +213,8 @@ pub fn timer_effects(
     }
 
     // --- PubSub reconcile
-    if let Some(force) = s.reconciler.take_due(now) {
-        request_inventory_fetch(s, force, out);
+    if s.reconciler.take_due(now) {
+        request_inventory_fetch(s, out);
     }
 }
 
@@ -248,12 +248,7 @@ pub fn next_wake(s: &EngineState, d: &Derived, now: i64) -> Option<i64> {
         .fetched_at
         .filter(|_| !d.display_target_game.is_empty())
     {
-        let window = if s.tracker_polling {
-            super::effects::POLLING_REFRESH_WINDOW_MS
-        } else {
-            super::effects::TRACKER_REFRESH_WINDOW_MS
-        };
-        wake.push(at + window);
+        wake.push(at + super::effects::TRACKER_REFRESH_WINDOW_MS);
     }
     if let Some(o) = &s.manual_override {
         wake.push(o.at + super::channels::MANUAL_PRIORITY_OVERRIDE_MS);

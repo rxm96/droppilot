@@ -18,7 +18,6 @@ use crate::twitch::utils::InventoryStatus;
 pub enum InventoryState {
     #[default]
     Idle,
-    Loading,
     Ready {
         items: Vec<InventoryItem>,
     },
@@ -363,7 +362,6 @@ pub fn merge_progress_anchors(
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReconcilePolicy {
-    pub force_loading: bool,
     pub min_gap_ms: i64,
     pub base_delay_ms: i64,
 }
@@ -373,7 +371,6 @@ pub struct ReconcilePolicy {
 #[derive(Debug, Default)]
 pub struct PubSubReconciler {
     deadline: Option<i64>,
-    pending_force: bool,
     last_reconcile_at: i64,
     progress_by_drop_id: HashMap<String, f64>,
 }
@@ -381,10 +378,6 @@ pub struct PubSubReconciler {
 impl PubSubReconciler {
     pub fn reset(&mut self) {
         *self = Self::default();
-    }
-
-    pub fn clear_scheduled(&mut self) {
-        self.deadline = None;
     }
 
     /// Keeps drop progress monotonic per drop.
@@ -401,9 +394,8 @@ impl PubSubReconciler {
         true
     }
 
-    /// Merges the force flag; a sooner deadline replaces a later one.
+    /// A sooner deadline replaces a later one.
     pub fn schedule(&mut self, policy: ReconcilePolicy, now: i64) {
-        self.pending_force |= policy.force_loading;
         let next_at = (now + policy.base_delay_ms).max(self.last_reconcile_at + policy.min_gap_ms);
         if self.deadline.is_some_and(|d| next_at >= d) {
             return;
@@ -417,13 +409,14 @@ impl PubSubReconciler {
 
     /// When the deadline has passed: clears it and returns the force flag to
     /// reconcile with.
-    pub fn take_due(&mut self, now: i64) -> Option<bool> {
+    /// Whether a reconcile is due now; clears the deadline when it is.
+    pub fn take_due(&mut self, now: i64) -> bool {
         if self.deadline.is_none_or(|d| now < d) {
-            return None;
+            return false;
         }
         self.deadline = None;
         self.last_reconcile_at = now;
-        Some(std::mem::take(&mut self.pending_force))
+        true
     }
 }
 
@@ -501,29 +494,10 @@ pub fn reconcile_fetched_items(
         .collect()
 }
 
-pub fn elapsed_whole_minutes(from_ms: i64, to_ms: i64) -> i64 {
-    ((to_ms - from_ms).max(0)) / 60_000
-}
-
 /// New total earned minutes and the growth since the previous total (0 on the first fetch).
 pub fn minutes_update(previous_total: Option<f64>, items: &[InventoryItem]) -> (f64, f64) {
     let total = total_earned_minutes(items);
     (total, previous_total.map_or(0.0, |p| (total - p).max(0.0)))
-}
-
-/// Drops that are claimed now but were not claimed before.
-pub fn newly_claimed_items<'a>(
-    previous: &[InventoryItem],
-    next: &'a [InventoryItem],
-) -> Vec<&'a InventoryItem> {
-    let prev: HashMap<&str, InventoryStatus> =
-        previous.iter().map(|i| (i.id.as_str(), i.status)).collect();
-    next.iter()
-        .filter(|i| {
-            i.status == InventoryStatus::Claimed
-                && prev.get(i.id.as_str()) != Some(&InventoryStatus::Claimed)
-        })
-        .collect()
 }
 
 /// Every drop's progress anchor set to `at` (after a full fetch).
@@ -703,64 +677,32 @@ mod tests {
     }
 
     #[test]
-    fn reconciler_merges_force_and_runs_once() {
+    fn reconciler_runs_once() {
         let mut r = PubSubReconciler::default();
-        let p = |force, gap, delay| ReconcilePolicy {
-            force_loading: force,
+        let p = |gap, delay| ReconcilePolicy {
             min_gap_ms: gap,
             base_delay_ms: delay,
         };
-        r.schedule(p(false, 2_000, 500), 1_000);
-        r.schedule(p(true, 2_000, 100), 1_100);
-        assert_eq!(r.take_due(1_999), None);
-        assert_eq!(r.take_due(2_000), Some(true));
-        assert_eq!(r.take_due(5_000), None);
+        r.schedule(p(2_000, 500), 1_000);
+        r.schedule(p(2_000, 100), 1_100);
+        assert!(!r.take_due(1_999));
+        assert!(r.take_due(2_000));
+        assert!(!r.take_due(5_000));
 
         // a sooner reconcile replaces a later one
         let mut r = PubSubReconciler::default();
-        r.schedule(p(false, 0, 1_000), 0);
-        r.schedule(p(false, 0, 100), 100);
-        assert_eq!(r.take_due(200), Some(false));
-        assert_eq!(r.take_due(1_000), None);
+        r.schedule(p(0, 1_000), 0);
+        r.schedule(p(0, 100), 100);
+        assert!(r.take_due(200));
+        assert!(!r.take_due(1_000));
 
         // reset clears the deadline and the progress memory
         let mut r = PubSubReconciler::default();
-        r.schedule(p(true, 0, 100), 0);
+        r.schedule(p(0, 100), 0);
         assert!(r.should_apply_progress("drop-1", 3.0));
         r.reset();
-        assert_eq!(r.take_due(200), None);
+        assert!(!r.take_due(200));
         assert!(r.should_apply_progress("drop-1", 3.0));
-    }
-
-    #[test]
-    fn whole_minutes_and_totals() {
-        assert_eq!(elapsed_whole_minutes(0, 119_999), 1);
-        assert_eq!(elapsed_whole_minutes(10_000, 0), 0);
-        let items = vec![
-            item(json!({"earnedMinutes": 10})),
-            item(json!({"id": "b", "earnedMinutes": 5})),
-        ];
-        assert_eq!(minutes_update(None, &items), (15.0, 0.0));
-        assert_eq!(minutes_update(Some(12.0), &items), (15.0, 3.0));
-        assert_eq!(minutes_update(Some(20.0), &items), (15.0, 0.0));
-    }
-
-    #[test]
-    fn newly_claimed_only() {
-        let prev = vec![
-            item(json!({"id": "a", "status": "claimed"})),
-            item(json!({"id": "b"})),
-        ];
-        let next = vec![
-            item(json!({"id": "a", "status": "claimed"})),
-            item(json!({"id": "b", "status": "claimed"})),
-            item(json!({"id": "c", "status": "claimed"})),
-        ];
-        let ids: Vec<&str> = newly_claimed_items(&prev, &next)
-            .iter()
-            .map(|i| i.id.as_str())
-            .collect();
-        assert_eq!(ids, ["b", "c"]);
     }
 
     #[test]

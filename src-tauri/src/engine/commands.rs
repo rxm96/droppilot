@@ -10,7 +10,6 @@ use super::inventory::InventoryState;
 use super::policy::remove_cooldown;
 use super::state::{derive, AuthStatus, EngineSettings, EngineState};
 use super::watch_engine::{reduce, WatchEngineEvent};
-use super::watch_session::{update_auth_error_tracker, AUTH_ERROR_WINDOW_MS};
 use crate::twitch::service::ChannelInfo;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -29,15 +28,8 @@ pub enum Command {
     /// Drop the manual pick and go back to the channel auto-select would choose.
     ReturnToAuto,
     SetChannelPickerOpen(bool),
-    RefreshInventory {
-        force_loading: bool,
-    },
+    RefreshInventory,
     ClaimNow,
-    /// A request failed with an auth error (`handleAuthError`'s engine part; the
-    /// shell revalidates the session and may log out).
-    AuthError,
-    /// The tracker switched between live and polling mode.
-    SetTrackerPolling(bool),
 }
 
 /// `startWatching` + `handleStartWatching`.
@@ -81,7 +73,7 @@ pub fn apply_command(s: &mut EngineState, cmd: Command, now: i64, out: &mut Sett
                     .reset();
                 s.reconciler.reset();
             } else if !was_linked {
-                request_inventory_fetch(s, true, out);
+                request_inventory_fetch(s, out);
             }
         }
         Command::UpdateSettings(settings) => {
@@ -148,9 +140,9 @@ pub fn apply_command(s: &mut EngineState, cmd: Command, now: i64, out: &mut Sett
         }
         Command::SetChannelPickerOpen(open) => s.channel_picker_open = open,
         // A fetch that already runs brings the same data.
-        Command::RefreshInventory { force_loading } => {
+        Command::RefreshInventory => {
             if !s.inventory_fetch_in_flight {
-                request_inventory_fetch(s, force_loading, out)
+                request_inventory_fetch(s, out)
             }
         }
         Command::ClaimNow => {
@@ -160,14 +152,6 @@ pub fn apply_command(s: &mut EngineState, cmd: Command, now: i64, out: &mut Sett
                 });
             }
         }
-        Command::AuthError => {
-            if !s.is_linked() {
-                return;
-            }
-            stop_watching(s, now);
-            s.auth_errors = update_auth_error_tracker(s.auth_errors, now, AUTH_ERROR_WINDOW_MS);
-        }
-        Command::SetTrackerPolling(polling) => s.tracker_polling = polling,
     }
 }
 
@@ -257,14 +241,12 @@ mod tests {
     fn logout_resets_inventory_and_login_fetches() {
         let mut s = engine();
         let mut out = Settled::default();
-        apply_command(&mut s, Command::SetAuth(AuthStatus::Error), 0, &mut out);
+        apply_command(&mut s, Command::SetAuth(AuthStatus::Unknown), 0, &mut out);
         assert_eq!(s.inventory, InventoryState::Idle);
         settle(&mut s, 0);
         assert!(s.watching.is_none());
         apply_command(&mut s, Command::SetAuth(AuthStatus::Ok), 1, &mut out);
-        assert!(out.io.contains(&Io::FetchInventory {
-            force_loading: true
-        }));
+        assert!(out.io.contains(&Io::FetchInventory));
     }
 
     #[test]

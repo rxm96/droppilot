@@ -3,7 +3,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 // JSON files + the one-time import of version 4 (Electron) data.
-#[allow(dead_code)]
 mod storage;
 
 /// Heap accounting for the headless probes (tests only).
@@ -38,14 +37,11 @@ pub mod memstat {
         )
     }
 }
-// Phase 2: Twitch layer (GQL client, service, PubSub, tracker).
-#[allow(dead_code)]
+// Twitch layer: GQL client, service, PubSub, tracker.
 mod twitch;
-// Phase 3: engine (pure logic + the loop that replaces the React hooks).
-#[allow(dead_code)]
+// The watch engine: pure rules plus the one task that owns the state.
 mod engine;
-// Phase 4: app shell (storage, commands, engine task, login) for the React UI.
-#[allow(dead_code)]
+// App shell: commands, engine task, login, updates, alerts.
 mod app;
 
 use tauri::{
@@ -182,8 +178,6 @@ fn main() {
             app::commands::settings_read,
             app::commands::settings_write,
             app::commands::stats_get,
-            app::commands::stats_save,
-            app::commands::stats_bump,
             app::commands::stats_reset,
             app::commands::auth_session,
             app::commands::auth_login,

@@ -228,7 +228,6 @@ pub enum Action {
     Close,
     /// Base delay; the driver adds up to 500 ms of jitter.
     ReconnectAfter {
-        generation: u64,
         delay_ms: i64,
     },
     Emit(UserPubSubEvent),
@@ -310,17 +309,6 @@ impl PubSubCore {
         }
         self.running = true;
         self.ensure_connection(out);
-    }
-
-    pub fn stop(&mut self, out: &mut Vec<Action>) {
-        self.running = false;
-        self.reconnect_pending = false;
-        self.disconnect(true, out);
-    }
-
-    pub fn dispose(&mut self, out: &mut Vec<Action>) {
-        self.disposed = true;
-        self.stop(out);
     }
 
     pub fn notify_session_changed(&mut self, out: &mut Vec<Action>) {
@@ -446,10 +434,7 @@ impl PubSubCore {
         let base = delay_ms
             .unwrap_or_else(|| (self.opts.reconnect_min_ms << exp).min(self.opts.reconnect_max_ms));
         self.reconnect_pending = true;
-        out.push(Action::ReconnectAfter {
-            generation: self.generation,
-            delay_ms: base,
-        });
+        out.push(Action::ReconnectAfter { delay_ms: base });
     }
 
     pub fn on_reconnect_due(&mut self, out: &mut Vec<Action>) {
@@ -636,9 +621,8 @@ impl PubSubCore {
 enum Input {
     Auth(u64, AuthResult),
     Socket(u64, SocketEvent),
-    ReconnectDue(u64),
+    ReconnectDue,
     SessionChanged,
-    Stop,
 }
 
 pub struct UserPubSub {
@@ -694,12 +678,6 @@ impl UserPubSub {
                         t.lock().ping(&mut out);
                         t.run(out);
                     }
-                    Some(Input::Stop) => {
-                        let mut out = Vec::new();
-                        t.lock().dispose(&mut out);
-                        t.run(out);
-                        break;
-                    }
                     Some(i) => t.handle(i),
                 }
             }
@@ -724,10 +702,6 @@ impl UserPubSub {
 
     pub fn notify_session_changed(&self) {
         let _ = self.inputs.send(Input::SessionChanged);
-    }
-
-    pub fn stop(&self) {
-        let _ = self.inputs.send(Input::Stop);
     }
 
     pub fn emit_debug_event(
@@ -764,9 +738,8 @@ impl UserPubSub {
                 Input::Socket(generation, SocketEvent::Closed) => {
                     core.on_socket_closed(generation, &mut out)
                 }
-                Input::ReconnectDue(_) => core.on_reconnect_due(&mut out),
+                Input::ReconnectDue => core.on_reconnect_due(&mut out),
                 Input::SessionChanged => core.notify_session_changed(&mut out),
-                Input::Stop => core.dispose(&mut out),
             }
         }
         self.run(out);
@@ -807,16 +780,13 @@ impl UserPubSub {
                 Action::Close => {
                     *self.socket.lock().unwrap_or_else(|e| e.into_inner()) = None;
                 }
-                Action::ReconnectAfter {
-                    generation,
-                    delay_ms,
-                } => {
+                Action::ReconnectAfter { delay_ms } => {
                     let tx = self.inputs.clone();
                     let jitter = (uuid::Uuid::new_v4().as_bytes()[0] as u64) * 500 / 256;
                     tokio::spawn(async move {
                         tokio::time::sleep(Duration::from_millis(delay_ms.max(0) as u64 + jitter))
                             .await;
-                        let _ = tx.send(Input::ReconnectDue(generation));
+                        let _ = tx.send(Input::ReconnectDue);
                     });
                 }
                 Action::Emit(event) => {
@@ -965,7 +935,7 @@ mod tests {
     fn reconnect_delay(out: &[Action]) -> i64 {
         out.iter()
             .find_map(|a| {
-                if let Action::ReconnectAfter { delay_ms, .. } = a {
+                if let Action::ReconnectAfter { delay_ms } = a {
                     Some(*delay_ms)
                 } else {
                     None

@@ -151,43 +151,6 @@ pub fn parse_stats(stored: Option<&Value>, now: i64) -> Value {
     Value::Object(out)
 }
 
-/// `stats/save`: shallow merge with the same field rules.
-pub fn save_patch(current: Value, patch: &Value, now: i64) -> Value {
-    let Value::Object(mut cur) = parse_stats(Some(&current), now) else {
-        unreachable!()
-    };
-    let Some(p) = patch.as_object() else {
-        return Value::Object(cur);
-    };
-    let pick = |k: &str, cur: &Map<String, Value>| p.get(k).or(cur.get(k)).cloned();
-    let total_minutes = non_negative(pick("totalMinutes", &cur).as_ref());
-    let total_claims = non_negative(pick("totalClaims", &cur).as_ref());
-    let last_reset = p
-        .get("lastReset")
-        .filter(|v| v.is_number())
-        .or(cur.get("lastReset"))
-        .cloned();
-    let claims_by_game = match p.get("claimsByGame") {
-        Some(v) => Value::Object(normalize_claims_by_game(Some(v))),
-        None => cur.get("claimsByGame").cloned().unwrap_or(json!({})),
-    };
-    let daily = match p.get("daily") {
-        Some(v) => Value::Object(normalize_daily(Some(v))),
-        None => cur.get("daily").cloned().unwrap_or(json!({})),
-    };
-    for (k, v) in p {
-        cur.insert(k.clone(), v.clone());
-    }
-    cur.insert("totalMinutes".into(), jnum(total_minutes));
-    cur.insert("totalClaims".into(), jnum(total_claims));
-    if let Some(r) = last_reset {
-        cur.insert("lastReset".into(), r);
-    }
-    cur.insert("claimsByGame".into(), claims_by_game);
-    cur.insert("daily".into(), daily);
-    Value::Object(cur)
-}
-
 #[derive(Debug, Default, Clone, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct StatsDelta {
@@ -197,7 +160,7 @@ pub struct StatsDelta {
     pub last_game: Option<String>,
 }
 
-/// `stats/bump`.
+/// Adds a watch minute or a claim (the engine calls this through `bump_stats`).
 pub fn bump(current: Value, delta: &StatsDelta, now: i64) -> Value {
     let Value::Object(mut cur) = parse_stats(Some(&current), now) else {
         unreachable!()
@@ -305,19 +268,6 @@ mod tests {
             NOW,
         );
         assert!(v["daily"].get(&old).is_none());
-    }
-
-    #[test]
-    fn save_patch_merges_and_normalizes() {
-        let v = save_patch(
-            json!({"totalMinutes": 5, "lastReset": 1}),
-            &json!({"totalClaims": 3, "claimsByGame": {"A": -1}}),
-            NOW,
-        );
-        assert_eq!(v["totalMinutes"], json!(5));
-        assert_eq!(v["totalClaims"], json!(3));
-        assert_eq!(v["lastReset"], json!(1));
-        assert_eq!(v["claimsByGame"], json!({}));
     }
 
     #[test]

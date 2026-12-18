@@ -80,6 +80,18 @@ impl RevalidateResult {
     pub fn ok(&self) -> bool {
         matches!(self, Self::Valid { .. } | Self::Refreshed { .. })
     }
+
+    /// The session is gone for good and the user has to sign in again. `Error`
+    /// (the validate request itself failed) is not: the session is kept.
+    pub fn is_fatal(&self) -> bool {
+        matches!(
+            self,
+            Self::MissingToken
+                | Self::Unauthorized
+                | Self::RefreshUnavailable { .. }
+                | Self::RefreshFailed { .. }
+        )
+    }
 }
 
 #[derive(Default)]
@@ -229,29 +241,9 @@ impl TwitchClient {
         self.sessions.load().ok_or_else(TwitchError::not_logged_in)
     }
 
-    pub fn profile(&self) -> ClientProfile {
-        let session = self.sessions.load();
-        profile_for_session(
-            session.as_ref().and_then(|s| s.client_id.as_deref()),
-            &self.env,
-        )
-    }
-
     /// User agent for unauthenticated stream fetches (playlists, segments).
     pub fn stream_user_agent(&self) -> String {
         self.env.android_user_agent.clone()
-    }
-
-    pub fn access_token(&self) -> Option<String> {
-        self.sessions.load().map(|s| s.access_token)
-    }
-
-    pub fn device_id(&self) -> String {
-        self.state().device_id.clone()
-    }
-
-    pub fn session_id(&self) -> String {
-        self.state().session_id.clone()
     }
 
     /// Forget everything tied to the signed-in account. Call on login/logout so a
@@ -415,11 +407,6 @@ impl TwitchClient {
             st.client_version = v;
         }
         Ok(())
-    }
-
-    pub async fn cookie_header(&self) -> TwitchResult<String> {
-        self.ensure_web_cookies().await?;
-        Ok(self.state().cookie_header.clone())
     }
 
     async fn ensure_web_cookies(&self) -> TwitchResult<()> {
@@ -782,6 +769,22 @@ pub fn header_map(pairs: &[(&str, &str)]) -> reqwest::header::HeaderMap {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_dead_session_is_fatal() {
+        use super::RevalidateResult as R;
+        let valid = R::Valid {
+            expires_at: 1,
+            expires_in: 1,
+            login: None,
+        };
+        assert!(!valid.is_fatal());
+        assert!(!R::Error { message: None }.is_fatal());
+        assert!(R::MissingToken.is_fatal());
+        assert!(R::Unauthorized.is_fatal());
+        assert!(R::RefreshUnavailable { message: None }.is_fatal());
+        assert!(R::RefreshFailed { message: None }.is_fatal());
+    }
+
     use super::*;
 
     fn parts(s: &[&str]) -> Vec<String> {

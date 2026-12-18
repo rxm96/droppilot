@@ -4,11 +4,10 @@
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
-use super::{bump_stats, engine_settings, now_ms, stats, AppState};
+use super::{engine_settings, now_ms, stats, AppState};
 use crate::engine::commands::Command;
-use crate::engine::state::AuthStatus;
 use crate::twitch::errors::TwitchError;
 use crate::twitch::service::ChannelInfo;
 use crate::twitch::user_pubsub::EventKind;
@@ -40,7 +39,7 @@ pub enum UiCommand {
     PickChannel { channel: Box<ChannelInfo> },
     ReturnToAuto,
     SetChannelPickerOpen { open: bool },
-    RefreshInventory { force_loading: bool },
+    RefreshInventory,
     ClaimNow,
 }
 
@@ -53,9 +52,7 @@ impl From<UiCommand> for Command {
             UiCommand::PickChannel { channel } => Command::PickChannel(channel),
             UiCommand::ReturnToAuto => Command::ReturnToAuto,
             UiCommand::SetChannelPickerOpen { open } => Command::SetChannelPickerOpen(open),
-            UiCommand::RefreshInventory { force_loading } => {
-                Command::RefreshInventory { force_loading }
-            }
+            UiCommand::RefreshInventory => Command::RefreshInventory,
             UiCommand::ClaimNow => Command::ClaimNow,
         }
     }
@@ -101,21 +98,6 @@ pub fn settings_write(state: State<'_, AppState>, settings: Value) -> Result<(),
 #[tauri::command]
 pub fn stats_get(state: State<'_, AppState>) -> Value {
     stats::parse_stats(state.stats.load().as_ref(), now_ms())
-}
-
-#[tauri::command]
-pub fn stats_save(state: State<'_, AppState>, payload: Value) -> Result<Value, String> {
-    let now = now_ms();
-    state
-        .stats
-        .mutate(|cur| Some(stats::save_patch(cur.unwrap_or(Value::Null), &payload, now)))
-        .map(|v| v.unwrap_or(Value::Null))
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub fn stats_bump(state: State<'_, AppState>, payload: stats::StatsDelta) -> Value {
-    bump_stats(&state, &payload)
 }
 
 #[tauri::command]
@@ -174,10 +156,7 @@ pub fn auth_logout(
     if payload.is_some_and(|o| o.forget_web_login) {
         super::login::forget_web_login(&app);
     }
-    let _ = state.sessions.clear();
-    state.service.reset_user_state();
-    state.pubsub.notify_session_changed();
-    state.engine.send(Command::SetAuth(AuthStatus::Unknown));
+    super::sign_out(&state);
     true
 }
 
@@ -343,14 +322,6 @@ pub fn app_notify(app: AppHandle, payload: NotifyPayload) -> Value {
     }
 }
 
-/// Brings the main window back (from the tray) or creates it.
-pub fn focus_main(app: &AppHandle) {
-    if let Some(win) = app.get_webview_window("main") {
-        let _ = win.unminimize();
-        let _ = win.set_focus();
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -375,15 +346,8 @@ mod tests {
     fn ui_commands_parse_from_the_renderer_shape() {
         let c: UiCommand = serde_json::from_value(json!({"type": "pause"})).unwrap();
         assert_eq!(c, UiCommand::Pause);
-        let c: UiCommand =
-            serde_json::from_value(json!({"type": "refreshInventory", "forceLoading": true}))
-                .unwrap();
-        assert_eq!(
-            c,
-            UiCommand::RefreshInventory {
-                force_loading: true
-            }
-        );
+        let c: UiCommand = serde_json::from_value(json!({"type": "refreshInventory"})).unwrap();
+        assert_eq!(c, UiCommand::RefreshInventory);
         let c: UiCommand = serde_json::from_value(json!({"type": "pickChannel",
             "channel": {"id": "1", "login": "a", "displayName": "A", "game": "G",
             "title": "t", "viewers": 3}}))

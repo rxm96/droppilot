@@ -24,11 +24,11 @@ describe("createAppApi", () => {
   it("wraps payloads and leaves argument-free calls empty", async () => {
     const invoke = vi.fn().mockResolvedValue("ok");
     const api = createAppApi(invoke, vi.fn());
-    await api.stats.bump({ minutes: 1 });
+    await api.app.notify({ title: "t" });
     await api.app.windowControl("hide-to-tray");
     await api.openExternal("https://twitch.tv");
     expect(invoke.mock.calls).toEqual([
-      ["stats_bump", { payload: { minutes: 1 } }],
+      ["app_notify", { payload: { title: "t" } }],
       ["app_window_control", { payload: { action: "hide-to-tray" } }],
       ["open_external", { url: "https://twitch.tv" }],
     ]);

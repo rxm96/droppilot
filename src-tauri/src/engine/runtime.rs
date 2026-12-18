@@ -27,6 +27,7 @@ use super::inputs::{
 };
 use super::state::{derive, EngineState};
 use super::timers::next_wake;
+#[cfg(test)]
 use super::Watching;
 use crate::twitch::errors::TwitchResult;
 use crate::twitch::service::{
@@ -78,7 +79,8 @@ pub enum Input {
     ClaimEvents(Vec<ClaimEvent>),
 }
 
-/// A small view of the state after each settle; phase 4 grows this into the UI snapshot.
+/// A small view of the state after each settle, for the tests.
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct EngineView {
     pub watching: Option<Watching>,
@@ -89,6 +91,7 @@ pub struct EngineView {
 
 #[derive(Debug, Clone)]
 pub struct EngineUpdate {
+    #[cfg(test)]
     pub view: EngineView,
     /// Full UI state (`snapshot::engine_snapshot`), only while a window wants
     /// it (`EngineHandle::set_snapshots`). It is ~1.5 MB of JSON with the full
@@ -269,6 +272,7 @@ impl Runner {
         let wake = next_wake(&self.state, &d, now);
         let _ = self.updates.send(EngineUpdate {
             snapshot,
+            #[cfg(test)]
             view: EngineView {
                 watching: self.state.watching.clone(),
                 target_game: d.display_target_game,
@@ -298,7 +302,7 @@ impl Runner {
     fn dispatch(&self, io: Io, now: i64) {
         let net = self.io.clone();
         match io {
-            Io::FetchInventory { .. } => {
+            Io::FetchInventory => {
                 self.background(async move { Input::InventoryFetched(net.fetch_inventory().await) })
             }
             Io::FetchChannels {
@@ -568,9 +572,7 @@ mod tests {
         };
         let u = wait_for(&mut updates, has(offline)).await;
         assert!(u.snapshot.is_none());
-        handle.send(Command::RefreshInventory {
-            force_loading: false,
-        });
+        handle.send(Command::RefreshInventory);
         let new_drop = Alert::NewDrops {
             count: 1,
             games: vec!["A".into()],

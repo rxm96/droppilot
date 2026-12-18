@@ -74,11 +74,6 @@ pub fn js_truthy(value: Option<&Value>) -> bool {
     }
 }
 
-/// `Number(x) || 0` for a field that may be missing.
-pub fn number_or_zero(value: Option<&Value>) -> f64 {
-    js_number(value).unwrap_or(0.0)
-}
-
 /// `isTruthyFlag`: `true`, `1`, or the strings "true" / "1" / "yes".
 pub fn is_truthy_flag(value: Option<&Value>) -> bool {
     match value {
