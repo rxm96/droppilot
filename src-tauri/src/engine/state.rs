@@ -104,7 +104,6 @@ pub enum AuthStatus {
     Unknown,
     Pending,
     Ok,
-    Error,
 }
 
 /// Channel list for the displayed target (`useChannelStore` + `useChannelFetch` refs).

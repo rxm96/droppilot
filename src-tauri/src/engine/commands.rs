@@ -257,7 +257,7 @@ mod tests {
     fn logout_resets_inventory_and_login_fetches() {
         let mut s = engine();
         let mut out = Settled::default();
-        apply_command(&mut s, Command::SetAuth(AuthStatus::Error), 0, &mut out);
+        apply_command(&mut s, Command::SetAuth(AuthStatus::Unknown), 0, &mut out);
         assert_eq!(s.inventory, InventoryState::Idle);
         settle(&mut s, 0);
         assert!(s.watching.is_none());
