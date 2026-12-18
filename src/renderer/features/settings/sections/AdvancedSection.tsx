@@ -32,7 +32,7 @@ export function AdvancedSection(props: AdvancedSectionProps) {
   // The Settings-JSON preview is a snapshot taken at store load. UI prefs
   // (theme/accent/font) persist directly via IPC and bypass the settings
   // store, so re-read the live on-disk settings whenever this page opens —
-  // otherwise the preview looks stale (e.g. accent / uiPrefsMigrated missing).
+  // otherwise the preview looks stale (e.g. a changed accent missing).
   React.useEffect(() => {
     let cancelled = false;
     void window.appApi?.settings?.get?.().then((s) => {

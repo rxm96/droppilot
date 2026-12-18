@@ -1,22 +1,16 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "@renderer/App";
-import { initTheme, initAccent, initFontPair } from "@renderer/shared/theme";
+import { initUiPrefs } from "@renderer/shared/theme";
 import { initDemoShell, isDemoShell } from "@renderer/shared/platform/demoShell";
 import { isTauri } from "@renderer/shared/platform/appApi";
 import "./app.css";
 
-initTheme();
-// Apply stored accent override (if any) before first paint so the UI doesn't
-// flash the default violet before swapping to the user's chosen color.
-initAccent();
-// Apply stored font-pair override before first paint to avoid a font swap
-// after the app renders. No-op for the default pair (pro-console).
-initFontPair();
-
-// The removed warmup mode cached per-campaign attempts here; drop the stale key.
+// Stale keys: the removed warmup mode, and the old first-paint cache of the UI
+// prefs (they live in settings.json).
 try {
-  window.localStorage.removeItem("droppilot:warmup-campaign-attempts");
+  for (const key of ["warmup-campaign-attempts", "theme", "accent", "fontPair"])
+    window.localStorage.removeItem(`droppilot:${key}`);
 } catch {
   /* storage unavailable — nothing to clean up */
 }
@@ -39,11 +33,14 @@ if (isTauri()) {
   void import("@renderer/shared/platform/installAppApi").then(
     async ({ installAppApi, connectEngine, reportUiReady }) => {
       installAppApi();
-      await initDemoShell(window.appApi.settings.get);
+      const settings = await window.appApi.settings.get().catch(() => null);
+      initUiPrefs(settings);
+      await initDemoShell(async () => settings ?? { demoMode: false });
       connectEngine(isDemoShell());
       render(reportUiReady);
     },
   );
 } else {
+  initUiPrefs(null);
   render();
 }

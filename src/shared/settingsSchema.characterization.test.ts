@@ -45,7 +45,6 @@ describe("characterization: legacy loadSettings equivalence", () => {
       theme: null,
       accent: null,
       fontPair: "pro-console",
-      uiPrefsMigrated: false,
     });
   });
 
@@ -78,7 +77,6 @@ describe("characterization: legacy loadSettings equivalence", () => {
       theme: "dark",
       accent: "#22ccff",
       fontPair: 7,
-      uiPrefsMigrated: "true",
     };
     const result = normalizeSettings(mangled);
     expect(result.priorityGames).toEqual([]);
@@ -92,7 +90,6 @@ describe("characterization: legacy loadSettings equivalence", () => {
     expect(result.theme).toBe("dark");
     expect(result.accent).toBe("#22ccff");
     expect(result.fontPair).toBe("pro-console");
-    expect(result.uiPrefsMigrated).toBe(false); // legacy: `=== true` check
   });
 
   it("keys of version 4 that are gone are dropped", () => {
@@ -139,7 +136,6 @@ describe("characterization: legacy loadSettings equivalence", () => {
       theme: "light",
       accent: "#ff5500",
       fontPair: "humanist",
-      uiPrefsMigrated: true,
     };
     expect(normalizeSettings(modern)).toEqual(modern);
   });

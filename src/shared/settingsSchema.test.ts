@@ -102,7 +102,6 @@ describe("SETTINGS_SCHEMA descriptors", () => {
       theme: null,
       accent: null,
       fontPair: "pro-console",
-      uiPrefsMigrated: false,
     });
   });
 
@@ -165,7 +164,6 @@ describe("SETTINGS_SCHEMA descriptors", () => {
       "theme",
       "accent",
       "fontPair",
-      "uiPrefsMigrated",
     ]);
   });
 });
