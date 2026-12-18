@@ -14,8 +14,8 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Changed
 
-- DropPilot is rewritten in Rust instead of Electron. The screens are much the same, and what
-  runs behind them is completely new.
+- DropPilot is rewritten in Rust and no longer runs on Electron. The screens are much the same,
+  and what runs behind them is completely new.
 - Far less memory: about 15 to 30 MB in the tray instead of almost 400 MB.
 - Hardly any CPU while it farms in the background.
 - The window reacts faster.
