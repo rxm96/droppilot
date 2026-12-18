@@ -12,6 +12,8 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-18
+
 ### Changed
 
 - DropPilot is rewritten in Rust and no longer runs on Electron. The screens are much the same,
