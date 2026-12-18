@@ -1,8 +1,7 @@
 // Pure rows for the overview's "switch channel" popover. No React imports.
 
-import type { ChannelAllowlist } from "@renderer/shared/domain/dropDomain";
+import { DropChannelRestriction, type ChannelAllowlist } from "@renderer/shared/domain/dropDomain";
 import type { ChannelEntry } from "@renderer/shared/types";
-import { normalizeAllowlist } from "@renderer/shared/hooks/watch/channelAllowlist";
 
 /** Most viewers first; ties by name. */
 export const sortChannelsByViewers = (channels: ChannelEntry[]): ChannelEntry[] =>
@@ -27,7 +26,8 @@ export function buildChannelPickerRows(input: {
   watchingId: string | null;
   query: string;
 }): ChannelPickerRow[] {
-  const allowlist = normalizeAllowlist(input.allowlist);
+  const restriction = DropChannelRestriction.fromAllowlist(input.allowlist);
+  const allowlist = restriction.hasConstraints ? restriction : null;
   const needle = input.query.trim().toLowerCase();
   return sortChannelsByViewers(input.channels)
     .filter(

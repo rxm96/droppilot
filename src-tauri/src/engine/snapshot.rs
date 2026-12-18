@@ -1,7 +1,7 @@
-//! What the UI sees of the engine (phase 4). Only *state* goes out: the renderer
-//! runs the same pure TS derivations it runs today (categories, target drops,
-//! allowlist, farm plan), so both shells show the same thing. Field names are the
-//! renderer's (camelCase).
+//! What the UI sees of the engine. Mostly state; of the derivations, the ones the
+//! UI would otherwise compute again go out too (target game, channel allowlist).
+//! The UI computes what moves with the clock (live drop progress, farm plan).
+//! Field names are the renderer's (camelCase).
 
 use serde_json::{json, Value};
 
@@ -42,6 +42,9 @@ pub fn engine_snapshot(s: &EngineState, d: &Derived) -> Value {
         "manualPickChannelId": s.manual_pick_channel_id,
         "channelPickerOpen": s.channel_picker_open,
         "activeTargetGame": s.active_target_game,
+        "targetGame": d.target_game,
+        "displayTargetGame": d.display_target_game,
+        "channelAllowlist": d.channel_allowlist,
         "priorityListPreemptionActive": d.priority_list_changed,
         "channels": {
             "channels": c.channels,
@@ -82,5 +85,8 @@ mod tests {
         );
         assert_eq!(v["channels"]["channels"], json!([]));
         assert_eq!(v["inventoryRefreshNextAt"], json!(0));
+        assert_eq!(v["targetGame"], json!(""));
+        assert_eq!(v["displayTargetGame"], json!(""));
+        assert_eq!(v["channelAllowlist"], Value::Null);
     }
 }
