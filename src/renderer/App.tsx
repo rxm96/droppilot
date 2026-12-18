@@ -77,18 +77,9 @@ function AppShell({ model }: { model: Model }) {
   } = titleBarProps;
 
   // Resolve theme: titleBarProps.theme may be "system" — coerce to the rendered light/dark.
-  const resolvedTheme: "light" | "dark" = React.useMemo(() => {
-    if (titleBarTheme === "dark") return "dark";
-    if (titleBarTheme === "light") return "light";
-    if (typeof document !== "undefined") {
-      return document.documentElement.classList.contains("dark") ? "dark" : "light";
-    }
-    return "light";
-  }, [titleBarTheme]);
-
   const toggleTheme = React.useCallback(() => {
-    titleBarSetTheme((current) => (current === "dark" ? "light" : "dark"));
-  }, [titleBarSetTheme]);
+    titleBarSetTheme(titleBarTheme === "dark" ? "light" : "dark");
+  }, [titleBarTheme, titleBarSetTheme]);
 
   const { setView, dropsNeedingYou } = navProps;
   const openSettings = React.useCallback(() => setView("settings"), [setView]);
@@ -185,7 +176,7 @@ function AppShell({ model }: { model: Model }) {
     >
       <Titlebar
         title="droppilot"
-        theme={resolvedTheme}
+        theme={titleBarTheme}
         onThemeToggle={toggleTheme}
         updateStatus={titleBarProps.updateStatus}
         onDownloadUpdate={titleBarProps.onDownloadUpdate}

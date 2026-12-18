@@ -98,7 +98,6 @@ export const SETTINGS_SCHEMA = {
   theme: nullableEnumOf(["light", "dark"] as const),
   accent: nullableString(),
   fontPair: stringWithDefault("pro-console"),
-  uiPrefsMigrated: bool(false),
 } satisfies Record<string, SettingDescriptor<unknown>>;
 
 type SchemaShape = typeof SETTINGS_SCHEMA;
