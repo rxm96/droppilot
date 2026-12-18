@@ -30,6 +30,8 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Fixed
 
+- Drops are farmed again when their reward was already handed out by an earlier campaign.
+  DropPilot showed them as claimed and skipped them.
 - A channel you picked by hand is still marked as your pick after you open the window from the
   tray.
 - When Twitch ends your login, DropPilot says so right away and asks you to sign in again. A

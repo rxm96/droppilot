@@ -218,7 +218,7 @@ fn normalize_edge(edge: &Value) -> Value {
 #[derive(Debug, Default)]
 pub struct CampaignEdges {
     pub edges: Vec<Value>,
-    pub claimed_benefit_ids: HashSet<String>,
+    pub claimed_benefit_ids: utils::ClaimedBenefits,
 }
 
 /// Merges the Inventory answer and dashboard pages into one list of edges, keyed by
@@ -226,7 +226,7 @@ pub struct CampaignEdges {
 pub struct EdgeCollector {
     order: Vec<String>,
     by_id: HashMap<String, Value>,
-    pub claimed_benefit_ids: HashSet<String>,
+    pub claimed_benefit_ids: utils::ClaimedBenefits,
     statuses: Vec<String>,
 }
 
@@ -235,7 +235,7 @@ impl EdgeCollector {
         Self {
             order: Vec::new(),
             by_id: HashMap::new(),
-            claimed_benefit_ids: HashSet::new(),
+            claimed_benefit_ids: utils::ClaimedBenefits::new(),
             statuses: available_statuses
                 .iter()
                 .map(|s| s.to_uppercase())
@@ -263,7 +263,8 @@ impl EdgeCollector {
         }
         for entry in arr(root, &["gameEventDrops"]) {
             if let Some(id) = trimmed(entry, &["id"]) {
-                self.claimed_benefit_ids.insert(id.to_string());
+                let awarded_at = parse_iso_ms(str_at(entry, &["lastAwardedAt"]));
+                self.claimed_benefit_ids.insert(id.to_string(), awarded_at);
             }
         }
     }
@@ -327,7 +328,7 @@ impl EdgeCollector {
 /// `buildInventoryItems`: one item per drop of each campaign that has drops.
 pub fn build_inventory_items(
     detailed: &[Value],
-    claimed: &HashSet<String>,
+    claimed: &utils::ClaimedBenefits,
     now: i64,
 ) -> Vec<InventoryItem> {
     let mut items = Vec::new();
@@ -1011,7 +1012,7 @@ mod tests {
             out.edges[0]["node"]["timeBasedDrops"][0]["self"]["currentMinutesWatched"],
             30
         );
-        assert!(out.claimed_benefit_ids.contains("b1"));
+        assert!(out.claimed_benefit_ids.contains_key("b1"));
         assert_eq!(out.claimed_benefit_ids.len(), 1);
     }
 
@@ -1030,7 +1031,7 @@ mod tests {
                 {"id": "d3", "name": "Got", "requiredMinutesWatched": 30, "self": {"isClaimed": true}}
             ]
         })];
-        let items = build_inventory_items(&campaigns, &HashSet::new(), now);
+        let items = build_inventory_items(&campaigns, &utils::ClaimedBenefits::new(), now);
         assert_eq!(items.len(), 3);
         assert!(items[0].is_claimable);
         assert_eq!(items[0].status, InventoryStatus::Progress);
