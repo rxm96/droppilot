@@ -266,7 +266,7 @@ impl Runner {
             .snapshots
             .load(Ordering::Relaxed)
             .then(|| super::snapshot::engine_snapshot(&self.state, &d));
-        let wake = next_wake(&self.state, &d);
+        let wake = next_wake(&self.state, &d, now);
         let _ = self.updates.send(EngineUpdate {
             snapshot,
             view: EngineView {
@@ -672,6 +672,39 @@ mod tests {
         assert_eq!(renewals(), 1);
         tokio::time::sleep(Duration::from_secs(90)).await;
         assert_eq!(renewals(), 2);
+    }
+
+    /// A deadline that stays in the state after it passed must not keep the loop busy.
+    #[tokio::test(start_paused = true)]
+    async fn the_loop_sleeps_after_a_manual_pick() {
+        let io = Arc::new(FakeIo::default());
+        let (handle, mut updates) = spawn(
+            EngineState::new(EngineSettings::default()),
+            io.clone(),
+            Sources::default(),
+            tokio_clock(),
+        );
+        handle.send(Command::SetAuth(AuthStatus::Ok));
+        let first = wait_for(&mut updates, |u| u.view.watching.is_some()).await;
+        let w = first.view.watching.unwrap();
+        handle.send(Command::PickChannel(Box::new(ChannelInfo {
+            id: w.id.clone(),
+            login: w.login.clone().unwrap_or_default(),
+            display_name: w.name.clone(),
+            game: w.game.clone(),
+            ..Default::default()
+        })));
+        let end = tokio::time::sleep(Duration::from_secs(600));
+        tokio::pin!(end);
+        let mut steps = 0;
+        loop {
+            tokio::select! {
+                _ = &mut end => break,
+                _ = updates.recv() => steps += 1,
+            }
+            // pings every 20 s, their answers, polls and refreshes: a few per minute
+            assert!(steps < 300, "the loop does not sleep");
+        }
     }
 
     #[tokio::test(start_paused = true)]
