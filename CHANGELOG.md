@@ -20,32 +20,9 @@ GitHub Release (which the app's update history shows) is built from that section
 - Hardly any CPU while it farms in the background.
 - The window reacts faster.
 - The installer is 3 MB instead of 114 MB.
-- Your login, settings and stats move over by themselves.
-- DropPilot has a new logo, in the app, the taskbar, the tray and the installer.
-- Loading no longer looks like an empty list: placeholders show while DropPilot loads, and empty
-  pages say what to do next.
-- When Twitch cannot be reached, a notice at the top says how old the shown drops are, with a
-  button to try again. Failed stats and updates say why.
-- Dim text is easier to read in both themes, and so are amber text and violet buttons in the
-  light theme.
-- Demo mode shows a fixed sample state. Pause, resume and switching channels work in it,
-  but no drops are farmed.
-
-### Fixed
-
-- Drops are farmed again when their reward was already handed out by an earlier campaign.
-  DropPilot showed them as claimed and skipped them.
-- If Twitch counts no minutes for four minutes, DropPilot reconnects to the stream by itself.
-- DropPilot no longer tries again and again to claim drops that cannot be earned by watching.
-- When Twitch ends your login, DropPilot says so right away and asks you to sign in again. A
-  short network problem no longer stops farming or ends the login.
-- A failed sign-in now says why and offers to try again.
-- Live drop progress comes back by itself after sleep or a Wi-Fi switch.
-- If Twitch cannot be reached when DropPilot starts, it tries again after two minutes instead of
-  an hour.
-- Settings and stats survive a power cut while they are being saved.
-- When a channel goes offline, the activity list says so instead of naming a higher-priority game.
-- The tray menu follows the app language.
+- Closing the window to the tray really closes it. Farming, claiming and notifications go on
+  without it.
+- You update as usual: your login, settings and stats move over by themselves.
 
 ### Removed
 
