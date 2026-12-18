@@ -26,7 +26,16 @@ import {
   useInventoryRefreshInfo,
   useWatchStats,
 } from "./engineHooks";
-import { sendEngineCommand, useEngineSnapshot } from "@renderer/shared/platform/engineStore";
+import {
+  sendEngineCommand,
+  useEngineSnapshot,
+  useSnapshotReceived,
+} from "@renderer/shared/platform/engineStore";
+import {
+  resolveInventoryPhase,
+  resolveNavAccount,
+  resolveTwitchNotice,
+} from "@renderer/shared/domain/loadState";
 import { useAccent, useFontPair, useTheme } from "@renderer/shared/theme";
 import { useInterval } from "@renderer/shared/hooks/useInterval";
 import type { ChannelEntry, FilterKey, View } from "@renderer/shared/types";
@@ -78,6 +87,7 @@ export function useAppModel() {
   );
   // The engine's state: Rust's, or sample data in demo mode.
   const snap = useEngineSnapshot();
+  const snapshotReceived = useSnapshotReceived();
   const {
     watching,
     watchEngine: watchEngineState,
@@ -116,7 +126,7 @@ export function useAppModel() {
     void window.appApi.openExternal(url);
   }, []);
 
-  const { stats, resetStats } = useEngineStats(demoMode);
+  const { stats, loadStats, resetStats } = useEngineStats(demoMode);
   const { handleDropClaimed, handleTestAlert } = useDropClaimAlerts({ language });
 
   const {
@@ -138,6 +148,21 @@ export function useAppModel() {
     allowUnlinkedGames,
     onClaimed: handleDropClaimed,
   });
+
+  // "idle" means both "not fetched yet" and "signed out"; the auth state and
+  // the first snapshot tell them apart.
+  const inventoryPhase = resolveInventoryPhase({
+    snapshotReceived,
+    authStatus: auth.status,
+    demoMode,
+    inventoryStatus: inventory.status,
+  });
+  const inventoryLoading = inventoryPhase === "loading";
+  const signingIn = auth.status === "pending";
+  const twitchNotice = useMemo(
+    () => resolveTwitchNotice(inventory, inventoryFetchedAt),
+    [inventory, inventoryFetchedAt],
+  );
 
   const inventoryRefresh = useInventoryRefreshInfo();
   const watchStats = useWatchStats();
@@ -389,8 +414,13 @@ export function useAppModel() {
     autopilotState,
     toggleAutopilot,
     dropsNeedingYou,
+    account: resolveNavAccount({
+      authStatus: auth.status,
+      demoMode,
+      profileStatus: profile.status,
+    }),
   };
-  const statsProps = { stats };
+  const statsProps = { stats, onRetry: loadStats };
   // The active drop's own live completion %, so the hero's percent matches its
   // title + ETA. Null when there is no active drop; the hero then says so
   // instead of showing the game-wide aggregate.
@@ -416,6 +446,7 @@ export function useAppModel() {
     channelsLoading,
     channelsFailed: channelError !== null,
     canWatchTarget,
+    loading: inventoryLoading,
   });
   const overviewProps = {
     hero: {
@@ -436,6 +467,9 @@ export function useAppModel() {
       claimStatus,
       onToggleAutopilot: toggleAutopilot,
       onOpenStream: openStream,
+      signingIn,
+      signInError: auth.status === "error" ? auth.message : null,
+      onSignIn: startLogin,
     },
     picker: {
       // Nothing watchable and nothing watched: no channels are fetched, so
@@ -461,15 +495,21 @@ export function useAppModel() {
     },
     engine: {
       nextDropCheckAt: inventoryRefresh.nextAt || null,
-      channelsWithDrops: watchEngineSnapshot.allowlistedLiveChannels,
+      channelsWithDrops:
+        inventoryPhase === "ready" ? watchEngineSnapshot.allowlistedLiveChannels : null,
       watchingSince,
       decision: watchEngineSnapshot.decision,
       suppression: watchEngineSnapshot.suppression,
       activeCooldowns: watchEngineSnapshot.activeCooldowns,
       watchError: watchStats.lastError,
+      twitchNotice,
+      onRetryTwitch: actions.handleFetchInventory,
+      retryingTwitch: inventoryRefreshing,
     },
     plan: {
       table: planTable,
+      loading: inventoryLoading,
+      signedOut: inventoryPhase === "signed-out",
       onOpenGames: () => setView("priorities"),
     },
   };
@@ -479,6 +519,10 @@ export function useAppModel() {
     claimedDrops,
     totalDrops,
     lastWatchOk: watchStats.lastOk,
+    loading: inventoryLoading,
+    inventoryFetchedAt,
+    inventoryFailed: inventory.status === "error",
+    watchFailed: watchStats.lastError !== null,
   };
   const inventoryProps = {
     inventory,
@@ -487,7 +531,10 @@ export function useAppModel() {
     refreshing: inventoryRefreshing,
     onRefresh: actions.handleFetchInventory,
     campaigns,
-    isLinked: isLinkedOrDemo,
+    phase: inventoryPhase,
+    twitchNotice,
+    signingIn,
+    onSignIn: startLogin,
     farmPlan,
     rankedGames,
     activeDrop: planActiveDrop,
@@ -519,6 +566,7 @@ export function useAppModel() {
     movePriorityGame: actions.movePriorityGame,
     obeyPriority,
     setObeyPriority: setter("obeyPriority"),
+    loading: inventoryLoading,
   };
   const settingsProps = {
     // Every stored setting; the setters below save one key each.

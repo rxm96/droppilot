@@ -7,6 +7,7 @@
 import type { DropStatus } from "@renderer/shared/domain/dropStatus";
 import type { FarmPlan, FarmPlanDropRow } from "@renderer/shared/domain/farmPlan";
 import { sameGameName } from "@renderer/shared/domain/gameName";
+import type { InventoryPhase } from "@renderer/shared/domain/loadState";
 import type { CampaignSummary, FilterKey, InventoryItem } from "@renderer/shared/types";
 import { formatEndsIn } from "@renderer/features/overview/formatters";
 import {
@@ -85,6 +86,26 @@ const isCampaignExpired = (item: InventoryItem, now: number): boolean => {
   const endsAt = item.endsAt ? Date.parse(item.endsAt) : Number.NaN;
   return Number.isFinite(endsAt) && endsAt < now;
 };
+
+/** Why the drops list is empty; each case says what to do next. */
+export type DropsEmpty = "loading" | "signed-out" | "failed" | "no-match" | "none";
+
+/**
+ * The empty list's reason: still loading, signed out, the fetch failed with
+ * nothing to show, a filter or search hides everything, or there are no drops.
+ */
+export function resolveDropsEmpty(input: {
+  phase: InventoryPhase;
+  itemCount: number;
+  filter: FilterKey;
+  search: string;
+}): DropsEmpty {
+  if (input.phase === "loading") return "loading";
+  if (input.phase === "signed-out") return "signed-out";
+  if (input.phase === "error" && input.itemCount === 0) return "failed";
+  if (input.filter !== "all" || input.search.trim()) return "no-match";
+  return "none";
+}
 
 /**
  * The drop's bucket and pill, checked in this order:

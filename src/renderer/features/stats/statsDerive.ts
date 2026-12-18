@@ -16,6 +16,14 @@ const minusOneDay = (ts: number): number => {
   return d.getTime();
 };
 
+/** No watch time counted yet (first start or right after a reset). */
+export function hasNoWatchTime(data: {
+  totalMinutes: number;
+  daily: Record<string, { minutes: number }>;
+}): boolean {
+  return data.totalMinutes <= 0 && Object.values(data.daily).every((day) => day.minutes <= 0);
+}
+
 /**
  * Compute the current streak and the longest streak from a daily activity map.
  *

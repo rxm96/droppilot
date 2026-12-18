@@ -86,6 +86,18 @@ export function formatUptime(sinceMs: number, now: number = Date.now()): string 
   return `${h}h ${pad(m)}m`;
 }
 
+/**
+ * When something happened as a clock time ("14:32"); with the day in front
+ * when it was not today ("12.12. 14:32"). Built like formatReadyAt.
+ */
+export function formatClockSince(timestamp: number, now: number): string {
+  const date = new Date(timestamp);
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return date.toDateString() === new Date(now).toDateString()
+    ? clock
+    : `${pad(date.getDate())}.${pad(date.getMonth() + 1)}. ${clock}`;
+}
+
 export function padRank(n: number, width: number = 2): string {
   return String(Math.max(0, Math.floor(n))).padStart(width, "0");
 }

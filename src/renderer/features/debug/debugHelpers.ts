@@ -12,6 +12,15 @@ export const SEARCH_LOG_WINDOW = 200;
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 export type LevelFilter = Record<LogLevel, boolean>;
+
+/** Every level shown: the log filter's starting point and its reset. */
+export const ALL_LEVELS: LevelFilter = { debug: true, info: true, warn: true, error: true };
+
+/** How many log lines the level filter and the search hide when none match (else 0). */
+export function resolveLogEmpty(totalLogs: number, filteredLength: number): number {
+  return filteredLength === 0 ? totalLogs : 0;
+}
+
 export type LevelCounts = Record<LogLevel, number>;
 export type SummaryTone = "ok" | "warn" | "error" | "idle";
 

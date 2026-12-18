@@ -1,9 +1,26 @@
 import { useI18n } from "@renderer/shared/i18n";
+import { Skeleton } from "@renderer/shared/components/ui/skeleton";
 import type { GameMeta } from "./gamesModel";
 
 /** The mono meta line: "2 drops left · ends in 2d · 41 live". */
-export function GameMetaLine({ meta, variant }: { meta: GameMeta; variant: "left" | "count" }) {
+export function GameMetaLine({
+  meta,
+  variant,
+  loading = false,
+}: {
+  meta: GameMeta;
+  variant: "left" | "count";
+  /** The drops are still loading: a placeholder instead of "no drops". */
+  loading?: boolean;
+}) {
   const { t } = useI18n();
+  if (loading) {
+    return (
+      <div className="flex h-[16.5px] items-center">
+        <Skeleton className="h-[9px] w-[140px]" />
+      </div>
+    );
+  }
   const base = variant === "left" ? "games.meta.dropsLeft" : "games.meta.drops";
   const parts = [
     meta.dropsLeft === 0

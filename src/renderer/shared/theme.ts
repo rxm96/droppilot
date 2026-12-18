@@ -44,18 +44,26 @@ function applyTheme(theme: ThemePreference) {
 }
 
 /**
- * Sets `--dp-accent` and the three tokens derived from it with `color-mix()`:
+ * Sets `--dp-accent` (also as the primary button fill) and the three tokens
+ * derived from it with `color-mix()`:
  * hover (15% white), soft (12% alpha, tint backgrounds) and glow (40% alpha).
  * null removes them, so the defaults in app.css apply again.
  */
 function applyAccent(accent: string | null) {
   const style = document.documentElement.style;
   if (accent === null || !HEX_RE.test(accent)) {
-    for (const p of ["--dp-accent", "--dp-accent-hover", "--dp-accent-soft", "--dp-accent-glow"])
+    for (const p of [
+      "--dp-accent",
+      "--dp-accent-fill",
+      "--dp-accent-hover",
+      "--dp-accent-soft",
+      "--dp-accent-glow",
+    ])
       style.removeProperty(p);
     return;
   }
   style.setProperty("--dp-accent", accent);
+  style.setProperty("--dp-accent-fill", accent);
   style.setProperty("--dp-accent-hover", `color-mix(in srgb, ${accent} 85%, white 15%)`);
   style.setProperty("--dp-accent-soft", `color-mix(in srgb, ${accent} 12%, transparent)`);
   style.setProperty("--dp-accent-glow", `color-mix(in srgb, ${accent} 40%, transparent)`);

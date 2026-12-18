@@ -2,6 +2,7 @@ import * as React from "react";
 import { Button } from "@renderer/shared/components/ui/button";
 import { useI18n } from "@renderer/shared/i18n";
 import { cn } from "@renderer/shared/lib/utils";
+import { resolveErrorMessage } from "@renderer/shared/utils/errors";
 import { channelInitials } from "@renderer/features/overview/overviewModel";
 import type { ProfileState } from "@renderer/shared/types";
 import type { UpdateChannel } from "../../../../shared/updateChannels";
@@ -45,6 +46,11 @@ export function AccountUpdatesSection(props: AccountUpdatesSectionProps) {
   const name = account.name;
   const state = props.updateStatus?.state ?? "idle";
   const line = updateStatusLine(props.updateStatus);
+  // Shown, not only in a tooltip: "update failed" alone does not say why.
+  const errorReason =
+    state === "error" && props.updateStatus?.message
+      ? resolveErrorMessage(t, { message: props.updateStatus.message })
+      : null;
 
   return (
     <SettingsPanel id={props.id} title={t("settings.section.account")}>
@@ -78,12 +84,15 @@ export function AccountUpdatesSection(props: AccountUpdatesSectionProps) {
       <SettingRow
         label={t("settings.row.version.label", { version: props.version || "–" })}
         description={
-          <span
-            className={cn("font-mono text-[11px]", TONE_CLASS[line.tone])}
-            title={state === "error" ? props.updateStatus?.message : undefined}
-          >
+          <span className={cn("font-mono text-[11px]", TONE_CLASS[line.tone])}>
             {t(line.key)}
             {line.suffix}
+            {errorReason && (
+              <span className="text-[color:var(--dp-text-dim)]">
+                {" · "}
+                {errorReason}
+              </span>
+            )}
           </span>
         }
         control={

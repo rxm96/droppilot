@@ -1,14 +1,50 @@
 import { cn } from "@renderer/shared/lib/utils";
 import { useI18n } from "@renderer/shared/i18n";
 import { DropStatusPill } from "@renderer/shared/components/DropStatusPill";
+import { Skeleton } from "@renderer/shared/components/ui/skeleton";
 import { formatBlockingReason } from "./engineVoice";
 import { PlanClockText } from "./PlanClockText";
 import type { PlanTable, PlanTableDropRow } from "./planTable";
 
 export type PlanPanelProps = {
   table: PlanTable;
+  /** The first drops are still loading: placeholder rows, never "nothing to plan". */
+  loading: boolean;
+  /** Logged out: there is no plan until the user signs in. */
+  signedOut: boolean;
   onOpenGames: () => void;
 };
+
+const SKELETON_ROWS = ["58%", "44%", "52%"];
+
+/** Placeholder rows with the real rows' padding and line heights. */
+function SkeletonRows() {
+  return (
+    <>
+      {SKELETON_ROWS.map((width) => (
+        <tr key={width} className="border-t border-[color:var(--dp-border)] first:border-t-0">
+          <td className="px-[22px] py-3">
+            <Skeleton className="h-[11px] w-[38px]" />
+          </td>
+          <td className="py-3 pr-3">
+            <div className="flex h-[19.5px] items-center">
+              <Skeleton className="h-3 max-w-full" style={{ width }} />
+            </div>
+            <div className="flex h-[16.5px] items-center">
+              <Skeleton className="h-[9px] w-16" />
+            </div>
+          </td>
+          <td className="py-3">
+            <Skeleton className="h-[11px] w-[60px]" />
+          </td>
+          <td className="px-[22px] py-3 text-right">
+            <Skeleton className="h-[18px] w-[54px]" />
+          </td>
+        </tr>
+      ))}
+    </>
+  );
+}
 
 function DropRow({ row }: { row: PlanTableDropRow }) {
   const { t } = useI18n();
@@ -80,11 +116,12 @@ function DropRow({ row }: { row: PlanTableDropRow }) {
 }
 
 /** "plan · today": when each drop will be ready, in farm order. */
-export function PlanPanel({ table, onOpenGames }: PlanPanelProps) {
+export function PlanPanel({ table, loading, signedOut, onOpenGames }: PlanPanelProps) {
   const { t } = useI18n();
   return (
     <section
       aria-labelledby="plan-title"
+      aria-busy={loading || undefined}
       className="overflow-hidden rounded-[var(--dp-radius-xl)] border border-[color:var(--dp-border)] bg-[color:var(--dp-bg-elevated)]"
     >
       <div className="flex items-center justify-between gap-3 border-b border-[color:var(--dp-border)] px-[22px] py-4 font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
@@ -92,7 +129,7 @@ export function PlanPanel({ table, onOpenGames }: PlanPanelProps) {
           {t("overview.plan.header")}
         </h2>
         <span>
-          {table.doneAt && (
+          {!loading && table.doneAt && (
             <>
               {t("overview.plan.doneBy")}{" "}
               <span className="text-[color:var(--dp-text)]">
@@ -110,9 +147,9 @@ export function PlanPanel({ table, onOpenGames }: PlanPanelProps) {
           </button>
         </span>
       </div>
-      {table.rows.length === 0 ? (
-        <div className="px-[22px] py-8 text-center text-[13px] text-[color:var(--dp-text-dimmer)]">
-          {t("overview.plan.empty")}
+      {!loading && table.rows.length === 0 ? (
+        <div className="px-[22px] py-8 text-center text-[13px] text-[color:var(--dp-text-dim)]">
+          {t(signedOut ? "overview.plan.signedOut" : "overview.plan.empty")}
         </div>
       ) : (
         <table className="w-full border-collapse text-[13px]">
@@ -127,26 +164,33 @@ export function PlanPanel({ table, onOpenGames }: PlanPanelProps) {
             </tr>
           </thead>
           <tbody className="border-t border-[color:var(--dp-border)]">
-            {table.rows.map((row) =>
-              row.kind === "switch" ? (
-                <tr key={row.key} className="border-t border-[color:var(--dp-border)]">
-                  <td
-                    colSpan={4}
-                    className="bg-[color:var(--dp-bg-app)] px-[22px] py-2 font-mono text-[11px] text-[color:var(--dp-text-dimmer)]"
-                  >
-                    {t(row.ranked ? "overview.plan.switchRanked" : "overview.plan.switchUnranked", {
-                      game: row.game.toLowerCase(),
-                    })}
-                  </td>
-                </tr>
-              ) : (
-                <DropRow key={row.key} row={row} />
-              ),
+            {loading ? (
+              <SkeletonRows />
+            ) : (
+              table.rows.map((row) =>
+                row.kind === "switch" ? (
+                  <tr key={row.key} className="border-t border-[color:var(--dp-border)]">
+                    <td
+                      colSpan={4}
+                      className="bg-[color:var(--dp-bg-app)] px-[22px] py-2 font-mono text-[11px] text-[color:var(--dp-text-dimmer)]"
+                    >
+                      {t(
+                        row.ranked ? "overview.plan.switchRanked" : "overview.plan.switchUnranked",
+                        {
+                          game: row.game.toLowerCase(),
+                        },
+                      )}
+                    </td>
+                  </tr>
+                ) : (
+                  <DropRow key={row.key} row={row} />
+                ),
+              )
             )}
           </tbody>
         </table>
       )}
-      {table.hiddenCount > 0 && (
+      {!loading && table.hiddenCount > 0 && (
         <div className="border-t border-[color:var(--dp-border)] px-[22px] py-2.5 text-center font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
           {t("overview.plan.more", { count: table.hiddenCount })}
         </div>

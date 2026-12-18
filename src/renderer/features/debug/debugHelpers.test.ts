@@ -7,6 +7,7 @@ import {
   formatReportTime,
   redactSnapshotForReport,
   summarizeTrackerShards,
+  resolveLogEmpty,
 } from "./debugHelpers";
 
 const NOW = Date.UTC(2026, 10, 7, 12, 30, 0);
@@ -148,5 +149,16 @@ describe("summarizeTrackerShards", () => {
       total: 2,
       tone: "ok",
     });
+  });
+});
+
+describe("resolveLogEmpty", () => {
+  it("is 0 when lines match or there are none", () => {
+    expect(resolveLogEmpty(0, 0)).toBe(0);
+    expect(resolveLogEmpty(214, 3)).toBe(0);
+  });
+
+  it("counts the lines the filter hides", () => {
+    expect(resolveLogEmpty(214, 0)).toBe(214);
   });
 });

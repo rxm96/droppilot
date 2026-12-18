@@ -3,6 +3,8 @@ import { ChevronDown } from "@renderer/shared/lib/icons";
 import { cn } from "@renderer/shared/lib/utils";
 import { useI18n } from "@renderer/shared/i18n";
 import { TimeText } from "@renderer/shared/components/TimeText";
+import { TwitchNotice } from "@renderer/shared/components/TwitchNotice";
+import type { TwitchNotice as TwitchNoticeState } from "@renderer/shared/domain/loadState";
 import type { ErrorInfo } from "@renderer/shared/types";
 import { resolveErrorMessage } from "@renderer/shared/utils/errors";
 import { formatReadyAt, formatUptime } from "./formatters";
@@ -18,8 +20,8 @@ import {
 export type EnginePanelProps = {
   /** When the next inventory refresh ("drop check") is scheduled; null when none. */
   nextDropCheckAt: number | null;
-  /** Live channels of the target game that count for its drops. */
-  channelsWithDrops: number;
+  /** Live channels of the target game that count for its drops; null until drops are loaded. */
+  channelsWithDrops: number | null;
   /** Timestamp the engine started watching, or null when stopped. */
   watchingSince: number | null;
   decision: WatchEngineDecision;
@@ -31,6 +33,10 @@ export type EnginePanelProps = {
   } | null;
   activeCooldowns: Array<{ game: string; until: number; remainingMs: number }>;
   watchError: ErrorInfo | null;
+  /** The last drop check failed (resolveTwitchNotice); null when it did not. */
+  twitchNotice: TwitchNoticeState | null;
+  onRetryTwitch: () => void;
+  retryingTwitch: boolean;
 };
 
 const TONE_DOT: Record<ReturnType<typeof watchEngineTone>, string> = {
@@ -52,6 +58,9 @@ export const EnginePanel = React.memo(function EnginePanel({
   suppression,
   activeCooldowns,
   watchError,
+  twitchNotice,
+  onRetryTwitch,
+  retryingTwitch,
 }: EnginePanelProps) {
   const { t } = useI18n();
   const [expanded, setExpanded] = React.useState(false);
@@ -73,6 +82,14 @@ export const EnginePanel = React.memo(function EnginePanel({
       >
         {t("engine.header")}
       </h2>
+      {twitchNotice && (
+        <TwitchNotice
+          notice={twitchNotice}
+          onRetry={onRetryTwitch}
+          retrying={retryingTwitch}
+          className="mb-3.5"
+        />
+      )}
       <dl className="m-0 grid grid-cols-[1fr_auto] gap-y-2 font-mono text-[12px]">
         <dt className="text-[color:var(--dp-text-dimmer)]">{t("overview.engine.nextDropCheck")}</dt>
         <dd className="m-0 text-[color:var(--dp-text)]">
@@ -82,7 +99,9 @@ export const EnginePanel = React.memo(function EnginePanel({
           {t("overview.engine.channelsWithDrops")}
         </dt>
         <dd className="m-0 text-[color:var(--dp-text)]">
-          {t("overview.engine.channelsLive", { count: channelsWithDrops })}
+          {channelsWithDrops === null
+            ? "—"
+            : t("overview.engine.channelsLive", { count: channelsWithDrops })}
         </dd>
         <dt className="text-[color:var(--dp-text-dimmer)]">{t("overview.engine.runningFor")}</dt>
         <dd className="m-0 text-[color:var(--dp-text)]">

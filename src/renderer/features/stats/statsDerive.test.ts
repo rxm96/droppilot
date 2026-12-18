@@ -7,6 +7,7 @@ import {
   computeStreaks,
   formatHoursShort,
   formatWatchTime,
+  hasNoWatchTime,
   topGames,
 } from "./statsDerive";
 
@@ -402,5 +403,19 @@ describe("buildCalendar", () => {
     expect(todayCell).toMatchObject({ minutes: 90, claims: 2, level: 3 });
     expect(yesterday).toMatchObject({ minutes: 30, claims: 0, level: 1 });
     expect(cells.filter((c) => (c?.level ?? 0) > 0)).toHaveLength(2);
+  });
+});
+
+describe("hasNoWatchTime", () => {
+  it("is true before the first counted minute", () => {
+    expect(hasNoWatchTime({ totalMinutes: 0, daily: {} })).toBe(true);
+    expect(hasNoWatchTime({ totalMinutes: 0, daily: { "2026-12-18": { minutes: 0 } } })).toBe(true);
+  });
+
+  it("is false once anything was watched", () => {
+    expect(hasNoWatchTime({ totalMinutes: 3, daily: {} })).toBe(false);
+    expect(hasNoWatchTime({ totalMinutes: 0, daily: { "2026-12-18": { minutes: 2 } } })).toBe(
+      false,
+    );
   });
 });

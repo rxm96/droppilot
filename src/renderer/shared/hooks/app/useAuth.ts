@@ -22,6 +22,13 @@ function toAuthErrorMessage(err: unknown): string {
 export const toExpired = (prev: AuthState): AuthState =>
   prev.status === "pending" || prev.status === "expired" ? prev : { status: "expired" };
 
+/**
+ * The result of the start-up session check. Only replaces "checking": a login
+ * or an expiry that happened meanwhile wins.
+ */
+export const afterSessionCheck = (prev: AuthState, hasSession: boolean): AuthState =>
+  prev.status !== "checking" ? prev : hasSession ? { status: "ok" } : { status: "idle" };
+
 /** The engine found the session dead and already signed out in Rust. */
 export const isSessionLost = (notice: EngineNotice): boolean =>
   notice.kind === "auth-error" && notice.loggedOut;
@@ -34,21 +41,15 @@ type AuthHook = {
 };
 
 export function useAuth(): AuthHook {
-  const [auth, setAuth] = useState<AuthState>({ status: "idle" });
-
-  const loadSession = async () => {
-    const session = await window.appApi.auth.session();
-    if (!session?.accessToken) {
-      setAuth({ status: "idle" });
-      return;
-    }
-    setAuth({
-      status: "ok",
-    });
-  };
+  // "checking" until the stored session is read, so a signed-in start never
+  // flashes "sign in" / "signed out".
+  const [auth, setAuth] = useState<AuthState>({ status: "checking" });
 
   useEffect(() => {
-    loadSession();
+    window.appApi.auth.session().then(
+      (session) => setAuth((prev) => afterSessionCheck(prev, Boolean(session?.accessToken))),
+      () => setAuth((prev) => afterSessionCheck(prev, false)),
+    );
   }, []);
 
   useEffect(

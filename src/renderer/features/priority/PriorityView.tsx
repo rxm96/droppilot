@@ -22,6 +22,8 @@ type PriorityViewProps = {
   movePriorityGame: (activeGame: string, overGame: string) => void;
   obeyPriority: boolean;
   setObeyPriority: (val: boolean) => void;
+  /** The drops are still loading (resolveInventoryPhase). */
+  loading: boolean;
 };
 
 /** The games view (view key "priorities"): your order, other games, fallback rule. */
@@ -39,6 +41,7 @@ export function PriorityView({
   movePriorityGame,
   obeyPriority,
   setObeyPriority,
+  loading,
 }: PriorityViewProps) {
   const { t } = useI18n();
   // Minute resolution is enough for "ends in"; keeps the memo stable.
@@ -82,10 +85,11 @@ export function PriorityView({
             newGame={newGame}
             setNewGame={setNewGame}
             addGame={addGame}
+            loading={loading}
           />
           <FallbackRuleFieldset rule={rule} onChange={handleRuleChange} />
         </div>
-        <OtherGamesPanel others={view.others} rule={rule} onAdd={addGameByName} />
+        <OtherGamesPanel others={view.others} rule={rule} loading={loading} onAdd={addGameByName} />
       </div>
     </div>
   );

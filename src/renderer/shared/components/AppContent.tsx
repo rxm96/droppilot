@@ -66,7 +66,8 @@ export function AppContent({
 
   return (
     <main className="px-8 py-7 max-w-[1640px] mx-auto">
-      <Suspense fallback={null}>
+      {/* A view's chunk loads on first open: hold the space instead of flashing an empty area. */}
+      <Suspense fallback={<div aria-busy="true" className="min-h-[480px]" />}>
         {view === "overview" && renderWithPerf("OverviewView", <OverviewView {...overviewProps} />)}
         {view === "stats" && renderWithPerf("StatsView", <StatsView {...statsProps} />)}
         {view === "inventory" &&

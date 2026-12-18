@@ -48,7 +48,19 @@ describe("resolveHeroState", () => {
     channelsLoading: false,
     channelsFailed: false,
     canWatchTarget: true,
+    loading: false,
   };
+  it("is loading while the first data comes in, even before the session is known", () => {
+    expect(resolveHeroState({ ...base, loading: true })).toBe("loading");
+    expect(resolveHeroState({ ...base, autopilot: "off", loading: true })).toBe("loading");
+    expect(resolveHeroState({ ...base, loading: true, canWatchTarget: false })).toBe("loading");
+  });
+  it("shows a watched channel or a pause even while loading", () => {
+    expect(resolveHeroState({ ...base, loading: true, watching: true, hasActiveDrop: true })).toBe(
+      "earning",
+    );
+    expect(resolveHeroState({ ...base, loading: true, autopilot: "paused" })).toBe("paused");
+  });
   it("earns while a drop is being watched", () => {
     expect(resolveHeroState({ ...base, watching: true, hasActiveDrop: true })).toBe("earning");
   });

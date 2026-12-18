@@ -6,13 +6,18 @@ import { AppNav, type AppNavItem } from "@renderer/shared/components/chrome/AppN
 import { AutopilotChip } from "@renderer/shared/components/chrome/AutopilotChip";
 import { SessionExpiredBanner } from "@renderer/shared/components/chrome/SessionExpiredBanner";
 import { Statusbar } from "@renderer/shared/components/chrome/Statusbar";
+import {
+  resolveStatusbarEngine,
+  resolveStatusbarSync,
+} from "@renderer/shared/components/chrome/statusbarModel";
+import { Skeleton } from "@renderer/shared/components/ui/skeleton";
 import { Button } from "@renderer/shared/components/ui/button";
 import { Settings } from "@renderer/shared/lib/icons";
 import { cn } from "@renderer/shared/lib/utils";
 import { useAppModel } from "@renderer/shared/hooks";
 import { I18nProvider, useI18n } from "@renderer/shared/i18n";
 import { DevPrimitivesView } from "@renderer/features/dev-primitives";
-import { formatRelative } from "@renderer/features/overview/formatters";
+import { formatClockSince, formatRelative } from "@renderer/features/overview/formatters";
 import { TimeText } from "@renderer/shared/components/TimeText";
 
 function App() {
@@ -45,7 +50,7 @@ type Model = ReturnType<typeof useAppModel>;
 const TITLEBAR_HEIGHT = 36;
 
 function AppShell({ model }: { model: Model }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const {
     titleBarProps,
     navProps,
@@ -105,12 +110,16 @@ function AppShell({ model }: { model: Model }) {
 
   // Right slot: autopilot chip, settings gear, account.
   const navRight = React.useMemo(() => {
-    const linked = navProps.auth.status === "ok" || navProps.demoMode;
     const ready = navProps.profile.status === "ready" ? navProps.profile : null;
     const settingsActive = navProps.view === "settings";
+    const checking = navProps.auth.status === "checking";
     return (
       <>
-        <AutopilotChip state={navProps.autopilotState} onToggle={navProps.toggleAutopilot} />
+        <AutopilotChip
+          state={navProps.autopilotState}
+          checking={checking}
+          onToggle={navProps.toggleAutopilot}
+        />
         <button
           type="button"
           onClick={openSettings}
@@ -126,11 +135,17 @@ function AppShell({ model }: { model: Model }) {
         >
           <Settings size={14} strokeWidth={1.7} />
         </button>
-        {linked && ready ? (
+        {navProps.account === "checking" ? (
+          // Holds the slot while the session or profile loads: no "sign in" flash.
+          <span className="flex w-[70px] justify-end">
+            <span className="sr-only">{t("nav.account.checking")}</span>
+            <Skeleton className="h-3 w-16" />
+          </span>
+        ) : navProps.account === "name" && ready ? (
           <span className="pl-1.5 font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
             {ready.displayName}
           </span>
-        ) : (
+        ) : navProps.account === "sign-in" ? (
           <Button
             variant="dp-primary"
             size="dp-sm"
@@ -139,32 +154,22 @@ function AppShell({ model }: { model: Model }) {
           >
             {navProps.auth.status === "pending" ? t("session.login") : t("session.loginBrowser")}
           </Button>
-        )}
+        ) : null}
       </>
     );
   }, [navProps, openSettings, t]);
 
-  // Statusbar: a user pause wins over the decision-derived label, so the
-  // statusbar turns amber together with the chip.
-  const engineLabel = React.useMemo(() => {
-    if (statusbarProps.autopilotState === "paused") return t("statusbar.engine.paused");
-    const d = statusbarProps.decision;
-    if (d === "watching-progress" || d === "watching-recover") return t("statusbar.engine.running");
-    if (d === "watching-no-farmable" || d === "watching-no-watchable")
-      return t("statusbar.engine.standby");
-    if (d === "suppressed" || d === "cooldown") return t("statusbar.engine.paused");
-    return t("statusbar.engine.idle");
-  }, [statusbarProps.autopilotState, statusbarProps.decision, t]);
-
-  const engineTone =
-    statusbarProps.autopilotState === "paused"
-      ? "warn"
-      : statusbarProps.decision === "watching-progress" ||
-          statusbarProps.decision === "watching-recover"
-        ? "ok"
-        : statusbarProps.decision === "suppressed"
-          ? "warn"
-          : "dim";
+  const engineStatus = resolveStatusbarEngine({
+    autopilotState: statusbarProps.autopilotState,
+    decision: statusbarProps.decision,
+    loading: statusbarProps.loading,
+  });
+  const sync = resolveStatusbarSync({
+    lastWatchOk: statusbarProps.lastWatchOk,
+    inventoryFetchedAt: statusbarProps.inventoryFetchedAt,
+    inventoryFailed: statusbarProps.inventoryFailed,
+    watchFailed: statusbarProps.watchFailed,
+  });
 
   return (
     // h-screen + overflow-hidden locks the outer shell to the viewport so the
@@ -210,15 +215,29 @@ function AppShell({ model }: { model: Model }) {
       </div>
       <Statusbar
         left={[
-          { tone: engineTone, label: engineLabel },
+          { tone: engineStatus.tone, label: t(engineStatus.key) },
           {
-            label: `drops · ${statusbarProps.claimedDrops}/${statusbarProps.totalDrops}`,
+            label: statusbarProps.loading
+              ? t("statusbar.dropsLoading")
+              : t("statusbar.drops", {
+                  claimed: statusbarProps.claimedDrops,
+                  total: statusbarProps.totalDrops,
+                }),
           },
           {
+            tone: sync.warn ? "warn" : undefined,
             label: (
               <TimeText
                 intervalMs={5000}
-                render={(now) => `last sync · ${formatRelative(statusbarProps.lastWatchOk, now)}`}
+                render={(now) => {
+                  const time =
+                    sync.at === null
+                      ? "–"
+                      : sync.warn
+                        ? formatClockSince(sync.at, now)
+                        : formatRelative(sync.at, now, language);
+                  return t(sync.warn ? "statusbar.syncWarn" : "statusbar.sync", { time });
+                }}
               />
             ),
           },
