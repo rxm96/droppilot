@@ -64,7 +64,7 @@ export type EngineCommand =
   | { type: "pickChannel"; channel: ChannelEntry }
   | { type: "returnToAuto" }
   | { type: "setChannelPickerOpen"; open: boolean }
-  | { type: "refreshInventory"; forceLoading: boolean }
+  | { type: "refreshInventory" }
   | { type: "claimNow" };
 
 export const EMPTY_SNAPSHOT: EngineSnapshot = {

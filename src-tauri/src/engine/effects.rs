@@ -42,9 +42,7 @@ pub const TRACKER_REFRESH_WINDOW_MS: i64 = 10 * 60_000;
 /// Network work the runtime performs; results come back as inputs.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Io {
-    FetchInventory {
-        force_loading: bool,
-    },
+    FetchInventory,
     FetchChannels {
         game: String,
         request_id: u64,
@@ -525,17 +523,17 @@ fn claim_probe(
         return;
     }
     s.claim_probe_last_at = now;
-    request_inventory_fetch(s, true, out);
+    request_inventory_fetch(s, out);
 }
 
 /// `fetchInventory`: one fetch at a time, a request during a fetch is queued.
-pub fn request_inventory_fetch(s: &mut EngineState, force_loading: bool, out: &mut Settled) {
+pub fn request_inventory_fetch(s: &mut EngineState, out: &mut Settled) {
     if s.inventory_fetch_in_flight {
-        s.inventory_fetch_queued = Some(s.inventory_fetch_queued.unwrap_or(false) || force_loading);
+        s.inventory_fetch_queued = true;
         return;
     }
     s.inventory_fetch_in_flight = true;
-    out.io.push(Io::FetchInventory { force_loading });
+    out.io.push(Io::FetchInventory);
 }
 
 /// `useStallRecovery`: retarget after a stall-stop, then the stall evaluation.
@@ -664,7 +662,7 @@ fn run_stall_actions(s: &mut EngineState, actions: Vec<StallAction>, now: i64, o
             // The claim probe may have asked in this very round.
             StallAction::RefreshInventory => {
                 if !s.inventory_fetch_in_flight {
-                    request_inventory_fetch(s, true, out)
+                    request_inventory_fetch(s, out)
                 }
             }
         }
@@ -865,7 +863,7 @@ mod tests {
                     };
                     apply_channels_for_test(&mut s, game, *request_id, list, t);
                 }
-                if let Io::FetchInventory { .. } = io {
+                if let Io::FetchInventory = io {
                     s.inventory_fetch_in_flight = false;
                 }
             }
@@ -889,18 +887,14 @@ mod tests {
         let mut fetches = Vec::new();
         for t in (0..10 * 60_000).step_by(15_000) {
             let out = settle(&mut s, start + t);
-            if out
-                .io
-                .iter()
-                .any(|io| matches!(io, Io::FetchInventory { .. }))
-            {
+            if out.io.iter().any(|io| matches!(io, Io::FetchInventory)) {
                 fetches.push(t / 1000);
                 s.inventory_fetch_in_flight = false;
             }
         }
         // 2 minutes to go and 1 minute of patience; then stall recovery takes over
         assert_eq!(fetches, [180]);
-        assert_eq!(s.inventory_fetch_queued, None);
+        assert!(!s.inventory_fetch_queued);
     }
 
     #[test]

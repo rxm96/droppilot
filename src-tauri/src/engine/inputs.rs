@@ -89,8 +89,8 @@ pub fn inventory_fetched(
             s.inventory = InventoryState::Ready { items };
         }
     }
-    if let Some(force) = s.inventory_fetch_queued.take() {
-        request_inventory_fetch(s, force, out);
+    if std::mem::take(&mut s.inventory_fetch_queued) {
+        request_inventory_fetch(s, out);
     }
 }
 
@@ -283,7 +283,6 @@ pub fn user_pubsub_event(s: &mut EngineState, ev: &UserPubSubEvent, now: i64, ou
             // Claim availability and unlocks lag a few seconds behind the event.
             s.reconciler.schedule(
                 ReconcilePolicy {
-                    force_loading: true,
                     min_gap_ms: 2_000,
                     base_delay_ms: 4_000,
                 },
@@ -292,7 +291,6 @@ pub fn user_pubsub_event(s: &mut EngineState, ev: &UserPubSubEvent, now: i64, ou
         }
         EventKind::Notification => s.reconciler.schedule(
             ReconcilePolicy {
-                force_loading: true,
                 min_gap_ms: 2_000,
                 // Same delay as a claim: a finished drop sends both, one fetch is enough.
                 base_delay_ms: 4_000,
@@ -413,7 +411,7 @@ mod tests {
                     } => {
                         channels_fetched(s, game, *request_id, Ok(channels.clone()), now, &mut next)
                     }
-                    Io::FetchInventory { .. } => {
+                    Io::FetchInventory => {
                         let items = s.inventory_items().to_vec();
                         inventory_fetched(s, Ok(bundle(items)), now, &mut next)
                     }
@@ -553,12 +551,7 @@ mod tests {
         assert!(matches!(&out.io[0], Io::ClaimFromEvent { item: Some(i), .. } if i.id == "a"));
         assert_eq!(s.reconciler.deadline(), Some(11_000));
         let out = settle(&mut s, 11_000);
-        assert!(out.io.iter().any(|io| matches!(
-            io,
-            Io::FetchInventory {
-                force_loading: true
-            }
-        )));
+        assert!(out.io.iter().any(|io| matches!(io, Io::FetchInventory)));
 
         let claimed = s.inventory_items()[0].clone();
         let mut out = Settled::default();

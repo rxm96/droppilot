@@ -80,18 +80,6 @@ export type AppApi = {
   };
   stats: {
     get: () => Reply;
-    save: (payload: {
-      totalMinutes?: number;
-      totalClaims?: number;
-      lastReset?: number;
-      claimsByGame?: Record<string, number>;
-    }) => Reply;
-    bump: (payload: {
-      minutes?: number;
-      claims?: number;
-      lastDropTitle?: string;
-      lastGame?: string;
-    }) => Reply;
     reset: () => Reply;
   };
   app: {

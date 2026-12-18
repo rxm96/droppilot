@@ -210,8 +210,8 @@ pub struct EngineState {
 
     // inventory fetch bookkeeping
     pub inventory_fetch_in_flight: bool,
-    /// A fetch requested while one was in flight (`Some(force_loading)`).
-    pub inventory_fetch_queued: Option<bool>,
+    /// A fetch was requested while one was in flight.
+    pub inventory_fetch_queued: bool,
 }
 
 impl EngineState {

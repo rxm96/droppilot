@@ -159,8 +159,6 @@ export function createAppApi(invoke: InvokeFn, listen: ListenFn): AppApi {
     settings,
     stats: {
       get: call("stats/get"),
-      save: call("stats/save"),
-      bump: call("stats/bump"),
       reset: call("stats/reset"),
     },
     app: {

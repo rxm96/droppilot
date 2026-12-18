@@ -302,7 +302,7 @@ impl Runner {
     fn dispatch(&self, io: Io, now: i64) {
         let net = self.io.clone();
         match io {
-            Io::FetchInventory { .. } => {
+            Io::FetchInventory => {
                 self.background(async move { Input::InventoryFetched(net.fetch_inventory().await) })
             }
             Io::FetchChannels {
@@ -572,9 +572,7 @@ mod tests {
         };
         let u = wait_for(&mut updates, has(offline)).await;
         assert!(u.snapshot.is_none());
-        handle.send(Command::RefreshInventory {
-            force_loading: false,
-        });
+        handle.send(Command::RefreshInventory);
         let new_drop = Alert::NewDrops {
             count: 1,
             games: vec!["A".into()],
