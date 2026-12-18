@@ -12,11 +12,16 @@ const WINGS =
   "M534 100L534 258C588 350 715 510 704 654L757 749C808 650 804.8 535 755 455Z" +
   "M265 780L315 738C345 810 400 868 466 900C370 886 305 842 265 780Z" +
   "M735 780L685 738C655 810 600 868 534 900C630 886 695 842 735 780Z";
-const TIP = "M500 355L639 606L500 482L361 606Z";
-const CHEVRON = "M500 482L639 606L735 780L500 586L265 780L361 606Z";
+// Each half of the arrow is drawn on its own, so one side can sit in shade.
+const TIP_LEFT = "M500 355L500 482L361 606Z";
+const TIP_RIGHT = "M500 355L639 606L500 482Z";
+const CHEVRON_LEFT = "M500 482L500 586L265 780L361 606Z";
+const CHEVRON_RIGHT = "M500 482L639 606L735 780L500 586Z";
 
 export const Logo = React.forwardRef<SVGSVGElement, LogoProps>(
   ({ className, size = 16, ...props }, ref) => {
+    // Gradient ids must be unique per instance and safe inside url(#...).
+    const wings = `dp-logo-${React.useId().replace(/[^\w-]/g, "")}`;
     return (
       <svg
         ref={ref}
@@ -29,9 +34,17 @@ export const Logo = React.forwardRef<SVGSVGElement, LogoProps>(
         aria-label="Droppilot"
         {...props}
       >
-        <path d={WINGS} fill="var(--dp-accent)" />
-        <path d={TIP} fill="#00d965" />
-        <path d={CHEVRON} fill="#2355ff" />
+        <defs>
+          <linearGradient id={wings} x1="0" y1="100" x2="0" y2="900" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="var(--dp-accent)" />
+            <stop offset="100%" stopColor="color-mix(in srgb, var(--dp-accent) 60%, black)" />
+          </linearGradient>
+        </defs>
+        <path d={WINGS} fill={`url(#${wings})`} />
+        <path d={TIP_LEFT} fill="#00c462" />
+        <path d={TIP_RIGHT} fill="#00f278" />
+        <path d={CHEVRON_LEFT} fill="#4c42db" />
+        <path d={CHEVRON_RIGHT} fill="#6a72ff" />
       </svg>
     );
   },

@@ -1,7 +1,69 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 800 800" width="256" height="256" role="img" aria-label="DropPilot">
-  <g>
-    <path d="M466 100L466 258C412 350 285 510 296 654L243 749C192 650 195.2 535 245 455ZM534 100L534 258C588 350 715 510 704 654L757 749C808 650 804.8 535 755 455ZM265 780L315 738C345 810 400 868 466 900C370 886 305 842 265 780ZM735 780L685 738C655 810 600 868 534 900C630 886 695 842 735 780Z" fill="#7c1eff" />
-    <path d="M500 355L639 606L500 482L361 606Z" fill="#00d965" />
-    <path d="M500 482L639 606L735 780L500 586L265 780L361 606Z" fill="#2355ff" />
+  <defs>
+    <linearGradient id="left-arm-grad" x1="468" y1="117" x2="290" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7c4dff" />
+      <stop offset="55%" stop-color="#622bd4" />
+      <stop offset="85%" stop-color="#491794" />
+      <stop offset="100%" stop-color="#3c117a" />
+    </linearGradient>
+    <linearGradient id="left-wrap-grad" x1="235" y1="470" x2="275" y2="738" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7a42f4" />
+      <stop offset="45%" stop-color="#672cd8" />
+      <stop offset="100%" stop-color="#4e19a6" />
+    </linearGradient>
+    <linearGradient id="left-tail-grad" x1="295" y1="740" x2="465" y2="883" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#451382" />
+      <stop offset="50%" stop-color="#6026c9" />
+      <stop offset="100%" stop-color="#7c42f5" />
+    </linearGradient>
+    <linearGradient id="right-arm-grad" x1="532" y1="117" x2="710" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7c4dff" />
+      <stop offset="55%" stop-color="#622bd4" />
+      <stop offset="85%" stop-color="#491794" />
+      <stop offset="100%" stop-color="#3c117a" />
+    </linearGradient>
+    <linearGradient id="right-wrap-grad" x1="765" y1="470" x2="725" y2="738" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7a42f4" />
+      <stop offset="45%" stop-color="#672cd8" />
+      <stop offset="100%" stop-color="#4e19a6" />
+    </linearGradient>
+    <linearGradient id="right-tail-grad" x1="705" y1="740" x2="535" y2="883" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#451382" />
+      <stop offset="50%" stop-color="#6026c9" />
+      <stop offset="100%" stop-color="#7c42f5" />
+    </linearGradient>
+    <linearGradient id="green-left-grad" x1="500" y1="362" x2="368" y2="598" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00df6c" />
+      <stop offset="100%" stop-color="#00c462" />
+    </linearGradient>
+    <linearGradient id="green-right-grad" x1="500" y1="362" x2="632" y2="598" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00f278" />
+      <stop offset="100%" stop-color="#00dc6a" />
+    </linearGradient>
+    <linearGradient id="blue-left-grad" x1="500" y1="530" x2="273" y2="767" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4236c6" />
+      <stop offset="100%" stop-color="#5c64f8" />
+    </linearGradient>
+    <linearGradient id="blue-right-grad" x1="500" y1="530" x2="727" y2="767" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4c42db" />
+      <stop offset="100%" stop-color="#6a72ff" />
+    </linearGradient>
+  
+  </defs>
+  <g id="left-ribbon">
+    <path d="M 468 117 L 468 268 C 395 390, 275 550, 304 650 C 268 605, 245 535, 254 470 C 315 365, 395 235, 468 117 Z" fill="url(#left-arm-grad)" />
+    <path d="M 254 470 C 245 535, 268 605, 304 650 L 254 738 C 208 645, 214 545, 254 470 Z" fill="url(#left-wrap-grad)" />
+    <path d="M 273 767 L 322 726 C 350 795, 405 852, 468 883 C 385 865, 310 820, 273 767 Z" fill="url(#left-tail-grad)" />
+  </g>
+  <g id="right-ribbon">
+    <path d="M 532 117 L 532 268 C 605 390, 725 550, 696 650 C 732 605, 755 535, 746 470 C 685 365, 605 235, 532 117 Z" fill="url(#right-arm-grad)" />
+    <path d="M 746 470 C 755 535, 732 605, 696 650 L 746 738 C 792 645, 786 545, 746 470 Z" fill="url(#right-wrap-grad)" />
+    <path d="M 727 767 L 678 726 C 650 795, 595 852, 532 883 C 615 865, 690 820, 727 767 Z" fill="url(#right-tail-grad)" />
+  </g>
+  <g id="center-chevron">
+    <polygon points="500,362 500,482 368,597.5" fill="url(#green-left-grad)" />
+    <polygon points="500,362 632,597.5 500,482" fill="url(#green-right-grad)" />
+    <polygon points="500,482 500,581 273,767 368,597.5" fill="url(#blue-left-grad)" />
+    <polygon points="500,482 632,597.5 727,767 500,581" fill="url(#blue-right-grad)" />
   </g>
 </svg>
