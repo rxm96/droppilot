@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-dark.svg" />
-  <img src="docs/brand/banner-light.svg" width="360" alt="DropPilot" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-dark.png" />
+  <img src="docs/brand/banner-light.png" width="480" alt="DropPilot" />
 </picture>
 
 ### Collect your Twitch Drops without watching a single stream.
