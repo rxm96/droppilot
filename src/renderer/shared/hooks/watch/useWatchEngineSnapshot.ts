@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import type { MutableRefObject } from "react";
 import { DropChannelRestriction, type ChannelAllowlist } from "@renderer/shared/domain/dropDomain";
 import type { ChannelEntry, WatchingState } from "@renderer/shared/types";
 import type { ActiveDropInfo } from "@renderer/shared/hooks/inventory";
@@ -10,7 +9,7 @@ import {
   STALL_STOP_SUPPRESSION_HOLD_MS,
   type WatchEngineState,
 } from "./watchEngine";
-import type { WatchStallTracker } from "./watchStallRecovery";
+import type { WatchStallTracker } from "@renderer/shared/platform/engineStore";
 
 type Params = {
   watchEngineState: WatchEngineState;
@@ -25,8 +24,7 @@ type Params = {
   activeDropInfo: ActiveDropInfo | null;
   canWatchTarget: boolean;
   watching: WatchingState;
-  /** Non-reactive read by design — ref identity is stable; .current is read fresh per recompute. */
-  stallTrackerRef: MutableRefObject<WatchStallTracker | null>;
+  stallTracker: WatchStallTracker | null;
 };
 
 export function useWatchEngineSnapshot({
@@ -42,7 +40,7 @@ export function useWatchEngineSnapshot({
   activeDropInfo,
   canWatchTarget,
   watching,
-  stallTrackerRef,
+  stallTracker,
 }: Params) {
   return useMemo(() => {
     const now = Date.now();
@@ -71,7 +69,6 @@ export function useWatchEngineSnapshot({
     const allowlistedLiveChannels = allowlistRestriction.hasConstraints
       ? channels.filter((channel) => allowlistRestriction.allowsChannel(channel)).length
       : channels.length;
-    const stallTracker = stallTrackerRef.current;
     const noProgressTracker =
       stallTracker && watching
         ? {
@@ -136,7 +133,7 @@ export function useWatchEngineSnapshot({
     channelsRefreshing,
     isInCooldown,
     stalledGameCooldownUntil,
-    stallTrackerRef,
+    stallTracker,
     targetGame,
     watchEngineState.suppressedAt,
     watchEngineState.suppressedTargetGame,

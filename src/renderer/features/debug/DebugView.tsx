@@ -2,7 +2,6 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { useInterval } from "@renderer/shared/hooks/useInterval";
 import { useI18n } from "@renderer/shared/i18n";
 import type { ChannelTrackerStatus } from "@renderer/shared/types";
-import { WATCH_INTERVAL_MS } from "@renderer/shared/hooks/watch/useWatchPing";
 import { Copy } from "@renderer/shared/lib/icons";
 import { Button } from "@renderer/shared/components/ui/button";
 import {
@@ -33,6 +32,9 @@ import { DebugStatusStrip, type DebugStatusCell } from "./DebugStatusStrip";
 import { DebugRuntimePanel, type DebugFact } from "./DebugRuntimePanel";
 import { DebugLogPanel } from "./DebugLogPanel";
 import { DebugAdvancedPanel } from "./DebugAdvancedPanel";
+
+/** The engine pings the watched stream every 20 s (`engine/stall.rs`). */
+const WATCH_INTERVAL_MS = 20_000;
 
 type DebugViewProps = {
   snapshot: Record<string, unknown>;

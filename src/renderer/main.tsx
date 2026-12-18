@@ -2,7 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "@renderer/App";
 import { initTheme, initAccent, initFontPair } from "@renderer/shared/theme";
-import { initDemoShell } from "@renderer/shared/platform/demoShell";
+import { initDemoShell, isDemoShell } from "@renderer/shared/platform/demoShell";
 import { isTauri } from "@renderer/shared/platform/appApi";
 import "./app.css";
 
@@ -37,9 +37,10 @@ const render = (onReady?: () => void) =>
 
 if (isTauri()) {
   void import("@renderer/shared/platform/installAppApi").then(
-    async ({ installAppApi, reportUiReady }) => {
+    async ({ installAppApi, connectEngine, reportUiReady }) => {
       installAppApi();
       await initDemoShell(window.appApi.settings.get);
+      connectEngine(isDemoShell());
       render(reportUiReady);
     },
   );

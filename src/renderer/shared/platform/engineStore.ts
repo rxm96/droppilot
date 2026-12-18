@@ -9,13 +9,26 @@ import type {
   WatchingState,
 } from "@renderer/shared/types";
 import type { WatchEngineState } from "@renderer/shared/hooks/watch/watchEngine";
-import type { WatchStallTracker } from "@renderer/shared/hooks/watch/watchStallRecovery";
 import type { InvokeFn, ListenFn } from "./appApi";
 import { subscribe } from "./appApi";
+
+/** Stall recovery's memory of the watched stream (`engine/stall.rs`). */
+export type WatchStallTracker = {
+  key: string;
+  lastEarnedMinutes: number;
+  lastProgressAt: number;
+  lastActionAt: number;
+  recoveryCount: number;
+  /** Channels already watched during this stall (never switched back to). */
+  triedChannelIds?: string[];
+  /** When recovery last switched channels; starts the new channel's grace period. */
+  lastSwitchAt?: number;
+};
 
 /**
  * The Rust engine's state as the UI sees it (`src-tauri/src/engine/snapshot.rs`).
  * Only state, no derivations: the renderer runs its usual pure functions on it.
+ * In demo mode it holds sample data (`demoEngine.ts`).
  */
 export type EngineSnapshot = {
   inventory: InventoryState;
@@ -104,6 +117,8 @@ type Store = {
   listeners: Set<() => void>;
   noticeHandlers: Set<(notice: EngineNotice) => void>;
   invoke: InvokeFn | null;
+  /** Demo mode: commands change the snapshot here instead of going to Rust. */
+  local: ((snapshot: EngineSnapshot, command: EngineCommand) => EngineSnapshot) | null;
 };
 
 const store: Store = {
@@ -111,6 +126,7 @@ const store: Store = {
   listeners: new Set(),
   noticeHandlers: new Set(),
   invoke: null,
+  local: null,
 };
 
 /**
@@ -142,8 +158,21 @@ export function startEngineStore(invoke: InvokeFn, listen: ListenFn): void {
   );
 }
 
+/**
+ * Demo mode: shows `initial` and applies commands with `apply`, without Rust.
+ * Called once, in place of `startEngineStore`.
+ */
+export function startLocalEngineStore(
+  initial: EngineSnapshot,
+  apply: (snapshot: EngineSnapshot, command: EngineCommand) => EngineSnapshot,
+): void {
+  store.local = apply;
+  setSnapshot(initial);
+}
+
 export function sendEngineCommand(command: EngineCommand): void {
-  void store.invoke?.("engine_command", { payload: command });
+  if (store.local) setSnapshot(store.local(store.snapshot, command));
+  else void store.invoke?.("engine_command", { payload: command });
 }
 
 export function onEngineNotice(handler: (notice: EngineNotice) => void): () => void {
@@ -159,9 +188,4 @@ const getSnapshot = () => store.snapshot;
 
 export function useEngineSnapshot(): EngineSnapshot {
   return useSyncExternalStore(subscribeStore, getSnapshot, getSnapshot);
-}
-
-/** Test hook: feed a snapshot without Tauri. */
-export function __setEngineSnapshotForTests(next: unknown): void {
-  setSnapshot(next);
 }

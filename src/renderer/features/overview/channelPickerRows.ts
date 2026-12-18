@@ -3,7 +3,15 @@
 import type { ChannelAllowlist } from "@renderer/shared/domain/dropDomain";
 import type { ChannelEntry } from "@renderer/shared/types";
 import { normalizeAllowlist } from "@renderer/shared/hooks/watch/channelAllowlist";
-import { sortChannelsByViewers } from "@renderer/shared/hooks/watch/channelEngine";
+
+/** Most viewers first; ties by name. */
+export const sortChannelsByViewers = (channels: ChannelEntry[]): ChannelEntry[] =>
+  [...channels].sort((left, right) => {
+    if (right.viewers !== left.viewers) {
+      return right.viewers - left.viewers;
+    }
+    return left.displayName.localeCompare(right.displayName);
+  });
 
 export type ChannelPickerRow = {
   channel: ChannelEntry;

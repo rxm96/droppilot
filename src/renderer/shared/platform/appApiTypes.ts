@@ -1,20 +1,9 @@
 import type { SettingsSaveData } from "../../../shared/settingsSchema";
-import type { ChannelEntry } from "@renderer/shared/types";
 
 /** Answers are checked where they are used (see `shared/utils/ipc.ts`). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Reply = Promise<any>;
 type Unsubscribe = () => void;
-
-type ChannelsDiffPayload = {
-  game: string;
-  at: number;
-  source: "ws" | "fetch";
-  reason: "snapshot" | "stream-up" | "stream-down" | "viewers";
-  added: ChannelEntry[];
-  removedIds: string[];
-  updated: ChannelEntry[];
-};
 
 type UserPubSubEventFields = {
   dropId?: string;
@@ -24,12 +13,6 @@ type UserPubSubEventFields = {
   notificationType?: string;
 };
 type UserPubSubEventKind = "drop-progress" | "drop-claim" | "notification";
-type UserPubSubEventPayload = UserPubSubEventFields & {
-  kind: UserPubSubEventKind;
-  at: number;
-  topic: string;
-  messageType: string;
-};
 type DebugUserPubSubEmitPayload = UserPubSubEventFields & {
   kind: UserPubSubEventKind;
   messageType?: string;
@@ -54,23 +37,9 @@ export type AppApi = {
   };
   twitch: {
     profile: () => Reply;
-    inventory: () => Reply;
-    campaigns: () => Reply;
-    priorityPlan: (payload: { priorityGames?: string[] }) => Reply;
-    channels: (payload: { game: string }) => Reply;
     trackerStatus: () => Reply;
-    trackerClearChannels: () => Reply;
     userPubSubStatus: () => Reply;
     debugEmitUserPubSubEvent: (payload: DebugUserPubSubEmitPayload) => Reply;
-    watch: (payload: { channelId: string; login: string; streamId?: string }) => Reply;
-    dropProgress: (payload: { channelId: string }) => Reply;
-    claimDrop: (payload: {
-      dropInstanceId?: string;
-      dropId?: string;
-      campaignId?: string;
-    }) => Reply;
-    onChannelsDiff: (handler: (payload: ChannelsDiffPayload) => void) => Unsubscribe;
-    onUserPubSubEvent: (handler: (payload: UserPubSubEventPayload) => void) => Unsubscribe;
   };
   settings: {
     get: () => Reply;

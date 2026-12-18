@@ -72,9 +72,8 @@ latter only when something the app is built from changes). Installers are built 
   `src-tauri/src/app/commands.rs`, register it in `main.rs`, add it to the type in
   `src/renderer/shared/platform/appApiTypes.ts` and map it in `appApi.ts` next to it. The UI
   calls it through `window.appApi.*`.
-- **Watch engine:** its rules live in `src-tauri/src/engine`. Demo mode runs an older React
-  copy in `src/renderer/shared/hooks` on sample data; change it only if demo mode should show
-  the difference.
+- **Watch engine:** its rules live only in `src-tauri/src/engine`. Demo mode runs no engine; it
+  shows sample data from `src/renderer/shared/platform/demoEngine.ts`.
 
 ## Commits & branches
 

@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { ChannelEntry, FilterKey } from "@renderer/shared/types";
+import type { FilterKey } from "@renderer/shared/types";
 import { usePriorityActions } from "@renderer/shared/hooks/priority";
 import { useSettingsActions } from "./useSettingsActions";
 import type { AppUpdateStatus } from "./useAppBootstrap";
@@ -40,13 +40,9 @@ type Params = {
   saveMinimizeToTray: (val: boolean) => Promise<void>;
   saveRefreshIntervals: (minMs: number, maxMs: number) => Promise<void>;
   resetAutomation: () => Promise<void>;
-  setWatchingFromChannel: (channel: ChannelEntry) => void;
-  clearWatching: () => void;
-  setAutoSelectEnabled: (next: boolean) => void;
-  fetchInventory: (opts?: { forceLoading?: boolean }) => Promise<void>;
+  fetchInventory: () => Promise<void>;
   isLinked: boolean;
   markExpired: () => Promise<void>;
-  onManualStartWatching?: (channel: ChannelEntry) => void;
   setUpdateStatus: Dispatch<SetStateAction<AppUpdateStatus>>;
   setFilter: (next: FilterKey) => void;
 };
@@ -84,13 +80,9 @@ export function useAppActions({
   saveMinimizeToTray,
   saveRefreshIntervals,
   resetAutomation,
-  setWatchingFromChannel,
-  clearWatching,
-  setAutoSelectEnabled,
   fetchInventory,
   isLinked,
   markExpired,
-  onManualStartWatching,
   setUpdateStatus,
   setFilter,
 }: Params) {
@@ -98,18 +90,13 @@ export function useAppActions({
     newGame,
     setNewGame,
     priorityGames,
-    setAutoSelectEnabled,
     savePriorityGames,
   });
 
   const watchingActions = useWatchingActions({
-    setWatchingFromChannel,
-    clearWatching,
-    setAutoSelectEnabled,
     fetchInventory,
     isLinked,
     markExpired,
-    onManualStartWatching,
   });
 
   const settingsActions = useSettingsActions({

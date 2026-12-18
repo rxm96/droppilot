@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChannelEntry } from "@renderer/shared/types";
-import { buildChannelPickerRows } from "./channelPickerRows";
+import { buildChannelPickerRows, sortChannelsByViewers } from "./channelPickerRows";
 
 const ch = (id: string, displayName: string, viewers: number): ChannelEntry => ({
   id,
@@ -50,5 +50,17 @@ describe("buildChannelPickerRows", () => {
       query: "  owl ",
     });
     expect(rows.map((r) => r.channel.id)).toEqual(["4"]);
+  });
+});
+
+describe("sortChannelsByViewers", () => {
+  it("orders by viewers descending", () => {
+    const out = sortChannelsByViewers([ch("a", "A", 5), ch("b", "B", 20), ch("c", "C", 10)]);
+    expect(out.map((c) => c.id)).toEqual(["b", "c", "a"]);
+  });
+
+  it("breaks ties by displayName", () => {
+    const out = sortChannelsByViewers([ch("1", "Bravo", 10), ch("2", "Alpha", 10)]);
+    expect(out.map((c) => c.displayName)).toEqual(["Alpha", "Bravo"]);
   });
 });

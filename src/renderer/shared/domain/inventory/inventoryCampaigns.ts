@@ -14,19 +14,6 @@ const isCampaignActive = (startsAt?: string, endsAt?: string, now = Date.now()):
   return true;
 };
 
-export const buildProgressAnchorByDropId = (
-  items: InventoryItem[],
-  at: number,
-): Record<string, number> => {
-  const next: Record<string, number> = {};
-  for (const item of items) {
-    const id = typeof item.id === "string" ? item.id.trim() : "";
-    if (!id) continue;
-    next[id] = at;
-  }
-  return next;
-};
-
 export const buildCampaignsFromInventory = (
   items: InventoryItem[],
   now = Date.now(),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InventoryItem } from "@renderer/shared/types";
-import { canClaimDrop, canEarnDrop, isUpcomingDropStartable } from "./inventoryRules";
+import { canEarnDrop, isUpcomingDropStartable } from "./inventoryRules";
 
 const makeItem = (overrides: Partial<InventoryItem> = {}): InventoryItem => ({
   id: "drop-1",
@@ -121,74 +121,5 @@ describe("fresh linked campaigns", () => {
     expect(canEarnDrop(fresh({ requiredMinutes: 0 }), { category: "upcoming" })).toBe(false);
     expect(canEarnDrop(fresh(), { category: "not-linked" })).toBe(false);
     expect(canEarnDrop(fresh(), { category: "expired" })).toBe(false);
-  });
-});
-
-describe("canClaimDrop", () => {
-  it("rejects fallback claims for sub drops whose subscription is missing", () => {
-    const item = makeItem({
-      requiredMinutes: 0,
-      earnedMinutes: 0,
-      status: "locked",
-      dropInstanceId: undefined,
-      isClaimable: false,
-      blocked: true,
-      blockingReasonHints: ["subscription_required"],
-    });
-    expect(canClaimDrop(item)).toBe(false);
-  });
-
-  it("claims drops without watch time only when Twitch says they are ready", () => {
-    const item = makeItem({ requiredMinutes: 0, earnedMinutes: 0, status: "locked" });
-    expect(canClaimDrop({ ...item, isClaimable: false })).toBe(false);
-    expect(canClaimDrop({ ...item, isClaimable: true })).toBe(true);
-  });
-
-  it("accepts explicit claimable drops when progress is complete", () => {
-    const item = makeItem({
-      status: "progress",
-      earnedMinutes: 60,
-      isClaimable: true,
-    });
-    expect(canClaimDrop(item)).toBe(true);
-  });
-
-  it("accepts fallback claim when only soft blockers are present", () => {
-    const item = makeItem({
-      earnedMinutes: 60,
-      isClaimable: false,
-      blockingReasonHints: ["missing_drop_instance_id", "campaign_allow_disabled"],
-    });
-    expect(canClaimDrop(item)).toBe(true);
-  });
-
-  it("rejects hard blockers, missing claim ids, and closed claim windows", () => {
-    expect(
-      canClaimDrop(
-        makeItem({
-          earnedMinutes: 60,
-          isClaimable: false,
-          blockingReasonHints: ["inventory_state_mismatch"],
-        }),
-      ),
-    ).toBe(false);
-    expect(
-      canClaimDrop(
-        makeItem({
-          earnedMinutes: 60,
-          dropInstanceId: undefined,
-          campaignId: "",
-        }),
-      ),
-    ).toBe(false);
-    expect(
-      canClaimDrop(
-        makeItem({
-          earnedMinutes: 60,
-          endsAt: "2026-01-01T00:00:00Z",
-        }),
-        { now: Date.parse("2026-01-03T12:00:00Z") },
-      ),
-    ).toBe(false);
   });
 });

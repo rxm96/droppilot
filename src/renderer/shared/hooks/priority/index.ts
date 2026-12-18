@@ -1,2 +1,2 @@
 export * from "./usePriorityActions";
-export * from "./usePriorityOrchestration";
+export * from "./priorityRules";

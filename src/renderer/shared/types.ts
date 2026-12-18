@@ -97,16 +97,6 @@ export type ChannelDiff = {
   viewerDeltaById: Record<string, number>;
 };
 
-export type ChannelLiveDiff = {
-  game: string;
-  at: number;
-  source: "ws" | "fetch";
-  reason: "snapshot" | "stream-up" | "stream-down" | "viewers";
-  added: ChannelEntry[];
-  removedIds: string[];
-  updated: ChannelEntry[];
-};
-
 export type PriorityPlan = {
   order: string[];
   availableGames: string[];
@@ -157,18 +147,6 @@ export type UserPubSubStatus = {
   lastErrorMessage?: string;
   events: number;
   currentUserId?: string;
-};
-
-export type UserPubSubEvent = {
-  kind: "drop-progress" | "drop-claim" | "notification";
-  at: number;
-  topic: string;
-  messageType: string;
-  dropId?: string;
-  dropInstanceId?: string;
-  currentProgressMin?: number;
-  requiredProgressMin?: number;
-  notificationType?: string;
 };
 
 export type WatchingState = {

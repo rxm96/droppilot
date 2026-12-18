@@ -1,99 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  useClaimProbe,
-  useDropProgressPoll,
-  useStallRecovery,
-  useStalledGameCooldowns,
-  useWatchEngine,
-  useWatchingController,
-  useWatchingSince,
-  useWatchPing,
-  useWatchSessionMeta,
-  useWatchSuppressionSync,
-  useChannels,
-} from "@renderer/shared/hooks/watch";
-import { useInventory, useInventoryRefresh } from "@renderer/shared/hooks/inventory";
-import { usePriorityOrchestration } from "@renderer/shared/hooks/priority";
-import { isGameInCooldown } from "@renderer/shared/hooks/watch/gameCooldowns";
 import { deriveInventoryChanges } from "@renderer/shared/domain/inventory";
 import { getCategory } from "@renderer/shared/utils";
-import { isDemoShell } from "@renderer/shared/platform/demoShell";
-import { isTauri } from "@renderer/shared/platform/appApi";
 import {
   onEngineNotice,
   sendEngineCommand,
   useEngineSnapshot,
 } from "@renderer/shared/platform/engineStore";
-import type { ClaimStatus, InventoryItem } from "@renderer/shared/types";
-import type { WatchStallTracker } from "@renderer/shared/hooks/watch/watchStallRecovery";
+import type { ClaimStatus, ErrorInfo, InventoryItem } from "@renderer/shared/types";
 import { useStats } from "./useStats";
 
 /**
- * The hooks `useAppModel` gets its engine state from. In demo mode these are the
- * React hooks that run an engine on the sample data. Otherwise the Rust engine runs,
- * so the same hooks only read its snapshot and turn user intents into engine
- * commands; the effect-only hooks do nothing. The choice is fixed per window, so hook order never
- * changes.
+ * Views of the engine snapshot for `useAppModel`. The engine runs in Rust (or is
+ * sample data in demo mode); these hooks only read its state and turn user
+ * intents into engine commands.
  */
-const localEngineHooks = {
-  useWatchEngine,
-  useWatchingController,
-  useWatchSessionMeta,
-  useWatchingSince,
-  useStalledGameCooldowns,
-  useInventory,
-  useInventoryRefresh,
-  useWatchPing,
-  useDropProgressPoll,
-  usePriorityOrchestration,
-  useWatchSuppressionSync,
-  useChannels,
-  useClaimProbe,
-  useStallRecovery,
-  useStats,
-};
 
-type Hooks = typeof localEngineHooks;
-const noop = () => {};
-const noopAsync = async () => {};
 const EMPTY_CHANGES = { added: new Set<string>(), updated: new Set<string>() };
-
-const useBackendWatchEngine: Hooks["useWatchEngine"] = () => {
-  const snap = useEngineSnapshot();
-  return { state: snap.watchEngine, dispatchEvent: noop };
-};
-
-const useBackendWatchingController: Hooks["useWatchingController"] = () => {
-  const snap = useEngineSnapshot();
-  const setWatchingFromChannel = useCallback<
-    ReturnType<Hooks["useWatchingController"]>["setWatchingFromChannel"]
-  >((channel) => sendEngineCommand({ type: "startWatching", channel }), []);
-  return {
-    watching: snap.watching,
-    setWatching: noop,
-    setWatchingFromChannel,
-    clearWatching: noop,
-  };
-};
-
-const useBackendWatchSessionMeta: Hooks["useWatchSessionMeta"] = () => {
-  const snap = useEngineSnapshot();
-  return {
-    lastWatchedChannelIdentity: snap.lastWatchedChannel,
-    watchStartedAt: snap.watchStartedAt,
-  };
-};
-
-const useBackendWatchingSince: Hooks["useWatchingSince"] = () => useEngineSnapshot().watchingSince;
-
-const useBackendStalledGameCooldowns: Hooks["useStalledGameCooldowns"] = () => {
-  const { cooldowns } = useEngineSnapshot();
-  const isInCooldown = useCallback(
-    (rawGame: string, now = Date.now()) => isGameInCooldown(cooldowns, rawGame, now),
-    [cooldowns],
-  );
-  return { cooldowns, setCooldown: noop, clearCooldown: noop, isInCooldown };
-};
 
 /** Items of an inventory state (ready, or an error that kept the last items). */
 export function inventoryItemsOf(snapshotInventory: {
@@ -105,7 +27,19 @@ export function inventoryItemsOf(snapshotInventory: {
     : [];
 }
 
-const useBackendInventory: Hooks["useInventory"] = (isLinked, events, opts) => {
+type InventoryOptions = {
+  isLinked: boolean;
+  allowUnlinkedBadgeEmotes: boolean;
+  allowUnlinkedGames: boolean;
+  onClaimed?: (drop: { title: string; game: string }) => void;
+};
+
+export function useEngineInventory({
+  isLinked,
+  allowUnlinkedBadgeEmotes,
+  allowUnlinkedGames,
+  onClaimed,
+}: InventoryOptions) {
   const snap = useEngineSnapshot();
   const inventory = snap.inventory;
   const inventoryItems = useMemo(
@@ -113,7 +47,7 @@ const useBackendInventory: Hooks["useInventory"] = (isLinked, events, opts) => {
     [inventory],
   );
 
-  // New/updated drops flash briefly, like after a fetch in the React engine.
+  // New/updated drops flash briefly after a fetch.
   const prevItemsRef = useRef<InventoryItem[]>(inventoryItems);
   const [inventoryChanges, setInventoryChanges] = useState(EMPTY_CHANGES);
   useEffect(() => {
@@ -127,7 +61,6 @@ const useBackendInventory: Hooks["useInventory"] = (isLinked, events, opts) => {
 
   // Claims happen in Rust; the window shows the banner and the alert.
   const [claimStatus, setClaimStatus] = useState<ClaimStatus | null>(null);
-  const onClaimed = events?.onClaimed;
   useEffect(
     () =>
       onEngineNotice((notice) => {
@@ -137,21 +70,15 @@ const useBackendInventory: Hooks["useInventory"] = (isLinked, events, opts) => {
     [onClaimed],
   );
 
-  const allowBadges = opts?.allowUnlinkedBadgeEmotes ?? false;
-  const allowGames = opts?.allowUnlinkedGames ?? false;
   const withCategories = useMemo(
     () =>
       inventoryItems.map((item) => ({
         item,
-        category: getCategory(item, isLinked, allowBadges, allowGames),
+        category: getCategory(item, isLinked, allowUnlinkedBadgeEmotes, allowUnlinkedGames),
       })),
-    [inventoryItems, isLinked, allowBadges, allowGames],
+    [inventoryItems, isLinked, allowUnlinkedBadgeEmotes, allowUnlinkedGames],
   );
-  const uniqueGames = useMemo(
-    () => Array.from(new Set(inventoryItems.map((i) => i.game))).sort(),
-    [inventoryItems],
-  );
-  const fetchInventory = useCallback(async (_opts?: { forceLoading?: boolean }) => {
+  const fetchInventory = useCallback(async () => {
     sendEngineCommand({ type: "refreshInventory" });
   }, []);
   const claimNowAll = useCallback(async () => sendEngineCommand({ type: "claimNow" }), []);
@@ -160,25 +87,26 @@ const useBackendInventory: Hooks["useInventory"] = (isLinked, events, opts) => {
     inventory,
     inventoryItems,
     campaigns: snap.campaigns,
-    campaignsLoading: inventory.status === "loading",
     inventoryRefreshing: snap.inventoryRefreshing,
     inventoryChanges,
     inventoryFetchedAt: snap.inventoryFetchedAt,
     fetchInventory,
-    uniqueGames,
-    setInventoryChanges,
-    setInventoryFetchedAt: noop,
     progressAnchorByDropId: snap.progressAnchorByDropId,
     withCategories,
     claimStatus,
     setClaimStatus,
     claimNowAll,
-    pollDropProgressOnce: noopAsync,
-    pollDropProgressIfStale: noopAsync,
-  } as ReturnType<Hooks["useInventory"]>;
+  };
+}
+
+export type InventoryRefreshState = {
+  mode: "watching" | "idle" | null;
+  lastRun: number;
+  nextAt: number;
 };
 
-const useBackendInventoryRefresh: Hooks["useInventoryRefresh"] = () => {
+/** When the engine checks the inventory next. */
+export function useInventoryRefreshInfo(): InventoryRefreshState {
   const snap = useEngineSnapshot();
   return useMemo(
     () => ({
@@ -188,9 +116,16 @@ const useBackendInventoryRefresh: Hooks["useInventoryRefresh"] = () => {
     }),
     [snap.inventoryRefreshNextAt, snap.watching, snap.inventoryFetchedAt],
   );
+}
+
+export type WatchStats = {
+  lastOk: number;
+  lastError: ErrorInfo | null;
+  nextAt: number;
 };
 
-const useBackendWatchPing: Hooks["useWatchPing"] = () => {
+/** The watch pings: last success, last error, next ping. */
+export function useWatchStats(): WatchStats {
   const { watchStats } = useEngineSnapshot();
   return useMemo(
     () => ({
@@ -200,45 +135,28 @@ const useBackendWatchPing: Hooks["useWatchPing"] = () => {
     }),
     [watchStats],
   );
-};
+}
 
-const useBackendPriorityOrchestration: Hooks["usePriorityOrchestration"] = () => {
-  const snap = useEngineSnapshot();
-  return {
-    activeTargetGame: snap.activeTargetGame,
-    setActiveTargetGame: noop,
-    priorityPlan: null,
-    effectivePriorityPlan: null,
-    priorityOrder: [],
-    priorityListPreemptionActive: snap.priorityListPreemptionActive,
-    refreshPriorityPlan: noopAsync,
-  } as unknown as ReturnType<Hooks["usePriorityOrchestration"]>;
-};
-
-const useBackendChannels: Hooks["useChannels"] = () => {
+/** Live channels of the target game. */
+export function useEngineChannels() {
   const { channels } = useEngineSnapshot();
-  return {
-    channels: channels.channels,
-    channelDiff: channels.diff,
-    channelError: channels.error ? { message: channels.error } : null,
-    channelsGame: channels.game,
-    channelsLoading: channels.loading,
-    channelsRefreshing: channels.refreshing,
-    autoSwitch: channels.autoSwitch,
-    fetchChannels: noopAsync,
-  } as unknown as ReturnType<Hooks["useChannels"]>;
-};
-
-const useBackendStallRecovery: Hooks["useStallRecovery"] = () => {
-  const { stallTracker } = useEngineSnapshot();
-  const watchStallTrackerRef = useRef<WatchStallTracker | null>(stallTracker);
-  watchStallTrackerRef.current = stallTracker;
-  return { watchStallTrackerRef };
-};
+  return useMemo(
+    () => ({
+      channels: channels.channels,
+      channelDiff: channels.diff,
+      channelError: channels.error ? { message: channels.error } : null,
+      channelsGame: channels.game,
+      channelsLoading: channels.loading,
+      channelsRefreshing: channels.refreshing,
+      autoSwitch: channels.autoSwitch,
+    }),
+    [channels],
+  );
+}
 
 /** Stats are counted in Rust; the window reloads them when the engine counts. */
-const useBackendStats: Hooks["useStats"] = (options) => {
-  const stats = useStats(options);
+export function useEngineStats(demoMode: boolean) {
+  const stats = useStats({ demoMode });
   const { loadStats } = stats;
   useEffect(
     () =>
@@ -248,32 +166,4 @@ const useBackendStats: Hooks["useStats"] = (options) => {
     [loadStats],
   );
   return stats;
-};
-
-const backendEngineHooks: Hooks = {
-  useWatchEngine: useBackendWatchEngine,
-  useWatchingController: useBackendWatchingController,
-  useWatchSessionMeta: useBackendWatchSessionMeta,
-  useWatchingSince: useBackendWatchingSince,
-  useStalledGameCooldowns: useBackendStalledGameCooldowns,
-  useInventory: useBackendInventory,
-  useInventoryRefresh: useBackendInventoryRefresh,
-  useWatchPing: useBackendWatchPing,
-  useDropProgressPoll: noop,
-  usePriorityOrchestration: useBackendPriorityOrchestration,
-  useWatchSuppressionSync: noop,
-  useChannels: useBackendChannels,
-  useClaimProbe: noop,
-  useStallRecovery: useBackendStallRecovery,
-  useStats: useBackendStats,
-};
-
-/**
- * True when the Rust engine drives; user intents then go to it as commands.
- * Not in a demo window, which runs the React engine on the sample data. Fixed
- * before the first render, so it never changes between renders.
- */
-export const isEngineInBackend = (): boolean => isTauri() && !isDemoShell();
-
-export const pickEngineHooks = (): Hooks =>
-  isEngineInBackend() ? backendEngineHooks : localEngineHooks;
+}

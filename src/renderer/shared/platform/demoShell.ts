@@ -2,9 +2,9 @@ import { useEffect } from "react";
 
 /**
  * Demo mode in the Tauri app. The Rust engine knows no demo data, so a demo
- * window runs the React engine on the sample data while Rust
- * keeps farming for real. Which engine a window uses is fixed for its lifetime
- * (hook order must not change), so switching demo mode reloads the window.
+ * window shows sample data (`demoEngine.ts`) while Rust keeps farming for
+ * real. Which one a window shows is fixed for its lifetime, so switching demo
+ * mode reloads the window.
  */
 let demoShell = false;
 

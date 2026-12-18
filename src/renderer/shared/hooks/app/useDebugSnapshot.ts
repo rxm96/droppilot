@@ -10,8 +10,8 @@ import type {
   UserPubSubStatus,
   WatchingState,
 } from "@renderer/shared/types";
-import type { ActiveDropInfo, InventoryRefreshState } from "@renderer/shared/hooks/inventory";
-import type { WatchStats } from "@renderer/shared/hooks/watch";
+import type { ActiveDropInfo } from "@renderer/shared/hooks/inventory";
+import type { InventoryRefreshState, WatchStats } from "./engineHooks";
 import { getPerfSnapshot } from "@renderer/shared/utils/perfStore";
 
 type Params = {
@@ -42,7 +42,6 @@ type Params = {
   watchStats: WatchStats;
   activeDropInfo: ActiveDropInfo | null;
   activeTargetGame: string;
-  priorityOrder: string[];
   stats: StatsState;
   trackerStatus: ChannelTrackerStatus | null;
   userPubSubStatus: UserPubSubStatus | null;
@@ -76,7 +75,6 @@ export function useDebugSnapshot({
   watchStats,
   activeDropInfo,
   activeTargetGame,
-  priorityOrder,
   stats,
   trackerStatus,
   userPubSubStatus,
@@ -137,7 +135,6 @@ export function useDebugSnapshot({
       activeDropInfo,
       priority: {
         activeTargetGame,
-        order: priorityOrder,
       },
       perf: getPerfSnapshot(),
       stats: stats.status === "ready" ? stats.data : { status: stats.status },
@@ -165,7 +162,6 @@ export function useDebugSnapshot({
       inventoryRefreshing,
       isLinked,
       obeyPriority,
-      priorityOrder,
       profile,
       allowWatching,
       refreshMaxMs,

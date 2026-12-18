@@ -1,15 +1,4 @@
-import type {
-  ChannelEntry,
-  ChannelLiveDiff,
-  ChannelTrackerStatus,
-  CampaignDropSummary,
-  CampaignSummary,
-  InventoryItem,
-  PriorityPlan,
-  StatsData,
-  UserPubSubEvent,
-  UserPubSubStatus,
-} from "@renderer/shared/types";
+import type { ChannelTrackerStatus, StatsData, UserPubSubStatus } from "@renderer/shared/types";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -32,11 +21,6 @@ export type TwitchProfile = {
   email?: string;
 };
 
-export type InventoryBundle = {
-  items: InventoryItem[];
-  campaigns: CampaignSummary[];
-};
-
 const isRecord = (value: unknown): value is UnknownRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -47,18 +31,6 @@ const isFiniteNumber = (value: unknown): value is number =>
 
 const isNullableFiniteNumber = (value: unknown): value is number | null =>
   value === null || isFiniteNumber(value);
-
-const isOptionalString = (value: unknown): value is string | undefined =>
-  value === undefined || isString(value);
-
-const isOptionalFiniteNumber = (value: unknown): value is number | undefined =>
-  value === undefined || isFiniteNumber(value);
-
-const isOptionalBoolean = (value: unknown): value is boolean | undefined =>
-  value === undefined || typeof value === "boolean";
-
-const isStringArray = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === "string");
 
 const isTrackerConnectionStateValue = (value: unknown): boolean =>
   value === "disconnected" || value === "connecting" || value === "connected";
@@ -96,24 +68,9 @@ export const isIpcErrorResponse = (value: unknown): value is IpcErrorResponse =>
 export const isIpcAuthErrorResponse = (value: unknown): value is IpcAuthErrorResponse =>
   isIpcErrorResponse(value) && value.error === "auth";
 
-export const isIpcOkFalseResponse = (
-  value: unknown,
-): value is { ok: false; status?: string; message?: string } =>
-  isRecord(value) && value.ok === false;
-
 export const isTwitchProfile = (value: unknown): value is TwitchProfile => {
   if (!isRecord(value)) return false;
   return isString(value.login) && isString(value.displayName);
-};
-
-export const isPriorityPlan = (value: unknown): value is PriorityPlan => {
-  if (!isRecord(value)) return false;
-  return (
-    isStringArray(value.order) &&
-    isStringArray(value.availableGames) &&
-    isStringArray(value.missingPriority) &&
-    isFiniteNumber(value.totalActiveDrops)
-  );
 };
 
 export const isChannelTrackerStatus = (value: unknown): value is ChannelTrackerStatus => {
@@ -173,108 +130,6 @@ export const isUserPubSubStatus = (value: unknown): value is UserPubSubStatus =>
     (value.currentUserId === undefined || isString(value.currentUserId))
   );
 };
-
-export const isUserPubSubEvent = (value: unknown): value is UserPubSubEvent => {
-  if (!isRecord(value)) return false;
-  const validKind =
-    value.kind === "drop-progress" || value.kind === "drop-claim" || value.kind === "notification";
-  return (
-    validKind &&
-    isFiniteNumber(value.at) &&
-    isString(value.topic) &&
-    isString(value.messageType) &&
-    (value.dropId === undefined || isString(value.dropId)) &&
-    (value.dropInstanceId === undefined || isString(value.dropInstanceId)) &&
-    (value.currentProgressMin === undefined || isFiniteNumber(value.currentProgressMin)) &&
-    (value.requiredProgressMin === undefined || isFiniteNumber(value.requiredProgressMin)) &&
-    (value.notificationType === undefined || isString(value.notificationType))
-  );
-};
-
-export const isChannelEntry = (value: unknown): value is ChannelEntry => {
-  if (!isRecord(value)) return false;
-  return (
-    isString(value.id) &&
-    isString(value.login) &&
-    isString(value.displayName) &&
-    isString(value.title) &&
-    isFiniteNumber(value.viewers) &&
-    isString(value.game)
-  );
-};
-
-export const isChannelLiveDiff = (value: unknown): value is ChannelLiveDiff => {
-  if (!isRecord(value)) return false;
-  const source = value.source;
-  const reason = value.reason;
-  const validSource = source === "ws" || source === "fetch";
-  const validReason =
-    reason === "snapshot" ||
-    reason === "stream-up" ||
-    reason === "stream-down" ||
-    reason === "viewers";
-  return (
-    isString(value.game) &&
-    isFiniteNumber(value.at) &&
-    validSource &&
-    validReason &&
-    isArrayOf(value.added, isChannelEntry) &&
-    isStringArray(value.removedIds) &&
-    isArrayOf(value.updated, isChannelEntry)
-  );
-};
-
-export const isInventoryItem = (value: unknown): value is InventoryItem => {
-  if (!isRecord(value)) return false;
-  const status = value.status;
-  const validStatus = status === "locked" || status === "progress" || status === "claimed";
-  return (
-    isString(value.id) &&
-    isString(value.game) &&
-    isString(value.title) &&
-    isFiniteNumber(value.requiredMinutes) &&
-    isFiniteNumber(value.earnedMinutes) &&
-    validStatus
-  );
-};
-
-const isInventoryStatus = (value: unknown): value is InventoryItem["status"] =>
-  value === "locked" || value === "progress" || value === "claimed";
-
-const isCampaignDropSummary = (value: unknown): value is CampaignDropSummary => {
-  if (!isRecord(value)) return false;
-  return (
-    isString(value.id) &&
-    isOptionalString(value.name) &&
-    isOptionalFiniteNumber(value.requiredMinutes) &&
-    isOptionalFiniteNumber(value.earnedMinutes) &&
-    (value.status === undefined || isInventoryStatus(value.status)) &&
-    isOptionalString(value.imageUrl)
-  );
-};
-
-export const isCampaignSummary = (value: unknown): value is CampaignSummary => {
-  if (!isRecord(value)) return false;
-  return (
-    isString(value.id) &&
-    isString(value.name) &&
-    isString(value.game) &&
-    isOptionalString(value.imageUrl) &&
-    isOptionalString(value.accountLinkUrl) &&
-    (value.drops === undefined || isArrayOf(value.drops, isCampaignDropSummary)) &&
-    isOptionalBoolean(value.isAccountConnected) &&
-    isOptionalString(value.startsAt) &&
-    isOptionalString(value.endsAt) &&
-    isOptionalBoolean(value.isActive) &&
-    isOptionalString(value.status) &&
-    isOptionalBoolean(value.hasUnclaimedDrops)
-  );
-};
-
-export const isInventoryBundle = (value: unknown): value is InventoryBundle =>
-  isRecord(value) &&
-  isArrayOf(value.items, isInventoryItem) &&
-  isArrayOf(value.campaigns, isCampaignSummary);
 
 export const isStatsData = (value: unknown): value is StatsData => {
   if (!isRecord(value)) return false;

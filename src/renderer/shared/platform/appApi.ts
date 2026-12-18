@@ -140,21 +140,9 @@ export function createAppApi(invoke: InvokeFn, listen: ListenFn): AppApi {
     },
     twitch: {
       profile: call("twitch/profile"),
-      inventory: call("twitch/inventory"),
-      campaigns: call("twitch/campaigns"),
-      priorityPlan: call("twitch/priorityPlan"),
-      channels: call("twitch/channels"),
       trackerStatus: call("twitch/trackerStatus"),
-      // Only the React engine of a demo window asks for this; the real tracker
-      // belongs to the Rust engine and must keep its channels.
-      trackerClearChannels: async () => ({ ok: true }),
       userPubSubStatus: call("twitch/userPubSubStatus"),
       debugEmitUserPubSubEvent: call("twitch/debugEmitUserPubSubEvent"),
-      watch: call("twitch/watch"),
-      dropProgress: call("twitch/dropProgress"),
-      claimDrop: call("twitch/claimDrop"),
-      onChannelsDiff: on("twitch/channelsDiff"),
-      onUserPubSubEvent: on("twitch/userPubSubEvent"),
     },
     settings,
     stats: {
