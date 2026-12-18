@@ -32,18 +32,6 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Fixed
 
-- Live drop progress comes back by itself after sleep or a Wi-Fi switch.
-- A short network drop no longer ends the Twitch login.
-- Settings and stats survive a power cut while they are being saved.
-- Campaign start and end times stay right after the PC was asleep.
-- The tray menu follows the app language.
-
-### Removed
-
-- The macOS version. DropPilot is for Windows only now.
-
-### Fixed
-
 - Drops are farmed again when their reward was already handed out by an earlier campaign.
   DropPilot showed them as claimed and skipped them.
 - A channel you picked by hand is still marked as your pick after you open the window from the
@@ -54,6 +42,15 @@ GitHub Release (which the app's update history shows) is built from that section
   and drops are still loading.
 - A failed sign-in now says why and offers to try again.
 - The window no longer shows German for a moment at start when English is set.
+- Live drop progress comes back by itself after sleep or a Wi-Fi switch.
+- A short network drop no longer ends the Twitch login.
+- Settings and stats survive a power cut while they are being saved.
+- Campaign start and end times stay right after the PC was asleep.
+- The tray menu follows the app language.
+
+### Removed
+
+- The macOS version. DropPilot is for Windows only now.
 
 ## [4.2.3] - 2026-12-16
 
