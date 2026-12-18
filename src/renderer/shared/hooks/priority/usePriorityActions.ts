@@ -5,7 +5,6 @@ type Params = {
   newGame: string;
   setNewGame: (val: string) => void;
   priorityGames: string[];
-  setAutoSelectEnabled: (next: boolean) => void;
   savePriorityGames: (list: string[]) => Promise<void>;
 };
 
@@ -24,7 +23,6 @@ export function usePriorityActions({
   newGame,
   setNewGame,
   priorityGames,
-  setAutoSelectEnabled,
   savePriorityGames,
 }: Params) {
   const addGame = useCallback(() => {
@@ -36,9 +34,8 @@ export function usePriorityActions({
     }
     const updated = [...priorityGames, name];
     setNewGame("");
-    setAutoSelectEnabled(true);
     void savePriorityGames(updated);
-  }, [newGame, priorityGames, savePriorityGames, setAutoSelectEnabled, setNewGame]);
+  }, [newGame, priorityGames, savePriorityGames, setNewGame]);
 
   const removeGame = useCallback(
     (name: string) => {
@@ -52,10 +49,9 @@ export function usePriorityActions({
     (activeGame: string, overGame: string) => {
       const updated = reorderPriorityGamesByValue(priorityGames, activeGame, overGame);
       if (updated === priorityGames) return;
-      setAutoSelectEnabled(true);
       void savePriorityGames(updated);
     },
-    [priorityGames, savePriorityGames, setAutoSelectEnabled],
+    [priorityGames, savePriorityGames],
   );
 
   const addGameByName = useCallback(
@@ -63,10 +59,9 @@ export function usePriorityActions({
       const trimmed = name.trim();
       if (!trimmed) return;
       if (priorityGames.includes(trimmed)) return;
-      setAutoSelectEnabled(true);
       void savePriorityGames([...priorityGames, trimmed]);
     },
-    [priorityGames, savePriorityGames, setAutoSelectEnabled],
+    [priorityGames, savePriorityGames],
   );
 
   return {

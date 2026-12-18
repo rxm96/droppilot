@@ -1,7 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { startEngineStore } from "./engineStore";
+import { startEngineStore, startLocalEngineStore } from "./engineStore";
+import { applyDemoCommand, buildDemoSnapshot } from "./demoEngine";
 import { createAppApi, type InvokeFn, type ListenFn } from "./appApi";
+
+const invokeFn: InvokeFn = (command, args) => invoke(command, args);
+const listenFn: ListenFn = (event, handler) => listen(event, (e) => handler(e.payload));
 
 /** Tells Rust the UI is on the page, so it shows the window (hidden until then). */
 export function reportUiReady(): void {
@@ -9,8 +13,16 @@ export function reportUiReady(): void {
 }
 
 export function installAppApi(): void {
-  const invokeFn: InvokeFn = (command, args) => invoke(command, args);
-  const listenFn: ListenFn = (event, handler) => listen(event, (e) => handler(e.payload));
   window.appApi = createAppApi(invokeFn, listenFn);
-  startEngineStore(invokeFn, listenFn);
+}
+
+/** The engine state the window shows: Rust's, or sample data in demo mode. */
+export function connectEngine(demo: boolean): void {
+  if (demo) {
+    startLocalEngineStore(buildDemoSnapshot(Date.now()), (snapshot, command) =>
+      applyDemoCommand(snapshot, command, Date.now()),
+    );
+  } else {
+    startEngineStore(invokeFn, listenFn);
+  }
 }

@@ -50,17 +50,6 @@ export function useStats(options: StatsHookOptions = {}) {
     }
   }, []);
 
-  // Watch minutes and claims are counted in Rust; the demo counts nothing.
-  const bumpStats = useCallback(
-    async (_delta: {
-      minutes?: number;
-      claims?: number;
-      lastDropTitle?: string;
-      lastGame?: string;
-    }) => {},
-    [],
-  );
-
   const resetStats = useCallback(async () => {
     if (demoMode) return;
     try {
@@ -94,7 +83,6 @@ export function useStats(options: StatsHookOptions = {}) {
   return {
     stats,
     loadStats,
-    bumpStats,
     resetStats,
   };
 }

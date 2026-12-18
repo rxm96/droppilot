@@ -21,6 +21,8 @@ GitHub Release (which the app's update history shows) is built from that section
 - The window reacts faster.
 - The download is 3 MB instead of 114 MB.
 - Your login, settings and stats move over by themselves.
+- Demo mode shows a fixed sample state. Pause, resume and switching channels still work in it,
+  but it no longer pretends to farm.
 
 ### Removed
 

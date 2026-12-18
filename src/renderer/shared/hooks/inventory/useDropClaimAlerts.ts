@@ -6,21 +6,16 @@ import type { ActivityEvent } from "@renderer/shared/utils/activityFeed";
 
 type Params = {
   language: Language;
-  bumpStats: (delta: { claims?: number; lastDropTitle?: string; lastGame?: string }) => void;
 };
 
 /** The alerts themselves come from Rust (`src-tauri/src/app/alerts.rs`), except the test one. */
-export function useDropClaimAlerts({ language, bumpStats }: Params) {
-  const handleDropClaimed = useCallback(
-    ({ title, game }: { title: string; game: string }) => {
-      bumpStats({ claims: 1, lastDropTitle: title, lastGame: game });
-      recordActivity({ kind: "drop-claimed", at: Date.now(), title, game } as Omit<
-        Extract<ActivityEvent, { kind: "drop-claimed" }>,
-        "id"
-      >);
-    },
-    [bumpStats],
-  );
+export function useDropClaimAlerts({ language }: Params) {
+  const handleDropClaimed = useCallback(({ title, game }: { title: string; game: string }) => {
+    recordActivity({ kind: "drop-claimed", at: Date.now(), title, game } as Omit<
+      Extract<ActivityEvent, { kind: "drop-claimed" }>,
+      "id"
+    >);
+  }, []);
 
   const handleTestAlert = useCallback(() => {
     void window.appApi?.app?.notify?.({

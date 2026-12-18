@@ -62,7 +62,7 @@ The **watch engine** (auto-select / auto-switch / stall recovery / target suppre
 - Feature folders in `features/` (overview, inventory, priority, stats, settings, debug, …); shared code in `shared/` (hooks, domain logic, UI components, i18n, utils). Code without UI dependencies lives in `src/shared/` (settings schema, release history, error codes).
 - **The UI never talks to the network.** It calls `window.appApi.*`, built in `shared/platform/appApi.ts` (types in `appApiTypes.ts`); every channel is a Tauri command in `src-tauri/src/app/commands.rs`. A new call needs the command, its registration in `main.rs`, the type and the mapping.
 - `shared/platform/engineStore.ts` holds the engine snapshot that Rust pushes. `shared/hooks/app/useAppModel.ts` is the central composition hook that `App.tsx` and the views consume.
-- **Demo mode** is the only place where an engine still runs in React: `shared/hooks/app/engineHooks.ts` picks the hooks in `shared/hooks/{watch,inventory,priority}` on sample data instead of the Rust snapshot. Engine rules are changed in Rust.
+- **Demo mode** runs no engine: `shared/platform/demoEngine.ts` fills the engine store with sample data and applies the overview's commands (pause, resume, pick a channel) to it. `shared/hooks/app/engineHooks.ts` reads the snapshot the same way in both modes. Engine rules live only in Rust.
 
 ### Design system
 

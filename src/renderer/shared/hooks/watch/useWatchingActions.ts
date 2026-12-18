@@ -1,15 +1,10 @@
 import { useCallback, useRef } from "react";
-import type { ChannelEntry } from "@renderer/shared/types";
 import { logWarn } from "@renderer/shared/utils/logger";
 
 type Params = {
-  setWatchingFromChannel: (channel: ChannelEntry) => void;
-  clearWatching: () => void;
-  setAutoSelectEnabled: (next: boolean) => void;
-  fetchInventory: (opts?: { forceLoading?: boolean }) => Promise<void>;
+  fetchInventory: () => Promise<void>;
   isLinked: boolean;
   markExpired: () => Promise<void>;
-  onManualStartWatching?: (channel: ChannelEntry) => void;
 };
 
 export type AuthErrorTracker = { count: number; lastAt: number };
@@ -44,37 +39,14 @@ export const shouldLogoutForAuthError = ({
   return !token || expired || count > maxSoft;
 };
 
-export function useWatchingActions({
-  setWatchingFromChannel,
-  clearWatching,
-  setAutoSelectEnabled,
-  fetchInventory,
-  isLinked,
-  markExpired,
-  onManualStartWatching,
-}: Params) {
+export function useWatchingActions({ fetchInventory, isLinked, markExpired }: Params) {
   const authErrorRef = useRef<AuthErrorTracker>({ count: 0, lastAt: 0 });
   const revalidateInFlightRef = useRef<Promise<unknown> | null>(null);
-
-  const startWatching = useCallback(
-    (ch: ChannelEntry) => {
-      setAutoSelectEnabled(true);
-      onManualStartWatching?.(ch);
-      setWatchingFromChannel(ch);
-    },
-    [onManualStartWatching, setAutoSelectEnabled, setWatchingFromChannel],
-  );
-
-  const stopWatching = useCallback(() => {
-    setAutoSelectEnabled(false);
-    clearWatching();
-  }, [clearWatching, setAutoSelectEnabled]);
 
   const handleAuthError = useCallback(
     (message?: string) => {
       if (!isLinked) return;
       logWarn("auth: invalid", { message });
-      stopWatching();
       const now = Date.now();
       const nextTracker = updateAuthErrorTracker(authErrorRef.current, now, AUTH_ERROR_WINDOW_MS);
       authErrorRef.current = nextTracker;
@@ -129,22 +101,15 @@ export function useWatchingActions({
         });
       })();
     },
-    [isLinked, stopWatching, markExpired],
+    [isLinked, markExpired],
   );
 
   const handleFetchInventory = useCallback(() => {
     void fetchInventory();
   }, [fetchInventory]);
 
-  const handleStopWatching = useCallback(() => {
-    stopWatching();
-  }, [stopWatching]);
-
   return {
-    startWatching,
-    stopWatching,
     handleAuthError,
     handleFetchInventory,
-    handleStopWatching,
   };
 }

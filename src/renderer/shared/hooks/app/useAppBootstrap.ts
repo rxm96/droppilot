@@ -45,10 +45,8 @@ type Params = {
   authStatus: AuthState["status"];
   demoMode: boolean;
   debugEnabled: boolean;
-  autoSelect: boolean;
   view: View;
   setView: (next: View) => void;
-  setAutoSelectEnabled: (next: boolean) => void;
   fetchInventory: FetchInventory;
   forwardAuthError: (message?: string) => void;
 };
@@ -57,10 +55,8 @@ export function useAppBootstrap({
   authStatus,
   demoMode,
   debugEnabled,
-  autoSelect,
   view,
   setView,
-  setAutoSelectEnabled,
   fetchInventory,
   forwardAuthError,
 }: Params) {
@@ -125,10 +121,6 @@ export function useAppBootstrap({
       });
     }
   }, [demoMode, forwardAuthError]);
-
-  useEffect(() => {
-    setAutoSelectEnabled(autoSelect);
-  }, [authStatus, autoSelect, demoMode, setAutoSelectEnabled]);
 
   useEffect(() => {
     setLogCollectionEnabled(debugEnabled);

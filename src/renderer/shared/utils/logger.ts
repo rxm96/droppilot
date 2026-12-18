@@ -56,6 +56,4 @@ const log =
   };
 
 export const logDebug = log("debug");
-export const logInfo = log("info");
 export const logWarn = log("warn");
-export const logError = log("error");

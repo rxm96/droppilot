@@ -5,36 +5,36 @@ import { useAuth } from "./useAuth";
 import { useDropClaimAlerts, useTargetDrops } from "@renderer/shared/hooks/inventory";
 import {
   buildChannelAllowlist,
-  filterCategoriesForOrchestration,
-  canAutoSelectGame,
   selectVisibleTargetGame,
-  shouldForceClearWatchingOnSuppressedTarget,
   useWatchEngineSnapshot,
 } from "@renderer/shared/hooks/watch";
+import { isGameInCooldown } from "@renderer/shared/hooks/watch/gameCooldowns";
 import { useActiveCampaignDebugLog } from "./useActiveCampaignDebugLog";
 import { useActivityFeedWiring } from "./useActivityFeedWiring";
 import { useDebugSnapshot } from "./useDebugSnapshot";
 import { computeFallbackOrder, resolvePriorityGameNames } from "@renderer/shared/hooks/priority";
-import { pickAutoSelectChannel } from "@renderer/shared/hooks/watch/channelEngine";
 import { buildFarmPlan } from "@renderer/shared/domain/farmPlan";
 import { resolveView } from "@renderer/shared/navigation";
 import {
   buildNeedsYouItems,
   resolveAutopilotState,
-  findResumeChannel,
   resolveHeroState,
 } from "@renderer/features/overview/overviewModel";
 import { buildPlanTable } from "@renderer/features/overview/planTable";
 import { useSettingsStore } from "./useSettingsStore";
-import { isEngineInBackend, pickEngineHooks } from "./engineHooks";
+import {
+  useEngineChannels,
+  useEngineInventory,
+  useEngineStats,
+  useInventoryRefreshInfo,
+  useWatchStats,
+} from "./engineHooks";
 import { sendEngineCommand, useEngineSnapshot } from "@renderer/shared/platform/engineStore";
 import { useAccent, useFontPair, useTheme } from "@renderer/shared/theme";
 import { useInterval } from "@renderer/shared/hooks/useInterval";
 import type { ChannelEntry, FilterKey, View } from "@renderer/shared/types";
 
 export function useAppModel() {
-  const engineInBackend = isEngineInBackend();
-  const engineHooks = pickEngineHooks();
   const { auth, startLogin, logout, markExpired } = useAuth();
   const { theme, setTheme } = useTheme();
   const { accent, setAccent } = useAccent();
@@ -119,50 +119,32 @@ export function useAppModel() {
     (next: string) => setViewState(resolveView(next, { debugEnabled })),
     [debugEnabled],
   );
-  // The overview's "switch channel" popover; channels stay tracked while open.
-  const [channelPickerOpen, setChannelPickerOpenLocal] = useState(false);
-  // Tauri: the Rust engine keeps channels tracked while the picker is open.
-  const setChannelPickerOpen = useCallback(
-    (open: boolean) => {
-      setChannelPickerOpenLocal(open);
-      if (engineInBackend) sendEngineCommand({ type: "setChannelPickerOpen", open });
-    },
-    [engineInBackend],
-  );
-  // Engine state from Rust (stays empty in demo mode).
-  const backendSnapshot = useEngineSnapshot();
-  // Channel the user picked in that popover (Rust keeps it; this state is for the
-  // demo). "your pick" shows only while this exact channel is still the one being
-  // watched, so it disappears as soon as the engine switches away (offline, stall
-  // recovery, new target game).
-  const [manualPickChannelId, setManualPickChannelId] = useState<string | null>(null);
-  const { state: watchEngineState, dispatchEvent: dispatchWatchEngineEvent } =
-    engineHooks.useWatchEngine();
-  const [manualWatchOverride, setManualWatchOverride] = useState<{
-    at: number;
-    game: string;
-  } | null>(null);
-  const { watching, setWatchingFromChannel, clearWatching } = engineHooks.useWatchingController();
-  const { lastWatchedChannelIdentity, watchStartedAt } = engineHooks.useWatchSessionMeta(watching);
-  // Engine-watch uptime: stamped when watching starts, kept across channel
-  // switches, cleared on pause/stop. Derived here (not in EnginePanel) so it
-  // survives Overview tab remounts.
-  const watchingSince = engineHooks.useWatchingSince(Boolean(watching));
-  const [localAutoSelectEnabled, setAutoSelectEnabled] = useState<boolean>(true);
-  const autoSelectEnabled = engineInBackend
-    ? backendSnapshot.autoSelectEnabled
-    : localAutoSelectEnabled;
+  // The engine's state: Rust's, or sample data in demo mode.
+  const snap = useEngineSnapshot();
   const {
+    watching,
+    watchEngine: watchEngineState,
     cooldowns: stalledGameCooldownUntil,
-    setCooldown: setStalledGameCooldown,
-    clearCooldown: clearStalledGameCooldown,
-    isInCooldown: isGameInStallCooldown,
-  } = engineHooks.useStalledGameCooldowns();
+    autoSelectEnabled,
+    activeTargetGame,
+    watchStartedAt,
+    watchingSince,
+    stallTracker,
+  } = snap;
+  // The overview's "switch channel" popover; the engine keeps channels tracked while open.
+  const [channelPickerOpen, setChannelPickerOpenLocal] = useState(false);
+  const setChannelPickerOpen = useCallback((open: boolean) => {
+    setChannelPickerOpenLocal(open);
+    sendEngineCommand({ type: "setChannelPickerOpen", open });
+  }, []);
+  const isGameInStallCooldown = useCallback(
+    (rawGame: string, now = Date.now()) => isGameInCooldown(stalledGameCooldownUntil, rawGame, now),
+    [stalledGameCooldownUntil],
+  );
 
   const isLinked = auth.status === "ok";
   const isLinkedOrDemo = isLinked || demoMode;
   const allowWatching = isLinkedOrDemo;
-  const effectiveAuthStatus = demoMode ? "ok" : auth.status;
 
   const authErrorHandlerRef = useRef<(message?: string) => void>(() => {});
   const forwardAuthError = useCallback((message?: string) => {
@@ -174,11 +156,8 @@ export function useAppModel() {
     void window.appApi.openExternal(url);
   }, []);
 
-  const { stats, bumpStats, resetStats } = engineHooks.useStats({ demoMode });
-  const { handleDropClaimed, handleTestAlert } = useDropClaimAlerts({
-    language,
-    bumpStats,
-  });
+  const { stats, resetStats } = useEngineStats(demoMode);
+  const { handleDropClaimed, handleTestAlert } = useDropClaimAlerts({ language });
 
   const {
     inventory,
@@ -193,47 +172,22 @@ export function useAppModel() {
     setClaimStatus,
     withCategories,
     claimNowAll,
-    pollDropProgressOnce,
-    pollDropProgressIfStale,
-  } = engineHooks.useInventory(
-    isLinkedOrDemo,
-    {
-      onClaimed: handleDropClaimed,
-      onAuthError: forwardAuthError,
-    },
-    {
-      autoClaim,
-      demoMode,
-      allowUnlinkedBadgeEmotes: enableBadgesEmotes,
-      allowUnlinkedGames,
-    },
-  );
-
-  const inventoryRefresh = engineHooks.useInventoryRefresh({
-    watching,
-    authStatus: effectiveAuthStatus,
-    refreshMinMs,
-    refreshMaxMs,
-    fetchInventory,
+  } = useEngineInventory({
+    isLinked: isLinkedOrDemo,
+    allowUnlinkedBadgeEmotes: enableBadgesEmotes,
+    allowUnlinkedGames,
+    onClaimed: handleDropClaimed,
   });
-  const watchStats = engineHooks.useWatchPing({ watching, bumpStats, forwardAuthError, demoMode });
-  const stallCheckHeartbeat = watchStats.nextAt;
 
-  engineHooks.useDropProgressPoll({
-    watching,
-    demoMode,
-    pollDropProgressOnce,
-    pollDropProgressIfStale,
-  });
+  const inventoryRefresh = useInventoryRefreshInfo();
+  const watchStats = useWatchStats();
   const { profile, appVersion, updateStatus, setUpdateStatus, trackerStatus, userPubSubStatus } =
     useAppBootstrap({
       authStatus: auth.status,
       demoMode,
       debugEnabled,
-      autoSelect,
       view,
       setView,
-      setAutoSelectEnabled,
       fetchInventory,
       forwardAuthError,
     });
@@ -271,56 +225,20 @@ export function useAppModel() {
     saveMinimizeToTray,
     saveRefreshIntervals,
     resetAutomation,
-    setWatchingFromChannel,
-    clearWatching,
-    setAutoSelectEnabled,
     fetchInventory,
     isLinked,
     markExpired,
-    onManualStartWatching: (channel) => {
-      setManualWatchOverride({ at: Date.now(), game: channel.game });
-    },
     setUpdateStatus,
     setFilter,
   });
 
   authErrorHandlerRef.current = actions.handleAuthError;
-  const stopWatchingForAutomation = useCallback(() => {
-    clearWatching();
-  }, [clearWatching]);
 
   useEffect(() => {
     if (!claimStatus) return;
     const id = window.setTimeout(() => setClaimStatus(null), 8000);
     return () => window.clearTimeout(id);
   }, [claimStatus, setClaimStatus]);
-
-  const stallSuppressedGame =
-    watchEngineState.suppressionReason === "stall-stop"
-      ? watchEngineState.suppressedTargetGame
-      : "";
-  const orchestrationCategories = useMemo(
-    () =>
-      filterCategoriesForOrchestration(withCategories, {
-        suppressedGame: stallSuppressedGame,
-        cooldowns: stalledGameCooldownUntil,
-        now: Date.now(),
-      }),
-    [stallSuppressedGame, stalledGameCooldownUntil, withCategories],
-  );
-
-  const { activeTargetGame, setActiveTargetGame, priorityOrder, priorityListPreemptionActive } =
-    engineHooks.usePriorityOrchestration({
-      demoMode,
-      inventoryStatus: inventory.status,
-      inventoryItems,
-      withCategories: orchestrationCategories,
-      priorityGames,
-      obeyPriority,
-      allowUnlinkedGames,
-      watching,
-      stopWatching: stopWatchingForAutomation,
-    });
 
   const targetGame = selectVisibleTargetGame(watchEngineState, activeTargetGame);
   const displayTargetGame = useMemo(() => {
@@ -331,38 +249,8 @@ export function useAppModel() {
     }
     return "";
   }, [activeTargetGame, targetGame, watchEngineState.suppressionReason]);
-  const shouldClearSuppressedWatching = shouldForceClearWatchingOnSuppressedTarget(
-    watchEngineState,
-    watching?.game ?? "",
-  );
-  const handleStopWatching = actions.handleStopWatching;
-  const startWatching = actions.startWatching;
-  const handleStartWatching = useCallback(
-    (channel: Parameters<typeof startWatching>[0]) => {
-      clearStalledGameCooldown(channel.game, "manual-watch-start");
-      dispatchWatchEngineEvent(
-        { type: "watch/manual_start", watchingGame: channel.game },
-        "manual-watch-start",
-      );
-      startWatching(channel);
-    },
-    [clearStalledGameCooldown, dispatchWatchEngineEvent, startWatching],
-  );
-  const handleStopWatchingWithSuppressedTarget = useCallback(() => {
-    handleStopWatching();
-    dispatchWatchEngineEvent({ type: "watch/stop", activeTargetGame }, "manual-watch-stop");
-  }, [activeTargetGame, dispatchWatchEngineEvent, handleStopWatching]);
 
-  engineHooks.useWatchSuppressionSync({
-    watchEngineState,
-    dispatchWatchEngineEvent,
-    activeTargetGame,
-    watchingGame: watching?.game ?? "",
-    shouldClearSuppressedWatching,
-    clearWatching,
-  });
-
-  const { targetDrops, totalDrops, claimedDrops, activeDropInfo, canWatchTarget } = useTargetDrops({
+  const { totalDrops, claimedDrops, activeDropInfo, canWatchTarget } = useTargetDrops({
     targetGame: displayTargetGame,
     inventoryItems,
     withCategories,
@@ -401,25 +289,7 @@ export function useAppModel() {
     channelsLoading,
     channelsRefreshing,
     autoSwitch,
-    fetchChannels,
-  } = engineHooks.useChannels({
-    targetGame: displayTargetGame,
-    channelPickerOpen,
-    watching,
-    setWatchingFromChannel,
-    clearWatching,
-    autoSelectEnabled,
-    autoSwitchEnabled,
-    forcePrioritySwitch: obeyPriority || priorityListPreemptionActive,
-    allowWatching,
-    canWatchTarget,
-    canAutoSelectTarget: canAutoSelectGame(watchEngineState, displayTargetGame, canWatchTarget),
-    trackerMode: trackerStatus?.mode,
-    demoMode,
-    onAuthError: forwardAuthError,
-    channelAllowlist,
-    manualWatchOverride,
-  });
+  } = useEngineChannels();
 
   useActivityFeedWiring({
     autoSwitch,
@@ -427,45 +297,6 @@ export function useAppModel() {
     inventoryItems,
     lastWatchError: watchStats.lastError,
     watching,
-  });
-
-  engineHooks.useClaimProbe({
-    watching,
-    activeDropInfo,
-    inventoryFetchedAt,
-    lastWatchOk: watchStats.lastOk,
-    fetchInventory,
-  });
-
-  const { watchStallTrackerRef } = engineHooks.useStallRecovery({
-    allowWatching,
-    autoSelectEnabled,
-    watching,
-    targetGame,
-    activeTargetGame,
-    setActiveTargetGame,
-    setAutoSelectEnabled,
-    priorityOrder,
-    orchestrationCategories,
-    allowUnlinkedGames,
-    isInCooldown: isGameInStallCooldown,
-    channels,
-    channelsGame,
-    channelsLoading,
-    channelsRefreshing,
-    channelAllowlist,
-    targetDrops,
-    activeDropInfo,
-    canWatchTarget,
-    lastWatchOk: watchStats.lastOk,
-    stallCheckHeartbeat,
-    watchEngineState,
-    dispatchWatchEngineEvent,
-    setWatchingFromChannel,
-    clearWatching,
-    setCooldown: setStalledGameCooldown,
-    fetchChannels,
-    fetchInventory,
   });
 
   const debugSnapshot = useDebugSnapshot({
@@ -496,7 +327,6 @@ export function useAppModel() {
     watchStats,
     activeDropInfo,
     activeTargetGame,
-    priorityOrder,
     stats,
     trackerStatus,
     userPubSubStatus,
@@ -514,7 +344,7 @@ export function useAppModel() {
     activeDropInfo,
     canWatchTarget,
     watching,
-    stallTrackerRef: watchStallTrackerRef,
+    stallTracker,
   });
 
   // --- Autopilot (nav chip + hero pause/resume) -------------------------
@@ -523,88 +353,25 @@ export function useAppModel() {
     watching: Boolean(watching),
     autoSelectEnabled,
   });
-  const pauseAutopilot = useCallback(() => {
-    setManualPickChannelId(null);
-    if (engineInBackend) {
-      sendEngineCommand({ type: "pause" });
-      return;
-    }
-    handleStopWatchingWithSuppressedTarget();
-  }, [engineInBackend, handleStopWatchingWithSuppressedTarget]);
-  // Resume = the removed Control view's "resume": back to the last watched
-  // channel while it is still live (same start path). If it went offline,
-  // hand over to auto-select instead; the manual_start event lifts the
-  // manual-stop hold on the target, as starting that game by hand would.
-  const resumeAutopilot = useCallback(() => {
-    setManualPickChannelId(null);
-    if (engineInBackend) {
-      sendEngineCommand({ type: "resume" });
-      return;
-    }
-    const resumeChannel = findResumeChannel(channels, lastWatchedChannelIdentity);
-    if (resumeChannel) {
-      handleStartWatching(resumeChannel);
-      return;
-    }
-    setAutoSelectEnabled(true);
-    if (activeTargetGame) {
-      dispatchWatchEngineEvent(
-        { type: "watch/manual_start", watchingGame: activeTargetGame },
-        "manual-resume",
-      );
-    }
-  }, [
-    engineInBackend,
-    activeTargetGame,
-    channels,
-    dispatchWatchEngineEvent,
-    handleStartWatching,
-    lastWatchedChannelIdentity,
-  ]);
   const toggleAutopilot = useCallback(() => {
-    if (autopilotState === "running") pauseAutopilot();
-    else if (autopilotState === "paused") resumeAutopilot();
-  }, [autopilotState, pauseAutopilot, resumeAutopilot]);
+    if (autopilotState === "running") sendEngineCommand({ type: "pause" });
+    else if (autopilotState === "paused") sendEngineCommand({ type: "resume" });
+  }, [autopilotState]);
 
   // --- Switch channel popover --------------------------------------------
-  const pickChannel = useCallback(
-    (channel: ChannelEntry) => {
-      setManualPickChannelId(channel.id);
-      if (engineInBackend) {
-        setChannelPickerOpenLocal(false);
-        sendEngineCommand({ type: "pickChannel", channel });
-        return;
-      }
-      setChannelPickerOpen(false);
-      handleStartWatching(channel);
-    },
-    [engineInBackend, handleStartWatching, setChannelPickerOpen],
-  );
-  const pickedChannelId = engineInBackend
-    ? backendSnapshot.manualPickChannelId
-    : manualPickChannelId;
-  const isManualPick = Boolean(watching && pickedChannelId === watching.id);
-  // "auto": drop the manual-pick override and move to the channel auto-select
-  // itself would start (pickAutoSelectChannel), without a gap in watching.
+  const pickChannel = useCallback((channel: ChannelEntry) => {
+    setChannelPickerOpenLocal(false);
+    sendEngineCommand({ type: "pickChannel", channel });
+  }, []);
+  // "your pick" shows only while this exact channel is still the one being
+  // watched, so it disappears as soon as the engine switches away (offline,
+  // stall recovery, new target game).
+  const isManualPick = Boolean(watching && snap.manualPickChannelId === watching.id);
+  // "auto": drop the manual pick and move to the channel auto-select would start.
   const returnToAuto = useCallback(() => {
-    setManualPickChannelId(null);
-    if (engineInBackend) {
-      setChannelPickerOpenLocal(false);
-      sendEngineCommand({ type: "returnToAuto" });
-      return;
-    }
-    setManualWatchOverride(null);
-    setChannelPickerOpen(false);
-    const autoChannel = pickAutoSelectChannel(channels, channelAllowlist);
-    if (autoChannel && autoChannel.id !== watching?.id) setWatchingFromChannel(autoChannel);
-  }, [
-    engineInBackend,
-    channelAllowlist,
-    channels,
-    setChannelPickerOpen,
-    setWatchingFromChannel,
-    watching?.id,
-  ]);
+    setChannelPickerOpenLocal(false);
+    sendEngineCommand({ type: "returnToAuto" });
+  }, []);
   const watchingChannel = watching
     ? (channels.find(
         (c) => c.id === watching.id || (Boolean(watching.login) && c.login === watching.login),
