@@ -220,18 +220,29 @@ async fn handle_notice(app: &AppHandle, notice: &Notice) {
         }
         Notice::AuthError(message) => {
             let result = state.service.client().revalidate_session().await;
-            if !result.ok() {
-                state.engine.send(Command::SetAuth(AuthStatus::Error));
-            } else {
+            let logged_out = result.is_fatal();
+            if logged_out {
+                sign_out(&state);
+            } else if result.ok() {
                 state.pubsub.notify_session_changed();
+            } else {
+                eprintln!("[auth] session kept, validate failed: {result:?}");
             }
-            Some(json!({"kind": "auth-error", "message": message, "loggedOut": !result.ok()}))
+            Some(json!({"kind": "auth-error", "message": message, "loggedOut": logged_out}))
         }
         _ => None,
     };
     if let Some(payload) = ui {
         let _ = app.emit(NOTICE_EVENT, payload);
     }
+}
+
+/// Forgets the Twitch session (logout, or a session Twitch no longer accepts).
+pub fn sign_out(state: &AppState) {
+    let _ = state.sessions.clear();
+    state.service.reset_user_state();
+    state.pubsub.notify_session_changed();
+    state.engine.send(Command::SetAuth(AuthStatus::Unknown));
 }
 
 pub fn bump_stats(state: &AppState, delta: &stats::StatsDelta) -> Value {
