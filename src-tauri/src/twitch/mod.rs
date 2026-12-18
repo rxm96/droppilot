@@ -36,7 +36,6 @@ async fn live_probe() {
     let sessions = session::SessionStore::new(dir.path());
     let env = profile::ProfileEnv::from_env();
     let client = client::TwitchClient::new(sessions.clone(), env);
-    println!("client id: {}", client.profile().client_id);
     println!("revalidate: {:?}", client.revalidate_session().await);
     let service = Arc::new(service::TwitchService::new(client));
     let me = service.profile().await.expect("profile");

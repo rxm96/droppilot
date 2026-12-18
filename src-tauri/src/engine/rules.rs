@@ -6,7 +6,6 @@ use crate::twitch::utils::InventoryStatus;
 
 const CLAIM_RETRY_MAX_MS: i64 = 30 * 60_000;
 const CLAIM_WINDOW_MS: i64 = 24 * 60 * 60 * 1000;
-const FORCE_FETCH_QUEUE_DEDUPE_MS: i64 = 8_000;
 const SOFT_CLAIM_BLOCKER_REASONS: &[&str] = &[
     "missing_drop_instance_id",
     "account_not_linked",
@@ -216,18 +215,6 @@ pub fn claim_retry_signature(item: &InventoryItem) -> String {
         item.blocking_reason_hints.join("|"),
     ]
     .join("#")
-}
-
-pub fn should_deduplicate_in_flight_force_fetch(
-    now: i64,
-    in_flight_started_at: i64,
-    in_flight_force_loading: bool,
-    next_force_loading: bool,
-) -> bool {
-    if !next_force_loading || !in_flight_force_loading || in_flight_started_at <= 0 {
-        return false;
-    }
-    now - in_flight_started_at < FORCE_FETCH_QUEUE_DEDUPE_MS
 }
 
 #[cfg(test)]
@@ -461,21 +448,5 @@ mod tests {
             ),
             Upcoming
         );
-    }
-
-    #[test]
-    fn retry_delay_and_dedupe() {
-        assert_eq!(claim_retry_delay(1), 90_000);
-        assert_eq!(claim_retry_delay(2), 180_000);
-        assert_eq!(claim_retry_delay(10), 30 * 60_000);
-        assert!(should_deduplicate_in_flight_force_fetch(
-            10_000, 5_000, true, true
-        ));
-        assert!(!should_deduplicate_in_flight_force_fetch(
-            20_000, 5_000, true, true
-        ));
-        assert!(!should_deduplicate_in_flight_force_fetch(
-            10_000, 0, true, true
-        ));
     }
 }

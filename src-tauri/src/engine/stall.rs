@@ -59,8 +59,9 @@ pub enum StallAction {
     RefreshInventory,
 }
 
+#[cfg(test)]
 impl StallAction {
-    /// The TS `kind` string, handy for logs and tests.
+    /// The TS `kind` string, for tests.
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Log { .. } => "log",

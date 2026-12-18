@@ -38,7 +38,6 @@ const CLAIM_PROBE_OVERDUE_MINUTES: f64 = 1.0;
 pub const CLAIM_PROBE_INTERVAL_MS: i64 = 5 * 60_000;
 /// Channel cache window: 10 min with the live tracker, 5 min when polling.
 pub const TRACKER_REFRESH_WINDOW_MS: i64 = 10 * 60_000;
-pub const POLLING_REFRESH_WINDOW_MS: i64 = 5 * 60_000;
 
 /// Network work the runtime performs; results come back as inputs.
 #[derive(Debug, Clone, PartialEq)]
@@ -334,14 +333,6 @@ pub fn should_track_channels(
             || s.settings.auto_switch)
 }
 
-fn refresh_window_ms(polling: bool) -> i64 {
-    if polling {
-        POLLING_REFRESH_WINDOW_MS
-    } else {
-        TRACKER_REFRESH_WINDOW_MS
-    }
-}
-
 /// `fetchChannels`: queues a fetch unless one is in flight or the cache is fresh.
 pub fn fetch_channels(s: &mut EngineState, game: &str, force: bool, now: i64, out: &mut Settled) {
     if !s.is_linked() || game.is_empty() || s.channels.in_flight.iter().any(|g| g == game) {
@@ -354,7 +345,7 @@ pub fn fetch_channels(s: &mut EngineState, game: &str, force: bool, now: i64, ou
             &st.game,
             game,
             now,
-            refresh_window_ms(s.tracker_polling),
+            TRACKER_REFRESH_WINDOW_MS,
         )
     {
         return;

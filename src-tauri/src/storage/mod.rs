@@ -87,6 +87,7 @@ impl JsonStore {
         }
     }
 
+    #[cfg(test)]
     pub fn path(&self) -> &Path {
         &self.primary
     }

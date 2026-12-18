@@ -36,14 +36,6 @@ pub enum TrackerMode {
     Hybrid,
 }
 
-pub fn normalize_tracker_mode(input: Option<&str>) -> TrackerMode {
-    match input.unwrap_or("").trim().to_lowercase().as_str() {
-        "ws" => TrackerMode::Ws,
-        "polling" => TrackerMode::Polling,
-        _ => TrackerMode::Hybrid,
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ConnState {
@@ -354,10 +346,6 @@ impl TrackerCore {
             shards,
             disposed: false,
         }
-    }
-
-    pub fn mode(&self) -> TrackerMode {
-        self.opts.mode
     }
 
     fn uses_ws(&self) -> bool {
@@ -1096,25 +1084,6 @@ impl TrackerCore {
         }
     }
 
-    pub fn dispose(&mut self, out: &mut Vec<Action>) {
-        self.disposed = true;
-        self.fallback_token += 1;
-        self.prune_tokens.clear();
-        self.offline_since.clear();
-        for i in 0..self.shards.len() {
-            let s = &mut self.shards[i];
-            s.reconnect_pending = false;
-            s.subscribed.clear();
-            s.open = false;
-            s.generation += 1;
-            if s.has_socket() {
-                out.push(Action::Close { shard: i });
-            }
-            s.state = Some(ConnState::Disconnected);
-        }
-        self.desired_by_shard.clear();
-    }
-
     pub fn status(&self, now: i64) -> TrackerStatus {
         let mut status = TrackerStatus {
             mode: self.opts.mode,
@@ -1266,10 +1235,6 @@ impl ChannelTracker {
         self.core.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn mode(&self) -> TrackerMode {
-        self.lock().mode()
-    }
-
     pub fn subscribe(&self) -> broadcast::Receiver<DiffEvent> {
         self.diffs.subscribe()
     }
@@ -1294,12 +1259,6 @@ impl ChannelTracker {
     pub fn clear_tracked_channels(&self) {
         let mut out = Vec::new();
         self.lock().clear_tracked_channels(now_ms(), &mut out);
-        self.run(out);
-    }
-
-    pub fn dispose(&self) {
-        let mut out = Vec::new();
-        self.lock().dispose(&mut out);
         self.run(out);
     }
 
@@ -1432,19 +1391,6 @@ mod tests {
             }
         }
         out
-    }
-
-    #[test]
-    fn normalizes_modes() {
-        assert_eq!(normalize_tracker_mode(Some("ws")), TrackerMode::Ws);
-        assert_eq!(normalize_tracker_mode(Some("  WS  ")), TrackerMode::Ws);
-        assert_eq!(
-            normalize_tracker_mode(Some("polling")),
-            TrackerMode::Polling
-        );
-        assert_eq!(normalize_tracker_mode(Some("hybrid")), TrackerMode::Hybrid);
-        assert_eq!(normalize_tracker_mode(Some("x")), TrackerMode::Hybrid);
-        assert_eq!(normalize_tracker_mode(None), TrackerMode::Hybrid);
     }
 
     #[test]

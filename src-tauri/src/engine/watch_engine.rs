@@ -27,7 +27,6 @@ pub struct WatchEngineState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WatchEngineEvent {
-    TargetManualSet,
     WatchManualStart { watching_game: String },
     WatchStop { active_target_game: String, at: i64 },
     WatchStallStop { active_target_game: String, at: i64 },
@@ -53,7 +52,6 @@ fn suppress(state: &mut WatchEngineState, game: &str, reason: SuppressionReason,
 pub fn reduce(state: &WatchEngineState, event: &WatchEngineEvent) -> WatchEngineState {
     let mut next = state.clone();
     match event {
-        WatchEngineEvent::TargetManualSet => clear(&mut next),
         WatchEngineEvent::WatchManualStart { watching_game } => {
             let g = watching_game.trim();
             if !g.is_empty() && g == state.suppressed_target_game {
@@ -206,7 +204,6 @@ mod tests {
             ),
             stop(0)
         );
-        assert_eq!(reduce(&stop(0), &TargetManualSet), init());
     }
 
     #[test]

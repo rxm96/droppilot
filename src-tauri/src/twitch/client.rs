@@ -229,29 +229,9 @@ impl TwitchClient {
         self.sessions.load().ok_or_else(TwitchError::not_logged_in)
     }
 
-    pub fn profile(&self) -> ClientProfile {
-        let session = self.sessions.load();
-        profile_for_session(
-            session.as_ref().and_then(|s| s.client_id.as_deref()),
-            &self.env,
-        )
-    }
-
     /// User agent for unauthenticated stream fetches (playlists, segments).
     pub fn stream_user_agent(&self) -> String {
         self.env.android_user_agent.clone()
-    }
-
-    pub fn access_token(&self) -> Option<String> {
-        self.sessions.load().map(|s| s.access_token)
-    }
-
-    pub fn device_id(&self) -> String {
-        self.state().device_id.clone()
-    }
-
-    pub fn session_id(&self) -> String {
-        self.state().session_id.clone()
     }
 
     /// Forget everything tied to the signed-in account. Call on login/logout so a
@@ -415,11 +395,6 @@ impl TwitchClient {
             st.client_version = v;
         }
         Ok(())
-    }
-
-    pub async fn cookie_header(&self) -> TwitchResult<String> {
-        self.ensure_web_cookies().await?;
-        Ok(self.state().cookie_header.clone())
     }
 
     async fn ensure_web_cookies(&self) -> TwitchResult<()> {
