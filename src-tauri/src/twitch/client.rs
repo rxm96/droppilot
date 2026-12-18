@@ -80,6 +80,18 @@ impl RevalidateResult {
     pub fn ok(&self) -> bool {
         matches!(self, Self::Valid { .. } | Self::Refreshed { .. })
     }
+
+    /// The session is gone for good and the user has to sign in again. `Error`
+    /// (the validate request itself failed) is not: the session is kept.
+    pub fn is_fatal(&self) -> bool {
+        matches!(
+            self,
+            Self::MissingToken
+                | Self::Unauthorized
+                | Self::RefreshUnavailable { .. }
+                | Self::RefreshFailed { .. }
+        )
+    }
 }
 
 #[derive(Default)]
@@ -782,6 +794,22 @@ pub fn header_map(pairs: &[(&str, &str)]) -> reqwest::header::HeaderMap {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_dead_session_is_fatal() {
+        use super::RevalidateResult as R;
+        let valid = R::Valid {
+            expires_at: 1,
+            expires_in: 1,
+            login: None,
+        };
+        assert!(!valid.is_fatal());
+        assert!(!R::Error { message: None }.is_fatal());
+        assert!(R::MissingToken.is_fatal());
+        assert!(R::Unauthorized.is_fatal());
+        assert!(R::RefreshUnavailable { message: None }.is_fatal());
+        assert!(R::RefreshFailed { message: None }.is_fatal());
+    }
+
     use super::*;
 
     fn parts(s: &[&str]) -> Vec<String> {

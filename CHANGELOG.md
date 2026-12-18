@@ -26,6 +26,11 @@ GitHub Release (which the app's update history shows) is built from that section
 
 - The macOS version. DropPilot is for Windows only now.
 
+### Fixed
+
+- When Twitch ends your login, DropPilot says so right away and asks you to sign in again. A
+  short network problem no longer stops farming.
+
 ## [4.2.3] - 2026-12-16
 
 ### Fixed

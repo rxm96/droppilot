@@ -8,7 +8,6 @@ use tauri::{AppHandle, Manager, State};
 
 use super::{bump_stats, engine_settings, now_ms, stats, AppState};
 use crate::engine::commands::Command;
-use crate::engine::state::AuthStatus;
 use crate::twitch::errors::TwitchError;
 use crate::twitch::service::ChannelInfo;
 use crate::twitch::user_pubsub::EventKind;
@@ -174,10 +173,7 @@ pub fn auth_logout(
     if payload.is_some_and(|o| o.forget_web_login) {
         super::login::forget_web_login(&app);
     }
-    let _ = state.sessions.clear();
-    state.service.reset_user_state();
-    state.pubsub.notify_session_changed();
-    state.engine.send(Command::SetAuth(AuthStatus::Unknown));
+    super::sign_out(&state);
     true
 }
 
