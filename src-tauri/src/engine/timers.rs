@@ -218,8 +218,12 @@ pub fn timer_effects(
     }
 }
 
-/// When the runtime should settle next without new input.
-pub fn next_wake(s: &EngineState, d: &Derived) -> Option<i64> {
+/// When the runtime should settle next without new input, after a settle at `now`.
+///
+/// Only times after `now` count. Some deadlines stay in the state once they have
+/// passed (a manual pick, a cooldown, a suppression that holds on): the settle at
+/// `now` has seen them, and waking for them again would spin without a pause.
+pub fn next_wake(s: &EngineState, d: &Derived, now: i64) -> Option<i64> {
     let t = &s.timers;
     let mut wake: Vec<i64> = Vec::new();
     if !t.ping_key.is_empty() && !t.ping_in_flight {
@@ -254,5 +258,5 @@ pub fn next_wake(s: &EngineState, d: &Derived) -> Option<i64> {
     if let Some(o) = &s.manual_override {
         wake.push(o.at + super::channels::MANUAL_PRIORITY_OVERRIDE_MS);
     }
-    wake.into_iter().min()
+    wake.into_iter().filter(|&at| at > now).min()
 }
