@@ -18,7 +18,6 @@ export type TitlebarUpdateState =
   | "unsupported";
 
 export type TitlebarProps = {
-  title?: string;
   theme: TitlebarTheme;
   onThemeToggle: () => void;
 
@@ -43,7 +42,6 @@ const UPDATE_CHIP =
 const UPDATE_DOT = "h-1.5 w-1.5 flex-none rounded-full";
 
 export function Titlebar({
-  title = "droppilot",
   theme,
   onThemeToggle,
   updateStatus,
@@ -99,9 +97,9 @@ export function Titlebar({
     >
       {/* Brand */}
       <div className="flex items-center gap-2">
-        <Logo size={18} />
-        <span className="font-mono text-[11px] font-medium tracking-[0.04em] text-[color:var(--dp-text-dim)]">
-          {title}
+        <Logo size={24} />
+        <span className="text-[14px] font-bold tracking-[-0.01em] text-[color:var(--dp-text)]">
+          Drop<span className="text-[color:var(--dp-accent)]">Pilot</span>
         </span>
       </div>
 

@@ -180,7 +180,6 @@ function AppShell({ model }: { model: Model }) {
       style={{ background: "var(--dp-bg-app)", color: "var(--dp-text)" }}
     >
       <Titlebar
-        title="droppilot"
         theme={titleBarTheme}
         onThemeToggle={toggleTheme}
         updateStatus={titleBarProps.updateStatus}
