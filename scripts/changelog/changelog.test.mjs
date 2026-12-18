@@ -12,6 +12,12 @@ describe("CHANGELOG.md", () => {
     expect(sectionBody(changelog, stable?.[1] ?? "")).not.toBe("");
   });
 
+  // Two pull requests that both add a heading leave it there twice.
+  it("names each kind of change once in the Unreleased notes", () => {
+    const headings = sectionBody(changelog, "Unreleased").match(/^### .+$/gm) ?? [];
+    expect(headings).toEqual([...new Set(headings)]);
+  });
+
   // The app shows the notes as plain text, also versions that cannot strip markup.
   it("has no inline Markdown in the Unreleased notes", () => {
     expect(sectionBody(changelog, "Unreleased")).not.toMatch(/\*\*|`|\]\(/);
