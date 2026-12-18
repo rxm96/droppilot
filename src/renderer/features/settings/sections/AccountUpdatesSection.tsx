@@ -21,8 +21,6 @@ export type AccountUpdatesSectionProps = {
   onLogout: () => void;
   onLogin: () => void;
   version: string;
-  /** Update status, actions and channel exist only in the installed Windows app. */
-  showUpdateCheck?: boolean;
   updateStatus?: UpdateStatus;
   checkUpdates?: () => void;
   downloadUpdate?: () => void;
@@ -80,19 +78,17 @@ export function AccountUpdatesSection(props: AccountUpdatesSectionProps) {
       <SettingRow
         label={t("settings.row.version.label", { version: props.version || "–" })}
         description={
-          props.showUpdateCheck ? (
-            <span
-              className={cn("font-mono text-[11px]", TONE_CLASS[line.tone])}
-              title={state === "error" ? props.updateStatus?.message : undefined}
-            >
-              {t(line.key)}
-              {line.suffix}
-            </span>
-          ) : undefined
+          <span
+            className={cn("font-mono text-[11px]", TONE_CLASS[line.tone])}
+            title={state === "error" ? props.updateStatus?.message : undefined}
+          >
+            {t(line.key)}
+            {line.suffix}
+          </span>
         }
         control={
           <>
-            {props.showUpdateCheck && props.checkUpdates && (
+            {props.checkUpdates && (
               <Button
                 variant="dp-outline"
                 size="dp-md"
@@ -102,12 +98,12 @@ export function AccountUpdatesSection(props: AccountUpdatesSectionProps) {
                 {t("settings.button.check")}
               </Button>
             )}
-            {props.showUpdateCheck && props.downloadUpdate && state === "available" && (
+            {props.downloadUpdate && state === "available" && (
               <Button variant="dp-primary" size="dp-md" onClick={props.downloadUpdate}>
                 {t("settings.button.download")}
               </Button>
             )}
-            {props.showUpdateCheck && props.installUpdate && state === "downloaded" && (
+            {props.installUpdate && state === "downloaded" && (
               <Button variant="dp-primary" size="dp-md" onClick={props.installUpdate}>
                 {t("settings.button.installRestart")}
               </Button>
@@ -128,23 +124,21 @@ export function AccountUpdatesSection(props: AccountUpdatesSectionProps) {
         <div id={changelogId}>{changelogOpen && <ReleaseHistory />}</div>
       </SettingRow>
 
-      {props.showUpdateCheck && (
-        <SettingRow
-          label={t("settings.updateChannel")}
-          description={t("settings.row.updateChannel.description")}
-          control={
-            <ChoiceButtons
-              value={props.updateChannel}
-              onChange={props.setUpdateChannel}
-              ariaLabel={t("settings.aria.updateChannel")}
-              options={[
-                { value: "stable", label: t("settings.updateChannel.stable") },
-                { value: "preview", label: t("settings.updateChannel.preview") },
-              ]}
-            />
-          }
-        />
-      )}
+      <SettingRow
+        label={t("settings.updateChannel")}
+        description={t("settings.row.updateChannel.description")}
+        control={
+          <ChoiceButtons
+            value={props.updateChannel}
+            onChange={props.setUpdateChannel}
+            ariaLabel={t("settings.aria.updateChannel")}
+            options={[
+              { value: "stable", label: t("settings.updateChannel.stable") },
+              { value: "preview", label: t("settings.updateChannel.preview") },
+            ]}
+          />
+        }
+      />
     </SettingsPanel>
   );
 }

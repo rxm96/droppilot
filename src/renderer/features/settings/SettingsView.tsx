@@ -97,8 +97,6 @@ type SettingsProps = {
   importSettings: () => void;
   settingsInfo?: string | null;
   settingsError?: string | null;
-  showUpdateCheck?: boolean;
-  showAutoStart?: boolean;
   checkUpdates?: () => void;
   downloadUpdate?: () => void;
   installUpdate?: () => void;
@@ -122,8 +120,7 @@ function findScrollParent(el: HTMLElement): HTMLElement | null {
 
 /** One scrolling settings page with a left index of its six sections. */
 export function SettingsView(props: SettingsProps) {
-  const showApp = !!props.showAutoStart;
-  const sections = React.useMemo(() => settingsSections({ showApp }), [showApp]);
+  const sections = React.useMemo(() => settingsSections(), []);
   const idOf = React.useMemo(
     () =>
       Object.fromEntries(sections.map((s) => [s.key, s.id])) as Record<SettingsSectionKey, string>,
@@ -240,17 +237,15 @@ export function SettingsView(props: SettingsProps) {
           language={props.language}
           setLanguage={props.setLanguage}
         />
-        {showApp && (
-          <AppSection
-            id={idOf.app}
-            autoStart={props.autoStart}
-            setAutoStart={props.setAutoStart}
-            closeToTray={props.closeToTray}
-            setCloseToTray={props.setCloseToTray}
-            minimizeToTray={props.minimizeToTray}
-            setMinimizeToTray={props.setMinimizeToTray}
-          />
-        )}
+        <AppSection
+          id={idOf.app}
+          autoStart={props.autoStart}
+          setAutoStart={props.setAutoStart}
+          closeToTray={props.closeToTray}
+          setCloseToTray={props.setCloseToTray}
+          minimizeToTray={props.minimizeToTray}
+          setMinimizeToTray={props.setMinimizeToTray}
+        />
         <AccountUpdatesSection
           id={idOf.account}
           isLinked={props.isLinked}
@@ -259,7 +254,6 @@ export function SettingsView(props: SettingsProps) {
           onLogout={props.onLogout}
           onLogin={props.onLogin}
           version={props.version}
-          showUpdateCheck={props.showUpdateCheck}
           updateStatus={props.updateStatus}
           checkUpdates={props.checkUpdates}
           downloadUpdate={props.downloadUpdate}

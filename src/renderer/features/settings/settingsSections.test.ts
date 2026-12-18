@@ -3,7 +3,7 @@ import { pickActiveSection, settingsSections } from "./settingsSections";
 
 describe("settingsSections", () => {
   it("lists the six sections in order", () => {
-    expect(settingsSections({ showApp: true }).map((s) => s.key)).toEqual([
+    expect(settingsSections().map((s) => s.key)).toEqual([
       "autopilot",
       "notifications",
       "appearance",
@@ -14,14 +14,9 @@ describe("settingsSections", () => {
   });
 
   it("gives every section a unique anchor id", () => {
-    const ids = settingsSections({ showApp: true }).map((s) => s.id);
+    const ids = settingsSections().map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.every((id) => id.startsWith("settings-"))).toBe(true);
-  });
-
-  it("leaves out app when the platform has no app options", () => {
-    expect(settingsSections({ showApp: false }).map((s) => s.key)).not.toContain("app");
-    expect(settingsSections({ showApp: false })).toHaveLength(5);
   });
 });
 

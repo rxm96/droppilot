@@ -22,8 +22,8 @@ const ORDER: SettingsSectionKey[] = [
  * The sections shown on this platform. `app` (start at login, tray) only has
  * options on Windows, so it is left out elsewhere — as it was before.
  */
-export function settingsSections({ showApp }: { showApp: boolean }): SettingsSection[] {
-  return ORDER.filter((key) => showApp || key !== "app").map((key) => ({
+export function settingsSections(): SettingsSection[] {
+  return ORDER.map((key) => ({
     key,
     id: `settings-${key}`,
   }));

@@ -28,6 +28,8 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Fixed
 
+- A channel you picked by hand is still marked as your pick after you open the window from the
+  tray.
 - When Twitch ends your login, DropPilot says so right away and asks you to sign in again. A
   short network problem no longer stops farming.
 

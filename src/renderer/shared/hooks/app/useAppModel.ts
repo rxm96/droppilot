@@ -131,9 +131,10 @@ export function useAppModel() {
   );
   // Engine state from Rust (stays empty in demo mode).
   const backendSnapshot = useEngineSnapshot();
-  // Channel the user picked in that popover. "your pick" shows only while this
-  // exact channel is still the one being watched, so it disappears as soon as
-  // the engine switches away (offline, stall recovery, new target game).
+  // Channel the user picked in that popover (Rust keeps it; this state is for the
+  // demo). "your pick" shows only while this exact channel is still the one being
+  // watched, so it disappears as soon as the engine switches away (offline, stall
+  // recovery, new target game).
   const [manualPickChannelId, setManualPickChannelId] = useState<string | null>(null);
   const { state: watchEngineState, dispatchEvent: dispatchWatchEngineEvent } =
     engineHooks.useWatchEngine();
@@ -162,10 +163,6 @@ export function useAppModel() {
   const isLinkedOrDemo = isLinked || demoMode;
   const allowWatching = isLinkedOrDemo;
   const effectiveAuthStatus = demoMode ? "ok" : auth.status;
-  const isWindows = useMemo(
-    () => typeof navigator !== "undefined" && /win/i.test(navigator.platform),
-    [],
-  );
 
   const authErrorHandlerRef = useRef<(message?: string) => void>(() => {});
   const forwardAuthError = useCallback((message?: string) => {
@@ -174,20 +171,7 @@ export function useAppModel() {
   const openAccountLink = useCallback((rawUrl?: string) => {
     const fallbackUrl = "https://www.twitch.tv/settings/connections";
     const url = typeof rawUrl === "string" && rawUrl.trim() ? rawUrl.trim() : fallbackUrl;
-    try {
-      const maybeApi = (globalThis as { appApi?: unknown }).appApi;
-      const maybeOpenExternal =
-        maybeApi && typeof maybeApi === "object"
-          ? (maybeApi as { openExternal?: unknown }).openExternal
-          : undefined;
-      if (typeof maybeOpenExternal === "function") {
-        void maybeOpenExternal(url);
-        return;
-      }
-    } catch {
-      // Fallback below.
-    }
-    globalThis.open(url, "_blank", "noopener,noreferrer");
+    void window.appApi.openExternal(url);
   }, []);
 
   const { stats, bumpStats, resetStats } = engineHooks.useStats({ demoMode });
@@ -596,7 +580,10 @@ export function useAppModel() {
     },
     [engineInBackend, handleStartWatching, setChannelPickerOpen],
   );
-  const isManualPick = Boolean(watching && manualPickChannelId === watching.id);
+  const pickedChannelId = engineInBackend
+    ? backendSnapshot.manualPickChannelId
+    : manualPickChannelId;
+  const isManualPick = Boolean(watching && pickedChannelId === watching.id);
   // "auto": drop the manual-pick override and move to the channel auto-select
   // itself would start (pickAutoSelectChannel), without a gap in watching.
   const returnToAuto = useCallback(() => {
@@ -934,8 +921,6 @@ export function useAppModel() {
     importSettings,
     settingsInfo,
     settingsError,
-    showUpdateCheck: isWindows,
-    showAutoStart: isWindows,
     updateStatus,
     checkUpdates: actions.handleCheckUpdates,
     downloadUpdate: actions.handleDownloadUpdate,

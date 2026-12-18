@@ -1,7 +1,6 @@
 import * as React from "react";
 import { Button } from "@renderer/shared/components/ui/button";
 import { Input } from "@renderer/shared/components/ui/input";
-import { buildDiscordPayload } from "@renderer/shared/domain/alerts/discordPayload";
 import { useI18n } from "@renderer/shared/i18n";
 import { SettingRow } from "../SettingRow";
 import { SettingsPanel } from "../SettingsPanel";
@@ -54,12 +53,18 @@ export function NotificationsSection(props: NotificationsSectionProps) {
       setTestStatus(t("settings.webhook.testNoUrl"));
       return;
     }
-    const body = buildDiscordPayload({
-      type: "drop-claimed",
-      title: t("alerts.title.test"),
-      body: t("alerts.body.test"),
-      timestampIso: new Date().toISOString(),
-    });
+    // Same shape as the real alerts (`discord_body` in src-tauri/src/app/alerts.rs).
+    const body = {
+      username: "DropPilot",
+      embeds: [
+        {
+          title: t("alerts.title.test"),
+          description: t("alerts.body.test"),
+          color: 0x2ecc71,
+          timestamp: new Date().toISOString(),
+        },
+      ],
+    };
     setTestSending(true);
     try {
       const res = await window.appApi.webhook.send(props.webhookUrl, body);

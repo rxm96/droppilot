@@ -3,13 +3,6 @@
 
 import type { Language } from "@renderer/shared/i18n";
 
-export function formatHourMinute(totalMinutes: number): string {
-  const safe = Math.max(0, Math.round(totalMinutes));
-  const h = Math.floor(safe / 60);
-  const m = safe % 60;
-  return `${h}h ${pad(m)}m`;
-}
-
 /**
  * The hero's "% complete" is about the active drop only. With nothing being
  * watched there is no such number, so return null rather than letting callers
