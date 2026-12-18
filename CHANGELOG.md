@@ -14,6 +14,7 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Changed
 
+- DropPilot has a new logo, in the app, the taskbar, the tray and the installer.
 - DropPilot is rewritten in Rust. It looks the same, but the part that does the work is completely
   new, and it no longer needs Electron.
 - Far less memory: about 15 to 30 MB in the tray instead of almost 400 MB.
