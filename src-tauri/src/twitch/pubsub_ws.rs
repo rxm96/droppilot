@@ -3,9 +3,13 @@
 //! dropping it closes the socket (and no `Closed` event is reported then,
 //! because the caller already forgot this socket).
 
+use std::time::Duration;
+
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum SocketEvent {
@@ -21,10 +25,18 @@ where
 {
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     tokio::spawn(async move {
-        let mut ws = match tokio_tungstenite::connect_async(url.as_str()).await {
-            Ok((ws, _)) => ws,
-            Err(err) => {
+        // A stalled TLS or upgrade handshake must not leave the caller stuck
+        // in "connecting": time out and report the socket as closed.
+        let connect = tokio_tungstenite::connect_async(url.as_str());
+        let mut ws = match tokio::time::timeout(CONNECT_TIMEOUT, connect).await {
+            Ok(Ok((ws, _))) => ws,
+            Ok(Err(err)) => {
                 on_event(SocketEvent::Error(err.to_string()));
+                on_event(SocketEvent::Closed);
+                return;
+            }
+            Err(_) => {
+                on_event(SocketEvent::Error("connect timed out".into()));
                 on_event(SocketEvent::Closed);
                 return;
             }

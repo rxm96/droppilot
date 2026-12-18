@@ -96,7 +96,11 @@ pub fn start(app: AppHandle, dir: &Path) -> AppState {
     let client = TwitchClient::new(sessions.clone(), ProfileEnv::from_env());
     let service = Arc::new(TwitchService::new(client));
     let tracker = ChannelTracker::new(service.clone(), TrackerOptions::default());
-    let pubsub = UserPubSub::start(sessions.clone(), reqwest::Client::new(), Default::default());
+    let pubsub = UserPubSub::start(
+        sessions.clone(),
+        service.client().http().clone(),
+        Default::default(),
+    );
 
     let live = LiveIo {
         service: service.clone(),
@@ -107,7 +111,7 @@ pub fn start(app: AppHandle, dir: &Path) -> AppState {
         EngineState::new(engine_settings(&settings)),
         Arc::new(live),
         sources,
-        runtime::tokio_clock(),
+        runtime::system_clock(),
     );
     if sessions
         .load()

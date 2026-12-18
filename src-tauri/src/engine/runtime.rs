@@ -49,7 +49,14 @@ pub trait EngineIo: Send + Sync + 'static {
 /// Milliseconds since the Unix epoch (a clock tests can replace).
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
+/// The real wall clock. It follows clock changes and time spent in sleep,
+/// which matters for campaign start and end times.
+pub fn system_clock() -> Clock {
+    Arc::new(|| chrono::Utc::now().timestamp_millis())
+}
+
 /// Wall clock that follows tokio's clock, so tests with paused time can skip ahead.
+#[cfg(test)]
 pub fn tokio_clock() -> Clock {
     let start = tokio::time::Instant::now();
     let base = chrono::Utc::now().timestamp_millis();
