@@ -23,21 +23,3 @@ export const STALL_STOP_SUPPRESSION_HOLD_MS = 60_000;
  * campaign appears via inventory refresh while the app is idle).
  */
 export const MANUAL_STOP_SUPPRESSION_HOLD_MS = 120_000;
-
-const normalize = (value: string | null | undefined): string => String(value ?? "").trim();
-
-export const selectIsTargetSuppressed = (
-  state: WatchEngineState,
-  activeTargetGame: string,
-): boolean => {
-  const target = normalize(activeTargetGame);
-  return Boolean(state.suppressedTargetGame && target && state.suppressedTargetGame === target);
-};
-
-export const selectVisibleTargetGame = (
-  state: WatchEngineState,
-  activeTargetGame: string,
-): string => {
-  // Hidden target is represented as an empty string for downstream hooks/components.
-  return selectIsTargetSuppressed(state, activeTargetGame) ? "" : normalize(activeTargetGame);
-};

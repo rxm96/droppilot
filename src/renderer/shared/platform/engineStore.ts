@@ -9,6 +9,7 @@ import type {
   WatchingState,
 } from "@renderer/shared/types";
 import type { WatchEngineState } from "@renderer/shared/hooks/watch/watchEngine";
+import type { ChannelAllowlist } from "@renderer/shared/domain/dropDomain";
 import type { InvokeFn, ListenFn } from "./appApi";
 import { subscribe } from "./appApi";
 
@@ -47,6 +48,12 @@ export type EngineSnapshot = {
   manualPickChannelId: string | null;
   channelPickerOpen: boolean;
   activeTargetGame: string;
+  /** The target after suppression ("" while it is suppressed). */
+  targetGame: string;
+  /** The game whose channels and drops are shown (keeps a manually stopped one). */
+  displayTargetGame: string;
+  /** Channels the target's drops are limited to; null: any channel. */
+  channelAllowlist: ChannelAllowlist | null;
   priorityListPreemptionActive: boolean;
   channels: {
     channels: ChannelEntry[];
@@ -97,6 +104,9 @@ export const EMPTY_SNAPSHOT: EngineSnapshot = {
   manualPickChannelId: null,
   channelPickerOpen: false,
   activeTargetGame: "",
+  targetGame: "",
+  displayTargetGame: "",
+  channelAllowlist: null,
   priorityListPreemptionActive: false,
   channels: {
     channels: [],

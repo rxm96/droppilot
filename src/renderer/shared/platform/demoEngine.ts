@@ -46,6 +46,8 @@ export function buildDemoSnapshot(now: number): EngineSnapshot {
     watchingSince: first ? now : null,
     lastWatchedChannel: first ? { id: first.id, login: first.login } : null,
     activeTargetGame: target,
+    targetGame: target,
+    displayTargetGame: target,
     channels: { ...EMPTY_SNAPSHOT.channels, channels, game: target },
     watchStats: { lastOk: now, lastError: null, nextAt: now + WATCH_PING_MS },
   };

@@ -3,11 +3,7 @@ import { useAppActions } from "./useAppActions";
 import { useAppBootstrap } from "./useAppBootstrap";
 import { useAuth } from "./useAuth";
 import { useDropClaimAlerts, useTargetDrops } from "@renderer/shared/hooks/inventory";
-import {
-  buildChannelAllowlist,
-  selectVisibleTargetGame,
-  useWatchEngineSnapshot,
-} from "@renderer/shared/hooks/watch";
+import { useWatchEngineSnapshot } from "@renderer/shared/hooks/watch";
 import { isGameInCooldown } from "@renderer/shared/hooks/watch/gameCooldowns";
 import { useActiveCampaignDebugLog } from "./useActiveCampaignDebugLog";
 import { useActivityFeedWiring } from "./useActivityFeedWiring";
@@ -88,6 +84,9 @@ export function useAppModel() {
     cooldowns: stalledGameCooldownUntil,
     autoSelectEnabled,
     activeTargetGame,
+    targetGame,
+    displayTargetGame,
+    channelAllowlist,
     watchStartedAt,
     watchingSince,
     stallTracker,
@@ -172,16 +171,6 @@ export function useAppModel() {
     return () => window.clearTimeout(id);
   }, [claimStatus, setClaimStatus]);
 
-  const targetGame = selectVisibleTargetGame(watchEngineState, activeTargetGame);
-  const displayTargetGame = useMemo(() => {
-    const visibleTarget = targetGame.trim();
-    if (visibleTarget) return visibleTarget;
-    if (watchEngineState.suppressionReason === "manual-stop") {
-      return activeTargetGame.trim();
-    }
-    return "";
-  }, [activeTargetGame, targetGame, watchEngineState.suppressionReason]);
-
   const { totalDrops, claimedDrops, activeDropInfo, canWatchTarget } = useTargetDrops({
     targetGame: displayTargetGame,
     inventoryItems,
@@ -202,16 +191,6 @@ export function useAppModel() {
     targetGame,
     watching,
   });
-
-  const channelAllowlist = useMemo(
-    () =>
-      buildChannelAllowlist({
-        targetGame: displayTargetGame,
-        withCategories,
-        allowUpcoming: allowUnlinkedGames,
-      }),
-    [allowUnlinkedGames, displayTargetGame, withCategories],
-  );
 
   const {
     channels,
