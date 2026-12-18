@@ -18,7 +18,6 @@ use crate::twitch::utils::InventoryStatus;
 pub enum InventoryState {
     #[default]
     Idle,
-    Loading,
     Ready {
         items: Vec<InventoryItem>,
     },
@@ -383,10 +382,6 @@ impl PubSubReconciler {
         *self = Self::default();
     }
 
-    pub fn clear_scheduled(&mut self) {
-        self.deadline = None;
-    }
-
     /// Keeps drop progress monotonic per drop.
     pub fn should_apply_progress(&mut self, drop_id: &str, progress: f64) -> bool {
         let id = drop_id.trim();
@@ -501,29 +496,10 @@ pub fn reconcile_fetched_items(
         .collect()
 }
 
-pub fn elapsed_whole_minutes(from_ms: i64, to_ms: i64) -> i64 {
-    ((to_ms - from_ms).max(0)) / 60_000
-}
-
 /// New total earned minutes and the growth since the previous total (0 on the first fetch).
 pub fn minutes_update(previous_total: Option<f64>, items: &[InventoryItem]) -> (f64, f64) {
     let total = total_earned_minutes(items);
     (total, previous_total.map_or(0.0, |p| (total - p).max(0.0)))
-}
-
-/// Drops that are claimed now but were not claimed before.
-pub fn newly_claimed_items<'a>(
-    previous: &[InventoryItem],
-    next: &'a [InventoryItem],
-) -> Vec<&'a InventoryItem> {
-    let prev: HashMap<&str, InventoryStatus> =
-        previous.iter().map(|i| (i.id.as_str(), i.status)).collect();
-    next.iter()
-        .filter(|i| {
-            i.status == InventoryStatus::Claimed
-                && prev.get(i.id.as_str()) != Some(&InventoryStatus::Claimed)
-        })
-        .collect()
 }
 
 /// Every drop's progress anchor set to `at` (after a full fetch).
@@ -730,37 +706,6 @@ mod tests {
         r.reset();
         assert_eq!(r.take_due(200), None);
         assert!(r.should_apply_progress("drop-1", 3.0));
-    }
-
-    #[test]
-    fn whole_minutes_and_totals() {
-        assert_eq!(elapsed_whole_minutes(0, 119_999), 1);
-        assert_eq!(elapsed_whole_minutes(10_000, 0), 0);
-        let items = vec![
-            item(json!({"earnedMinutes": 10})),
-            item(json!({"id": "b", "earnedMinutes": 5})),
-        ];
-        assert_eq!(minutes_update(None, &items), (15.0, 0.0));
-        assert_eq!(minutes_update(Some(12.0), &items), (15.0, 3.0));
-        assert_eq!(minutes_update(Some(20.0), &items), (15.0, 0.0));
-    }
-
-    #[test]
-    fn newly_claimed_only() {
-        let prev = vec![
-            item(json!({"id": "a", "status": "claimed"})),
-            item(json!({"id": "b"})),
-        ];
-        let next = vec![
-            item(json!({"id": "a", "status": "claimed"})),
-            item(json!({"id": "b", "status": "claimed"})),
-            item(json!({"id": "c", "status": "claimed"})),
-        ];
-        let ids: Vec<&str> = newly_claimed_items(&prev, &next)
-            .iter()
-            .map(|i| i.id.as_str())
-            .collect();
-        assert_eq!(ids, ["b", "c"]);
     }
 
     #[test]

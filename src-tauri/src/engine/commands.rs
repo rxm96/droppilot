@@ -10,7 +10,6 @@ use super::inventory::InventoryState;
 use super::policy::remove_cooldown;
 use super::state::{derive, AuthStatus, EngineSettings, EngineState};
 use super::watch_engine::{reduce, WatchEngineEvent};
-use super::watch_session::{update_auth_error_tracker, AUTH_ERROR_WINDOW_MS};
 use crate::twitch::service::ChannelInfo;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -33,11 +32,6 @@ pub enum Command {
         force_loading: bool,
     },
     ClaimNow,
-    /// A request failed with an auth error (`handleAuthError`'s engine part; the
-    /// shell revalidates the session and may log out).
-    AuthError,
-    /// The tracker switched between live and polling mode.
-    SetTrackerPolling(bool),
 }
 
 /// `startWatching` + `handleStartWatching`.
@@ -160,14 +154,6 @@ pub fn apply_command(s: &mut EngineState, cmd: Command, now: i64, out: &mut Sett
                 });
             }
         }
-        Command::AuthError => {
-            if !s.is_linked() {
-                return;
-            }
-            stop_watching(s, now);
-            s.auth_errors = update_auth_error_tracker(s.auth_errors, now, AUTH_ERROR_WINDOW_MS);
-        }
-        Command::SetTrackerPolling(polling) => s.tracker_polling = polling,
     }
 }
 

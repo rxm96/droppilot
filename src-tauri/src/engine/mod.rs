@@ -1,13 +1,11 @@
-//! Phase 3: the watch/claim/priority engine, ported from the pure functions in
-//! `src/renderer/shared/{domain,hooks/watch,hooks/inventory,hooks/priority}`.
-//! See `docs/watch-engine.md`. The orchestration loop that drives these comes later.
+//! The watch/claim/priority engine: pure rules plus the loop in `runtime.rs`
+//! that owns the state. See `docs/watch-engine.md`.
 
 pub mod alerts;
 pub mod channels;
 pub mod claim;
 pub mod commands;
 pub mod effects;
-pub mod farm_plan;
 pub mod inputs;
 pub mod inventory;
 pub mod policy;

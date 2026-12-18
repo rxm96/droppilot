@@ -129,36 +129,6 @@ pub struct DropProgress {
     pub game_name: Option<String>,
 }
 
-/// `buildPriorityPlan` (channels.ts): priority games first, then the rest.
-pub fn build_priority_plan(inventory: &[InventoryItem], priority_games: &[String]) -> PriorityPlan {
-    let active: Vec<&InventoryItem> = inventory
-        .iter()
-        .filter(|i| i.status != InventoryStatus::Claimed)
-        .collect();
-    let mut available: Vec<String> = Vec::new();
-    for i in &active {
-        if !available.contains(&i.game) {
-            available.push(i.game.clone());
-        }
-    }
-    let mut order: Vec<String> = Vec::new();
-    for g in priority_games.iter().chain(available.iter()) {
-        if available.contains(g) && !order.contains(g) {
-            order.push(g.clone());
-        }
-    }
-    PriorityPlan {
-        missing_priority: priority_games
-            .iter()
-            .filter(|g| !available.contains(g))
-            .cloned()
-            .collect(),
-        order,
-        available_games: available,
-        total_active_drops: active.len(),
-    }
-}
-
 /// Parses `DirectoryPage_Game` into channels with drops enabled.
 pub fn parse_directory_channels(res: &Value, game_name: &str) -> Vec<ChannelInfo> {
     arr(res, &["data", "game", "streams", "edges"])
@@ -531,24 +501,6 @@ impl TwitchService {
             items: build_inventory_items(&detailed, &edges.claimed_benefit_ids, now),
             campaigns: utils::build_campaign_summaries(&detailed, &edges.claimed_benefit_ids, now),
         })
-    }
-
-    pub async fn campaigns(&self) -> TwitchResult<Vec<CampaignInfo>> {
-        let edges = self.fetch_campaign_edges(true, &[]).await?;
-        if edges.edges.is_empty() {
-            return Ok(vec![]);
-        }
-        let nodes = self.enrich_campaigns(&edges.edges).await?;
-        Ok(utils::build_campaign_summaries(
-            &nodes,
-            &HashSet::new(),
-            now_ms(),
-        ))
-    }
-
-    pub async fn priority_plan(&self, priority_games: &[String]) -> TwitchResult<PriorityPlan> {
-        let items = self.inventory_bundle().await?.items;
-        Ok(build_priority_plan(&items, priority_games))
     }
 
     pub async fn resolve_game_slug(&self, name: &str) -> TwitchResult<Option<String>> {
@@ -961,47 +913,6 @@ impl TwitchService {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn item(game: &str, status: InventoryStatus) -> InventoryItem {
-        InventoryItem {
-            id: "d".into(),
-            game: game.into(),
-            title: "t".into(),
-            required_minutes: 60.0,
-            earned_minutes: 0.0,
-            status,
-            image_url: None,
-            campaign_image_url: None,
-            linked: true,
-            campaign_has_badge_or_emote: false,
-            campaign_status: None,
-            campaign_name: None,
-            starts_at: None,
-            ends_at: None,
-            excluded: false,
-            drop_instance_id: None,
-            campaign_id: None,
-            is_claimable: false,
-            blocked: false,
-            blocking_reason_hints: vec![],
-            allowed_channel_ids: None,
-            allowed_channel_logins: None,
-        }
-    }
-
-    #[test]
-    fn priority_plan_orders_priority_games_first() {
-        let inv = vec![
-            item("B", InventoryStatus::Locked),
-            item("A", InventoryStatus::Progress),
-            item("C", InventoryStatus::Claimed),
-        ];
-        let plan = build_priority_plan(&inv, &["A".into(), "C".into(), "Z".into()]);
-        assert_eq!(plan.order, vec!["A", "B"]);
-        assert_eq!(plan.available_games, vec!["B", "A"]);
-        assert_eq!(plan.missing_priority, vec!["C", "Z"]);
-        assert_eq!(plan.total_active_drops, 2);
-    }
 
     #[test]
     fn directory_channels_skip_drops_disabled_and_nameless() {

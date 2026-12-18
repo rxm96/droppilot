@@ -34,13 +34,6 @@ pub fn remove_cooldown(map: &mut GameCooldownMap, game: &str) -> bool {
     map.remove(game.trim()).is_some()
 }
 
-/// Drops expired entries. Returns whether anything was removed.
-pub fn prune_expired_cooldowns(map: &mut GameCooldownMap, now: i64) -> bool {
-    let before = map.len();
-    map.retain(|_, until| *until > now);
-    map.len() != before
-}
-
 pub fn next_cooldown_expiry(map: &GameCooldownMap) -> Option<i64> {
     map.values().copied().min()
 }
@@ -112,77 +105,6 @@ pub fn rotate_to_next_priority_target(
         .unwrap_or_default()
 }
 
-// --- watchDecision -----------------------------------------------------------
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum WatchDecision {
-    NoTarget,
-    Suppressed,
-    Cooldown,
-    WatchingProgress,
-    WatchingRecover,
-    WatchingNoFarmable,
-    WatchingNoWatchable,
-    IdleLoadingChannels,
-    IdleNoChannels,
-    IdleReady,
-    IdleNoWatchableDrops,
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct DecisionInput {
-    /// Trimmed suppressed game ("" when none).
-    pub suppression_game: String,
-    pub active_target_game: String,
-    pub target_game: String,
-    pub is_target_in_cooldown: bool,
-    pub is_watching: bool,
-    pub can_watch_target: bool,
-    pub is_recovering_no_progress: bool,
-    pub has_predictive_progress: bool,
-    pub has_farmable_active_drop: bool,
-    pub channels_loading: bool,
-    pub channels_refreshing: bool,
-    pub allowlisted_live_channels: usize,
-}
-
-/// The engine's posture for the UI/debug snapshot. The order of checks is the rule.
-pub fn derive_watch_decision(i: &DecisionInput) -> WatchDecision {
-    let active = i.active_target_game.trim();
-    if !i.suppression_game.is_empty() && !active.is_empty() && i.suppression_game == active {
-        return WatchDecision::Suppressed;
-    }
-    if !i.target_game.is_empty() && i.is_target_in_cooldown {
-        return WatchDecision::Cooldown;
-    }
-    if i.target_game.is_empty() {
-        return WatchDecision::NoTarget;
-    }
-    if i.is_watching {
-        return if !i.can_watch_target {
-            WatchDecision::WatchingNoWatchable
-        } else if i.is_recovering_no_progress {
-            WatchDecision::WatchingRecover
-        } else if i.has_predictive_progress || i.has_farmable_active_drop {
-            WatchDecision::WatchingProgress
-        } else {
-            WatchDecision::WatchingNoFarmable
-        };
-    }
-    if i.channels_loading || i.channels_refreshing {
-        return WatchDecision::IdleLoadingChannels;
-    }
-    if i.allowlisted_live_channels == 0 {
-        return WatchDecision::IdleNoChannels;
-    }
-    if i.can_watch_target {
-        WatchDecision::IdleReady
-    } else {
-        WatchDecision::IdleNoWatchableDrops
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,28 +131,6 @@ mod tests {
         let mut m = map(&[("Dota 2", 5_000)]);
         upsert_cooldown(&mut m, "Rust", 1_000);
         assert_eq!(m, map(&[("Dota 2", 5_000), ("Rust", 1_000)]));
-    }
-
-    #[test]
-    fn cooldown_remove_prune_expiry() {
-        let mut m = map(&[("Rust", 1_000)]);
-        assert!(!remove_cooldown(&mut m, "Dota 2"));
-        assert!(remove_cooldown(&mut m, "Rust"));
-        assert!(m.is_empty());
-        let mut m = map(&[("A", 1_000), ("B", 5_000)]);
-        assert!(prune_expired_cooldowns(&mut m, 2_000));
-        assert_eq!(m, map(&[("B", 5_000)]));
-        assert!(!prune_expired_cooldowns(&mut m, 1_000));
-        assert_eq!(next_cooldown_expiry(&GameCooldownMap::new()), None);
-        assert_eq!(
-            next_cooldown_expiry(&map(&[("A", 5_000), ("B", 3_000)])),
-            Some(3_000)
-        );
-        let m = map(&[("Rust", 5_000)]);
-        assert!(is_game_in_cooldown(&m, " Rust ", 1_000));
-        assert!(!is_game_in_cooldown(&m, "Rust", 5_000));
-        assert!(!is_game_in_cooldown(&m, "Dota 2", 1_000));
-        assert!(!is_game_in_cooldown(&m, "", 1_000));
     }
 
     #[test]
@@ -275,110 +175,5 @@ mod tests {
         assert_eq!(rotate(&["A", "B", "C"], "A", &[], Some(&["C"])), "C");
         assert_eq!(rotate(&["A", "B", "C"], "A", &[], Some(&[])), "B");
         assert_eq!(rotate(&[], "A", &[], None), "");
-    }
-
-    #[test]
-    fn decisions() {
-        let base = DecisionInput {
-            active_target_game: "Rust".into(),
-            target_game: "Rust".into(),
-            can_watch_target: true,
-            allowlisted_live_channels: 1,
-            ..Default::default()
-        };
-        let cases: Vec<(WatchDecision, DecisionInput)> = vec![
-            (
-                WatchDecision::Suppressed,
-                DecisionInput {
-                    suppression_game: "Rust".into(),
-                    ..base.clone()
-                },
-            ),
-            (
-                WatchDecision::Cooldown,
-                DecisionInput {
-                    is_target_in_cooldown: true,
-                    ..base.clone()
-                },
-            ),
-            (
-                WatchDecision::NoTarget,
-                DecisionInput {
-                    target_game: "".into(),
-                    ..base.clone()
-                },
-            ),
-            (
-                WatchDecision::WatchingNoWatchable,
-                DecisionInput {
-                    is_watching: true,
-                    can_watch_target: false,
-                    ..base.clone()
-                },
-            ),
-            (
-                WatchDecision::WatchingRecover,
-                DecisionInput {
-                    is_watching: true,
-                    is_recovering_no_progress: true,
-                    ..base.clone()
-                },
-            ),
-            (
-                WatchDecision::WatchingProgress,
-                DecisionInput {
-                    is_watching: true,
-                    has_farmable_active_drop: true,
-                    ..base.clone()
-                },
-            ),
-            (
-                WatchDecision::WatchingProgress,
-                DecisionInput {
-                    is_watching: true,
-                    has_predictive_progress: true,
-                    ..base.clone()
-                },
-            ),
-            (
-                WatchDecision::WatchingNoFarmable,
-                DecisionInput {
-                    is_watching: true,
-                    ..base.clone()
-                },
-            ),
-            (
-                WatchDecision::IdleLoadingChannels,
-                DecisionInput {
-                    channels_loading: true,
-                    ..base.clone()
-                },
-            ),
-            (
-                WatchDecision::IdleNoChannels,
-                DecisionInput {
-                    allowlisted_live_channels: 0,
-                    ..base.clone()
-                },
-            ),
-            (WatchDecision::IdleReady, base.clone()),
-            (
-                WatchDecision::IdleNoWatchableDrops,
-                DecisionInput {
-                    can_watch_target: false,
-                    ..base.clone()
-                },
-            ),
-            (
-                WatchDecision::IdleReady,
-                DecisionInput {
-                    suppression_game: "Dota 2".into(),
-                    ..base.clone()
-                },
-            ),
-        ];
-        for (expected, input) in cases {
-            assert_eq!(derive_watch_decision(&input), expected, "{input:?}");
-        }
     }
 }

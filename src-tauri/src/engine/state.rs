@@ -22,7 +22,7 @@ use super::watch_engine::{
     can_auto_select_game, should_force_clear_watching, visible_target_game, SuppressionReason,
     WatchEngineState,
 };
-use super::watch_session::{AuthErrorTracker, WatchingSince};
+use super::watch_session::WatchingSince;
 use super::{Watching, WithCategory};
 use crate::twitch::service::{ChannelInfo, InventoryItem, PriorityPlan};
 
@@ -102,7 +102,6 @@ const MIN_REFRESH_SETTING_MS: i64 = 3_600_000;
 pub enum AuthStatus {
     #[default]
     Unknown,
-    Pending,
     Ok,
     Error,
 }
@@ -175,7 +174,6 @@ pub struct EngineState {
     pub watch_started_at: Option<i64>,
     pub watching_since: WatchingSince,
     pub watch_stats: WatchStats,
-    pub auth_errors: AuthErrorTracker,
     /// Last channel watched (`id`, lowercase login) so Resume can return to it.
     pub last_watched: Option<(String, String)>,
 
@@ -194,8 +192,6 @@ pub struct EngineState {
 
     // channels
     pub channels: ChannelStore,
-    /// The live tracker fell back to polling (shorter channel cache window).
-    pub tracker_polling: bool,
 
     // stall recovery and target drops
     pub stall_tracker: Option<WatchStallTracker>,
@@ -249,13 +245,9 @@ impl EngineState {
 /// Everything `useAppModel` memoizes from the state.
 #[derive(Debug, Clone)]
 pub struct Derived {
-    pub with_categories: Vec<WithCategory>,
     pub orchestration_categories: Vec<WithCategory>,
-    pub fallback_order: Vec<String>,
-    pub strict_priority_games: Vec<String>,
     pub priority_list_key: String,
     pub priority_list_changed: bool,
-    pub effective_plan: Option<PriorityPlan>,
     pub priority_order: Vec<String>,
     pub best_actionable_game: String,
     /// Target after suppression ("" while suppressed).
@@ -351,13 +343,9 @@ pub fn derive(s: &EngineState, now: i64) -> Derived {
     );
 
     Derived {
-        with_categories,
         orchestration_categories,
-        fallback_order,
-        strict_priority_games,
         priority_list_key: list_key,
         priority_list_changed,
-        effective_plan,
         priority_order,
         best_actionable_game,
         target_game,
@@ -414,7 +402,7 @@ mod tests {
     #[test]
     fn idle_state_derives_nothing() {
         let d = derive(&EngineState::new(EngineSettings::default()), 0);
-        assert!(d.with_categories.is_empty());
+        assert!(d.orchestration_categories.is_empty());
         assert_eq!(d.best_actionable_game, "");
         assert_eq!(d.display_target_game, "");
         assert!(!d.target.can_watch_target);

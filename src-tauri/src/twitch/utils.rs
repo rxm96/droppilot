@@ -202,22 +202,6 @@ fn dedupe(list: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-pub fn locked_reason_hints(required: f64, watched: f64, blocking: &[String]) -> Vec<String> {
-    let mut reasons = blocking.to_vec();
-    if required > 0.0 {
-        if watched <= 0.0 {
-            reasons.push("no_watch_progress".into());
-        }
-        if watched > 0.0 && watched < required {
-            reasons.push("watch_more_minutes".into());
-        }
-    }
-    if reasons.is_empty() {
-        return vec!["unknown_locked_state".into()];
-    }
-    dedupe(reasons)
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct BlockingInput<'a> {
     pub linked: bool,
@@ -1180,22 +1164,6 @@ mod tests {
                 ..base()
             }),
             vec!["missing_prerequisite_drops:a,b"]
-        );
-    }
-
-    #[test]
-    fn locked_hints() {
-        assert_eq!(
-            locked_reason_hints(60.0, 0.0, &[]),
-            vec!["no_watch_progress"]
-        );
-        assert_eq!(
-            locked_reason_hints(60.0, 10.0, &[]),
-            vec!["watch_more_minutes"]
-        );
-        assert_eq!(
-            locked_reason_hints(0.0, 0.0, &[]),
-            vec!["unknown_locked_state"]
         );
     }
 

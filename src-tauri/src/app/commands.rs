@@ -4,7 +4,7 @@
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 use super::{bump_stats, engine_settings, now_ms, stats, AppState};
 use crate::engine::commands::Command;
@@ -340,14 +340,6 @@ pub fn app_notify(app: AppHandle, payload: NotifyPayload) -> Value {
     match super::alerts::show(&app, &payload.title, payload.body.as_deref().unwrap_or("")) {
         Ok(()) => json!({"ok": true}),
         Err(message) => json!({"ok": false, "message": message}),
-    }
-}
-
-/// Brings the main window back (from the tray) or creates it.
-pub fn focus_main(app: &AppHandle) {
-    if let Some(win) = app.get_webview_window("main") {
-        let _ = win.unminimize();
-        let _ = win.set_focus();
     }
 }
 

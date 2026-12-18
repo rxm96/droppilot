@@ -1,15 +1,11 @@
 //! Small watch-session helpers: ports of `buildWatchPingKey`/`countWatchPing`
-//! (`useWatchPing.ts`), the auth-error tracker (`useWatchingActions.ts`) and
-//! `nextWatchingSince` (`useWatchingSince.ts`).
+//! (`useWatchPing.ts`) and `nextWatchingSince` (`useWatchingSince.ts`).
 
 use super::Watching;
 
 /// Jitter of the ping loop around `stall::WATCH_INTERVAL_MS` (20 s). Symmetric, so on average `WATCH_PINGS_PER_MINUTE` pings take a minute.
 pub const WATCH_JITTER_MS: i64 = 2_000;
 pub const WATCH_PINGS_PER_MINUTE: u32 = 3;
-
-pub const AUTH_ERROR_WINDOW_MS: i64 = 2 * 60_000;
-pub const AUTH_ERROR_MAX_SOFT: u32 = 1;
 
 /// Stable identity of the watched stream (channel, login, stream). The ping loop
 /// restarts only when this changes; the game is left out on purpose.
@@ -31,36 +27,6 @@ pub fn count_watch_ping(ok_pings_since_credit: u32) -> (bool, u32) {
     } else {
         (false, next)
     }
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct AuthErrorTracker {
-    pub count: u32,
-    pub last_at: i64,
-}
-
-pub fn update_auth_error_tracker(
-    t: AuthErrorTracker,
-    now: i64,
-    window_ms: i64,
-) -> AuthErrorTracker {
-    let stale = now - t.last_at > window_ms;
-    AuthErrorTracker {
-        count: if stale { 0 } else { t.count } + 1,
-        last_at: now,
-    }
-}
-
-/// Log out when there is no token, it expired, or too many soft auth errors.
-pub fn should_logout_for_auth_error(
-    token: &str,
-    expires_at: i64,
-    now: i64,
-    max_soft: u32,
-    count: u32,
-) -> bool {
-    let expired = expires_at > 0 && expires_at <= now;
-    token.is_empty() || expired || count > max_soft
 }
 
 /// Engine uptime: start stamped on the inactive → active edge, kept while active
@@ -147,36 +113,6 @@ mod tests {
         assert_eq!((minutes, ok), (4, 0));
         assert_eq!(count_watch_ping(0), (false, 1));
         assert_eq!(count_watch_ping(WATCH_PINGS_PER_MINUTE - 1), (true, 0));
-    }
-
-    #[test]
-    fn auth_errors() {
-        let t = AuthErrorTracker {
-            count: 1,
-            last_at: 1_000,
-        };
-        assert_eq!(
-            update_auth_error_tracker(t, 1_500, 2_000),
-            AuthErrorTracker {
-                count: 2,
-                last_at: 1_500
-            }
-        );
-        let t = AuthErrorTracker {
-            count: 3,
-            last_at: 1_000,
-        };
-        assert_eq!(
-            update_auth_error_tracker(t, 4_000, 2_000),
-            AuthErrorTracker {
-                count: 1,
-                last_at: 4_000
-            }
-        );
-        assert!(should_logout_for_auth_error("", 0, 10_000, 1, 1));
-        assert!(should_logout_for_auth_error("abc", 5_000, 10_000, 1, 1));
-        assert!(should_logout_for_auth_error("abc", 0, 10_000, 1, 2));
-        assert!(!should_logout_for_auth_error("abc", 0, 10_000, 2, 1));
     }
 
     #[test]
