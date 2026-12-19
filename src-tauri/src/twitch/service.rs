@@ -476,6 +476,26 @@ impl TwitchService {
         })
     }
 
+    /// Like `gql` for a batch, but entries with `errors` are logged and left out.
+    /// Fails only on transport errors or when every entry failed.
+    async fn gql_batch(&self, body: &Value, context: &str) -> TwitchResult<Value> {
+        let answer = self.client.gql_batch(body).await.map_err(|err| match err {
+            TwitchError::Other(message) => TwitchError::service(
+                codes::GQL_FAILED,
+                format!("GQL failed ({context}): {message}"),
+            ),
+            other => other,
+        })?;
+        if let Some(first) = answer.skipped.first() {
+            eprintln!(
+                "[gql] {context}: skipped {} of {} batch entries: {first}",
+                answer.skipped.len(),
+                answer.skipped.len() + answer.entries.len()
+            );
+        }
+        Ok(Value::Array(answer.entries))
+    }
+
     pub async fn profile(&self) -> TwitchResult<TwitchUser> {
         self.client.user().await.map_err(|err| {
             if err.is_auth() {
@@ -607,7 +627,7 @@ impl TwitchService {
                 })
                 .collect();
             let res = self
-                .gql(
+                .gql_batch(
                     &Value::Array(payload),
                     "DropsHighlightService_AvailableDrops",
                 )
@@ -902,7 +922,7 @@ impl TwitchService {
             for chunk in ids.chunks(CHUNK) {
                 let queries = utils::campaign_details_queries(chunk, &user_id);
                 let res = self
-                    .gql(&Value::Array(queries), "DropCampaignDetails")
+                    .gql_batch(&Value::Array(queries), "DropCampaignDetails")
                     .await?;
                 utils::merge_campaign_details(&mut by_id, &res);
             }
@@ -914,6 +934,22 @@ impl TwitchService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_detail_entry_keeps_the_other_campaigns() {
+        let mut by_id: HashMap<String, Value> = HashMap::new();
+        by_id.insert("c1".into(), json!({"id": "c1", "name": "Old"}));
+        by_id.insert("c2".into(), json!({"id": "c2", "name": "Two"}));
+        let answer = super::super::client::split_batch_answer(json!([
+            {"data": {"user": {"dropCampaign": {"id": "c1", "name": "New"}}}},
+            {"errors": [{"message": "service error"}], "data": null}
+        ]))
+        .unwrap();
+        let merged = utils::merge_campaign_details(&mut by_id, &Value::Array(answer.entries));
+        assert_eq!(merged, 1);
+        assert_eq!(str_at(&by_id["c1"], &["name"]), Some("New"));
+        assert_eq!(str_at(&by_id["c2"], &["name"]), Some("Two"));
+    }
 
     #[test]
     fn directory_channels_skip_drops_disabled_and_nameless() {
