@@ -17,6 +17,9 @@ GitHub Release (which the app's update history shows) is built from that section
 - Importing settings applies the theme, accent color and font right away.
 - One broken drop campaign on Twitch no longer stops the whole inventory from loading. The other
   campaigns load and farming goes on.
+- Without internet, DropPilot no longer asks Twitch for the channel list over and over. It waits
+  longer after each failed try. A game whose channel list Twitch cannot find is skipped for the
+  next game.
 - If a setting cannot be saved, its switch goes back to the saved value and an error shows at the
   top of the settings page.
 

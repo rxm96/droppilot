@@ -124,6 +124,12 @@ pub struct ChannelStore {
     pub allowlist_key: String,
     pub last_tracked_game: String,
     pub tracker_cleared: bool,
+    /// Failed fetches in a row for the current target (reset on success or a new target).
+    pub failures: u32,
+    /// After a failed fetch: no unforced fetch before this time.
+    pub retry_at: Option<i64>,
+    /// Failures in a row that a retry will not fix (the game has no Twitch directory).
+    pub permanent_failures: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]

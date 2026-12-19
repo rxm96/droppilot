@@ -447,6 +447,8 @@ mod tests {
         troubled: bool,
         /// The first inventory request fails.
         offline_at_start: bool,
+        /// Every channel request fails.
+        channels_fail: bool,
     }
 
     impl EngineIo for FakeIo {
@@ -477,6 +479,9 @@ mod tests {
 
         fn fetch_channels(&self, game: String) -> BoxFuture<'_, TwitchResult<Vec<ChannelInfo>>> {
             self.channel_calls.fetch_add(1, Ordering::SeqCst);
+            if self.channels_fail {
+                return Box::pin(async { Err(TwitchError::Other("no network".into())) });
+            }
             Box::pin(async move {
                 Ok(vec![ChannelInfo {
                     id: "x".into(),
@@ -659,6 +664,33 @@ mod tests {
         handle.send(Command::SetAuth(AuthStatus::Ok));
         wait_for(&mut updates, |u| u.view.watching.is_some()).await;
         assert!((119..=125).contains(&start.elapsed().as_secs()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failing_channel_list_is_retried_with_pauses() {
+        let io = Arc::new(FakeIo {
+            channels_fail: true,
+            ..Default::default()
+        });
+        let (handle, mut updates) = spawn(
+            EngineState::new(EngineSettings::default()),
+            io.clone(),
+            Sources::default(),
+            tokio_clock(),
+        );
+        handle.send(Command::SetAuth(AuthStatus::Ok));
+        let end = tokio::time::sleep(Duration::from_secs(600));
+        tokio::pin!(end);
+        let mut steps = 0;
+        loop {
+            tokio::select! {
+                _ = &mut end => break,
+                _ = updates.recv() => steps += 1,
+            }
+            assert!(steps < 300, "the loop does not sleep");
+        }
+        // tries at 0, 15 s, 45 s, 105 s, 225 s and 465 s
+        assert_eq!(io.channel_calls.load(Ordering::SeqCst), 6);
     }
 
     #[tokio::test(start_paused = true)]
