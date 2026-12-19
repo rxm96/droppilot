@@ -99,6 +99,13 @@ export type ChannelDiff = {
   viewerDeltaById: Record<string, number>;
 };
 
+export type PriorityPlan = {
+  order: string[];
+  availableGames: string[];
+  missingPriority: string[];
+  totalActiveDrops: number;
+};
+
 export type ChannelTrackerMode = "polling" | "ws" | "hybrid";
 export type ChannelTrackerState = "idle" | "ok" | "error";
 export type ChannelTrackerConnectionState = "disconnected" | "connecting" | "connected";
