@@ -152,6 +152,8 @@ export function useSettingsStore() {
     }
   };
 
+  const dismissSettingsError = useCallback(() => setSettingsError(null), []);
+
   // Success notes fade; errors stay until the next successful action.
   useEffect(() => {
     if (!settingsInfo) return;
@@ -172,5 +174,6 @@ export function useSettingsStore() {
     importSettings,
     settingsInfo,
     settingsError,
+    dismissSettingsError,
   };
 }

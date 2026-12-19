@@ -56,6 +56,7 @@ export function useAppModel() {
     importSettings,
     settingsInfo,
     settingsError,
+    dismissSettingsError,
   } = useSettingsStore();
   const {
     priorityGames,
@@ -612,6 +613,7 @@ export function useAppModel() {
     importSettings,
     settingsInfo,
     settingsError,
+    dismissSettingsError,
     updateStatus,
     checkUpdates: actions.handleCheckUpdates,
     downloadUpdate: actions.handleDownloadUpdate,
