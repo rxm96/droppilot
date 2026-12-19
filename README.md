@@ -123,8 +123,7 @@ Coming from version 4? It's a normal update: your login, settings and stats move
 
 DropPilot runs on Windows. Download `DropPilot-Setup-x.y.z.exe` from the [latest release](https://github.com/rxm96/droppilot/releases/latest) and run it. The installer isn't code-signed yet, so Windows SmartScreen may warn you. Click **More info → Run anyway**. From then on DropPilot offers you new versions by itself.
 
-> [!NOTE]
-> Version 5 is in its final round of testing. Until it's out, the download button gives you version 4, which updates itself to version 5 on release. To try version 5 now, get the newest `5.0.0-rc` from [all releases](https://github.com/rxm96/droppilot/releases).
+Already on version 4? It updates itself to version 5, and keeps your settings and login.
 
 The last version for macOS is [4.2.3](https://github.com/rxm96/droppilot/releases/tag/v4.2.3). It gets no updates any more.
 
