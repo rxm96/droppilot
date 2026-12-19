@@ -170,8 +170,3 @@ export function createAppApi(invoke: InvokeFn, listen: ListenFn): AppApi {
     },
   };
 }
-
-/** True inside the Tauri webview (Tauri 2 injects `__TAURI_INTERNALS__`). */
-export function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}

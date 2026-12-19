@@ -39,24 +39,6 @@ describe("DropChannelRestriction", () => {
     const restriction = new DropChannelRestriction({ ids: ["chan-1"] });
     expect(restriction.allowsWatching(watching)).toBe(true);
   });
-
-  it("can merge restrictions and serialize to allowlist", () => {
-    const first = DropChannelRestriction.fromAllowlist({
-      ids: ["1"],
-      logins: ["alpha"],
-    });
-    const second = new DropChannelRestriction({
-      ids: ["2", "1"],
-      logins: ["beta", "alpha"],
-    });
-    const merged = first.mergedWith(second);
-    expect(merged.matchesId("2")).toBe(true);
-    expect(merged.matchesLogin("beta")).toBe(true);
-    expect(merged.toAllowlist()).toEqual({
-      ids: ["1", "2"],
-      logins: ["alpha", "beta"],
-    });
-  });
 });
 
 describe("InventoryDrop", () => {

@@ -49,10 +49,10 @@ export function reloadWhenSaved(
   };
 }
 
-/** `active` is false in a plain browser, where demo mode needs no reload. */
-export function useDemoShellSwitch(active: boolean, demoMode: boolean): void {
+/** Reloads the window when the demo mode setting no longer matches what it shows. */
+export function useDemoShellSwitch(demoMode: boolean): void {
   useEffect(() => {
-    if (!active || demoMode === isDemoShell()) return;
+    if (demoMode === isDemoShell()) return;
     return reloadWhenSaved(demoMode, window.appApi.settings.get, () => window.location.reload());
-  }, [active, demoMode]);
+  }, [demoMode]);
 }

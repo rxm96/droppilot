@@ -25,7 +25,6 @@ describe("computeTargetDrops", () => {
     });
     expect(result.totalDrops).toBe(0);
     expect(result.canWatchTarget).toBe(false);
-    expect(result.showNoDropsHint).toBe(false);
   });
 
   it("keeps the previously-active drop instead of flicking between equivalents", () => {
@@ -64,70 +63,6 @@ describe("computeTargetDrops", () => {
     expect(computeTargetDrops({ ...base, stickyActiveDropId: "drop-b" }).activeDropInfo?.id).toBe(
       "drop-b",
     );
-  });
-
-  it("computes totals per campaign using max required/earned", () => {
-    const first = makeItem({
-      id: "drop-1",
-      campaignId: "camp-1",
-      requiredMinutes: 60,
-      earnedMinutes: 10,
-      status: "progress",
-    });
-    const second = makeItem({
-      id: "drop-2",
-      campaignId: "camp-1",
-      requiredMinutes: 30,
-      earnedMinutes: 20,
-      status: "progress",
-    });
-    const result = computeTargetDrops({
-      targetGame: "Game",
-      inventoryItems: [first, second],
-      withCategories: [
-        { item: first, category: "in-progress" },
-        { item: second, category: "in-progress" },
-      ],
-      allowWatching: true,
-      watching: null,
-      inventoryFetchedAt: null,
-      now: 1_000_000,
-    });
-    expect(result.totalRequiredMinutes).toBe(60);
-    expect(result.totalEarnedMinutes).toBe(20);
-  });
-
-  it("keeps claimed campaign minutes while showing remaining open-drop campaign progress", () => {
-    const claimed = makeItem({
-      id: "drop-claimed",
-      campaignId: "camp-1",
-      requiredMinutes: 240,
-      earnedMinutes: 240,
-      status: "claimed",
-    });
-    const open = makeItem({
-      id: "drop-open",
-      campaignId: "camp-1",
-      requiredMinutes: 240,
-      earnedMinutes: 0,
-      status: "locked",
-    });
-    const result = computeTargetDrops({
-      targetGame: "Game",
-      inventoryItems: [claimed, open],
-      withCategories: [
-        { item: claimed, category: "finished" },
-        { item: open, category: "upcoming" },
-      ],
-      allowWatching: true,
-      allowUnlinkedGames: true,
-      watching: null,
-      inventoryFetchedAt: null,
-      now: 1_000_000,
-    });
-    expect(result.totalRequiredMinutes).toBe(480);
-    expect(result.totalEarnedMinutes).toBe(240);
-    expect(result.targetProgress).toBe(50);
   });
 
   it("selects active drop by least remaining minutes", () => {
@@ -177,11 +112,25 @@ describe("computeTargetDrops", () => {
       inventoryFetchedAt,
       now,
     });
-    expect(result.liveDeltaApplied).toBe(10);
-    // targetProgress now includes liveDeltaApplied so the % bar advances
-    // between inventory polls. 10 live minutes / 60 required = 16.67% → 17.
-    expect(result.targetProgress).toBe(17);
+    expect(result.activeDropInfo?.virtualEarned).toBe(10);
+    expect(result.activeDropInfo?.eta).toBe(now + 50 * 60_000);
     expect(result.canWatchTarget).toBe(true);
+  });
+
+  it("never credits more live minutes than the drop needs", () => {
+    const now = 6_000_000;
+    const item = makeItem({ status: "progress", earnedMinutes: 55, requiredMinutes: 60 });
+    const result = computeTargetDrops({
+      targetGame: "Game",
+      inventoryItems: [item],
+      withCategories: [{ item, category: "in-progress" }],
+      allowWatching: true,
+      watching: { id: "1", name: "Streamer", game: "Game" },
+      inventoryFetchedAt: now - 10 * 60_000,
+      now,
+    });
+    expect(result.activeDropInfo?.virtualEarned).toBe(60);
+    expect(result.activeDropInfo?.eta).toBeNull();
   });
 
   it("uses per-drop progress anchor when available", () => {
@@ -198,11 +147,11 @@ describe("computeTargetDrops", () => {
       progressAnchorByDropId: { "drop-anchored": now - 60_000 },
       now,
     });
-    expect(result.liveDeltaApplied).toBe(1);
+    expect(result.activeDropInfo?.virtualEarned).toBe(6);
     expect(result.activeDropInfo?.progressAnchorAt).toBe(now - 60_000);
   });
 
-  it("shows no-drops hint when target has no actionable drops", () => {
+  it("counts claimed drops and has nothing to watch when all are claimed", () => {
     const item = makeItem({ status: "claimed", earnedMinutes: 60 });
     const result = computeTargetDrops({
       targetGame: "Game",
@@ -213,8 +162,8 @@ describe("computeTargetDrops", () => {
       inventoryFetchedAt: null,
       now: 1_000_000,
     });
+    expect([result.totalDrops, result.claimedDrops]).toEqual([1, 1]);
     expect(result.canWatchTarget).toBe(false);
-    expect(result.showNoDropsHint).toBe(true);
   });
 
   it("allows watching upcoming target drops when unlinked campaigns are allowed", () => {
@@ -230,7 +179,6 @@ describe("computeTargetDrops", () => {
       now: 1_000_000,
     });
     expect(result.canWatchTarget).toBe(true);
-    expect(result.showNoDropsHint).toBe(false);
   });
 
   it("allows watching a fresh linked campaign without the unlinked opt-in", () => {
@@ -253,9 +201,7 @@ describe("computeTargetDrops", () => {
         now: 1_000_000,
       });
     expect(run(linked).canWatchTarget).toBe(true);
-    expect(run(linked).showNoDropsHint).toBe(false);
     expect(run(unlinked).canWatchTarget).toBe(false);
-    expect(run(unlinked).showNoDropsHint).toBe(true);
   });
 
   it("shows an upcoming drop as active while already watching the target game", () => {
@@ -273,7 +219,7 @@ describe("computeTargetDrops", () => {
       now,
     });
     expect(result.activeDropInfo?.id).toBe(item.id);
-    expect(result.liveDeltaApplied).toBe(0);
+    expect(result.activeDropInfo?.virtualEarned).toBe(0);
     expect(result.activeDropInfo?.eta).toBeNull();
   });
 
@@ -298,7 +244,6 @@ describe("computeTargetDrops", () => {
     });
     expect(result.activeDropInfo).toBeNull();
     expect(result.canWatchTarget).toBe(false);
-    expect(result.showNoDropsHint).toBe(true);
   });
 
   it("keeps account-not-linked upcoming drops watchable when unlinked games are allowed", () => {
@@ -321,7 +266,6 @@ describe("computeTargetDrops", () => {
       now,
     });
     expect(result.canWatchTarget).toBe(true);
-    expect(result.showNoDropsHint).toBe(false);
     expect(result.activeDropInfo?.id).toBe(item.id);
   });
 
@@ -346,7 +290,6 @@ describe("computeTargetDrops", () => {
     });
     expect(result.activeDropInfo).toBeNull();
     expect(result.canWatchTarget).toBe(false);
-    expect(result.showNoDropsHint).toBe(true);
   });
 
   it("prefers an in-progress drop that is farmable on the current channel", () => {
@@ -416,7 +359,6 @@ describe("computeTargetDrops", () => {
       now,
     });
     expect(result.activeDropInfo).toBeNull();
-    expect(result.liveDeltaApplied).toBe(0);
   });
 
   it("does not treat an already claimable in-progress drop as watchable progress", () => {
@@ -447,7 +389,6 @@ describe("computeTargetDrops", () => {
     });
     expect(result.activeDropInfo).toBeNull();
     expect(result.canWatchTarget).toBe(false);
-    expect(result.showNoDropsHint).toBe(false);
   });
 
   it("does not fall back to global fastest drop while watching a non-target game", () => {

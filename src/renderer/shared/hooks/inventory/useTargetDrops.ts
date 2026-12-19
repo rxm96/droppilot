@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { InventoryDrop, InventoryDropCollection } from "@renderer/shared/domain/dropDomain";
-import {
-  canEarnDrop,
-  hasHardWatchingBlockers,
-  isUpcomingDropStartable,
-} from "@renderer/shared/domain/inventory";
+import { canEarnDrop, isUpcomingDropStartable } from "@renderer/shared/domain/inventory";
 import type { InventoryItem, WatchingState } from "@renderer/shared/types";
 import { useInterval } from "@renderer/shared/hooks/useInterval";
 import { sameGameName } from "@renderer/shared/domain/gameName";
@@ -55,17 +51,10 @@ export type ActiveDropInfo = {
 };
 
 export type TargetDropsResult = {
-  targetDrops: InventoryItem[];
   totalDrops: number;
   claimedDrops: number;
-  totalRequiredMinutes: number;
-  totalEarnedMinutes: number;
-  targetProgress: number;
-  liveDeltaApplied: number;
-  activeDropEta: number | null;
   activeDropInfo: ActiveDropInfo | null;
   canWatchTarget: boolean;
-  showNoDropsHint: boolean;
 };
 
 type Params = {
@@ -120,19 +109,7 @@ export function computeTargetDrops({
   domain,
 }: ComputeParams): TargetDropsResult {
   if (!targetGame) {
-    return {
-      targetDrops: [],
-      totalDrops: 0,
-      claimedDrops: 0,
-      totalRequiredMinutes: 0,
-      totalEarnedMinutes: 0,
-      targetProgress: 0,
-      liveDeltaApplied: 0,
-      activeDropEta: null,
-      activeDropInfo: null,
-      canWatchTarget: false,
-      showNoDropsHint: false,
-    };
+    return { totalDrops: 0, claimedDrops: 0, activeDropInfo: null, canWatchTarget: false };
   }
   const now = providedNow ?? Date.now();
   const { collection, withCategoryDrops } =
@@ -150,15 +127,6 @@ export function computeTargetDrops({
       category: "in-progress",
       allowUpcoming: false,
     });
-  const isActionableForTarget = ({ drop, category }: { drop: InventoryDrop; category: string }) =>
-    sameGameName(drop.game, targetGame) &&
-    canEarnDrop(drop.raw, {
-      category,
-      allowUpcoming: allowUnlinkedGames,
-    });
-  const activeRelevant = withCategoryDrops.filter(({ drop, category }) =>
-    isActionableForTarget({ drop, category }),
-  );
   const inProgressRelevant = withCategoryDrops.filter(
     ({ drop, category }) =>
       sameGameName(drop.game, targetGame) &&
@@ -182,7 +150,6 @@ export function computeTargetDrops({
       if (startA !== startB) return startA - startB;
       return a.drop.title.localeCompare(b.drop.title);
     });
-  const sortedActive = sortCandidates(activeRelevant);
   const sortedInProgress = sortCandidates(inProgressRelevant);
   const upcomingRelevant = withCategoryDrops.filter(
     ({ drop, category }) =>
@@ -191,101 +158,13 @@ export function computeTargetDrops({
       isWatchableUpcomingDrop(drop),
   );
   const sortedUpcoming = sortCandidates(upcomingRelevant);
-  const sortedActiveItems = sortedActive.map((s) => s.drop);
-  const sortedActiveIds = new Set(sortedActiveItems.map((drop) => drop.id));
-  const remaining = nonExpiredForGame.filter((drop) => !sortedActiveIds.has(drop.id));
-  const compareByCampaignAndDrop = (a: InventoryDrop, b: InventoryDrop) => {
-    const campaignLabelA =
-      a.raw.campaignName?.trim().toLocaleLowerCase() ||
-      a.raw.campaignId?.trim().toLocaleLowerCase() ||
-      `drop-${a.id}`;
-    const campaignLabelB =
-      b.raw.campaignName?.trim().toLocaleLowerCase() ||
-      b.raw.campaignId?.trim().toLocaleLowerCase() ||
-      `drop-${b.id}`;
-    if (campaignLabelA !== campaignLabelB) {
-      return campaignLabelA.localeCompare(campaignLabelB);
-    }
-    const requiredA = a.requiredMinutes;
-    const requiredB = b.requiredMinutes;
-    if (requiredA !== requiredB) return requiredA - requiredB;
-    const earnedA = a.earnedMinutes;
-    const earnedB = b.earnedMinutes;
-    if (earnedA !== earnedB) return earnedA - earnedB;
-    return a.title.localeCompare(b.title);
-  };
-  const targetDropEntries = [
-    ...[...sortedActiveItems].sort(compareByCampaignAndDrop),
-    ...[...remaining].sort(compareByCampaignAndDrop),
-  ];
-  const targetDrops = targetDropEntries.map((drop) => drop.raw);
-
-  const totalDrops = targetDrops.length;
-  const claimedDrops = targetDropEntries.filter((drop) => drop.raw.status === "claimed").length;
-  const hasUnclaimedTarget = withCategoryDrops.some(({ drop, category }) => {
-    if (!sameGameName(drop.game, targetGame)) return false;
-    if (drop.isExpired(now)) return false;
-    if (drop.raw.status === "claimed") return false;
-    if (drop.requiredMinutes <= 0) return false;
-    if (drop.raw.blocked === true) return false;
-    if (hasHardWatchingBlockers(drop.raw)) return false;
-    if (category === "in-progress") return true;
-    if (category === "upcoming") return isUpcomingDropStartable(drop.raw, allowUnlinkedGames);
-    return false;
-  });
+  const totalDrops = nonExpiredForGame.length;
+  const claimedDrops = nonExpiredForGame.filter((drop) => drop.raw.status === "claimed").length;
   const hasWatchableTarget =
     sortedInProgress.length > 0 ||
     sortedUpcoming.some(({ drop }) => isUpcomingDropStartable(drop.raw, allowUnlinkedGames));
   const canWatchTarget = allowWatching && !!targetGame && hasWatchableTarget;
-  const showNoDropsHint = !!targetGame && !hasUnclaimedTarget;
 
-  const campaignMinutes = targetDropEntries.reduce(
-    (map, drop) => {
-      const key = drop.raw.campaignId || `drop-${drop.id}`;
-      const req = drop.requiredMinutes;
-      const earned = Math.min(req, drop.earnedMinutes);
-      const existing = map.get(key) ?? {
-        hasOpen: false,
-        openReq: 0,
-        openEarned: 0,
-        claimedReqSum: 0,
-        claimedEarnedSum: 0,
-      };
-      if (drop.raw.status === "claimed") {
-        map.set(key, {
-          ...existing,
-          claimedReqSum: existing.claimedReqSum + req,
-          claimedEarnedSum: existing.claimedEarnedSum + earned,
-        });
-        return map;
-      }
-      map.set(key, {
-        ...existing,
-        hasOpen: true,
-        openReq: Math.max(existing.openReq, req),
-        openEarned: Math.max(existing.openEarned, earned),
-      });
-      return map;
-    },
-    new Map<
-      string,
-      {
-        hasOpen: boolean;
-        openReq: number;
-        openEarned: number;
-        claimedReqSum: number;
-        claimedEarnedSum: number;
-      }
-    >(),
-  );
-  const totalRequiredMinutes = Array.from(campaignMinutes.values()).reduce(
-    (acc, v) => acc + v.claimedReqSum + (v.hasOpen ? v.openReq : 0),
-    0,
-  );
-  const totalEarnedMinutes = Array.from(campaignMinutes.values()).reduce(
-    (acc, v) => acc + v.claimedEarnedSum + (v.hasOpen ? v.openEarned : 0),
-    0,
-  );
   const isWatchingAnyChannel = Boolean(watching);
   const isWatchingTargetGame = Boolean(watching && sameGameName(watching.game, targetGame));
   // Anti-flicker: prefer the previously-active drop while it's still a valid
@@ -336,30 +215,12 @@ export function computeTargetDrops({
       ? Math.max(base, watchStartedAt)
       : base;
   })();
-  const liveDeltaMinutesRaw =
-    canPredictActiveDropProgress && activeDropAnchorAt
-      ? Math.max(0, (now - activeDropAnchorAt) / 60000)
-      : 0;
-  const liveDeltaMinutes = Math.min(
-    liveDeltaMinutesRaw,
-    Math.max(0, totalRequiredMinutes - totalEarnedMinutes),
-  );
   const activeDropRequired = activeDrop ? activeDrop.requiredMinutes : 0;
   const activeDropEarned = activeDrop ? activeDrop.earnedMinutes : 0;
-  const liveDeltaApplied =
-    activeDrop && canPredictActiveDropProgress
-      ? Math.min(liveDeltaMinutes, Math.max(0, activeDropRequired - activeDropEarned))
-      : 0;
-  // Include the live-ticking delta from the active drop so the percentage
-  // advances between inventory polls (which can be ~1h apart).
-  const targetProgress = totalRequiredMinutes
-    ? Math.min(
-        100,
-        Math.round(((totalEarnedMinutes + liveDeltaApplied) / totalRequiredMinutes) * 100),
-      )
-    : 0;
+  // Minutes watched since the anchor; capped below at what the drop needs.
+  const liveMinutes = activeDropAnchorAt ? Math.max(0, (now - activeDropAnchorAt) / 60_000) : 0;
   const activeDropVirtualEarned = activeDrop
-    ? Math.min(activeDropRequired, activeDropEarned + liveDeltaApplied)
+    ? Math.min(activeDropRequired, activeDropEarned + liveMinutes)
     : 0;
   const activeDropRemainingMinutes = activeDrop
     ? Math.max(0, activeDropRequired - activeDropVirtualEarned)
@@ -385,19 +246,7 @@ export function computeTargetDrops({
       }
     : null;
 
-  return {
-    targetDrops,
-    totalDrops,
-    claimedDrops,
-    totalRequiredMinutes,
-    totalEarnedMinutes,
-    targetProgress,
-    liveDeltaApplied,
-    activeDropEta,
-    activeDropInfo,
-    canWatchTarget,
-    showNoDropsHint,
-  };
+  return { totalDrops, claimedDrops, activeDropInfo, canWatchTarget };
 }
 
 export function useTargetDrops({
@@ -411,10 +260,9 @@ export function useTargetDrops({
   progressAnchorByDropId,
   watchStartedAt,
 }: Params): TargetDropsResult {
-  // Tick `now` every second while the user is watching the target game so
-  // targetProgress, liveDeltaApplied, virtualEarned, and activeDropEta stay
-  // live between inventory polls. When not watching the target, no interval
-  // runs and `now` stays static (cheap).
+  // Tick `now` every second while the user is watching the target game, so the
+  // active drop's virtualEarned and eta stay live between inventory polls.
+  // Otherwise no interval runs and `now` stays static (cheap).
   const isLiveActive = Boolean(watching && sameGameName(watching.game, targetGame));
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   useInterval(() => setNowMs(Date.now()), 1000, isLiveActive);

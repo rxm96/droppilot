@@ -10,11 +10,9 @@ import type {
 } from "@renderer/shared/types";
 import { errorInfoFromIpc, errorInfoFromUnknown } from "@renderer/shared/utils/errors";
 import {
-  isChannelTrackerStatus,
   isIpcAuthErrorResponse,
   isIpcErrorResponse,
   isTwitchProfile,
-  isUserPubSubStatus,
 } from "@renderer/shared/utils/ipc";
 import { isVerboseLoggingEnabled, logDebug } from "@renderer/shared/utils/logger";
 import { setLogCollectionEnabled } from "@renderer/shared/utils/logStore";
@@ -143,49 +141,23 @@ export function useAppBootstrap({
     };
   }, []);
 
-  const pollTrackerStatus = useCallback(async () => {
+  // Only the debug view shows these.
+  const pollConnections = useCallback(async () => {
     try {
-      const res: unknown = await window.appApi.twitch.trackerStatus();
-      if (isIpcErrorResponse(res)) {
-        if (isIpcAuthErrorResponse(res)) {
-          forwardAuthError(res.message);
-          return;
-        }
-        return;
-      }
-      if (!isChannelTrackerStatus(res)) return;
-      setTrackerStatus(res);
+      const [tracker, pubSub] = await Promise.all([
+        window.appApi.twitch.trackerStatus(),
+        window.appApi.twitch.userPubSubStatus(),
+      ]);
+      setTrackerStatus(tracker);
+      setUserPubSubStatus(pubSub);
     } catch (err) {
-      logDebug("twitch: trackerStatus failed", err);
+      logDebug("twitch: connection status failed", err);
     }
-  }, [forwardAuthError]);
-
+  }, []);
   useEffect(() => {
-    void pollTrackerStatus();
-  }, [pollTrackerStatus]);
-  useInterval(() => void pollTrackerStatus(), 15_000);
-
-  const pollUserPubSubStatus = useCallback(async () => {
-    try {
-      const res: unknown = await window.appApi.twitch.userPubSubStatus();
-      if (isIpcErrorResponse(res)) {
-        if (isIpcAuthErrorResponse(res)) {
-          forwardAuthError(res.message);
-          return;
-        }
-        return;
-      }
-      if (!isUserPubSubStatus(res)) return;
-      setUserPubSubStatus(res);
-    } catch (err) {
-      logDebug("twitch: userPubSubStatus failed", err);
-    }
-  }, [forwardAuthError]);
-
-  useEffect(() => {
-    void pollUserPubSubStatus();
-  }, [pollUserPubSubStatus]);
-  useInterval(() => void pollUserPubSubStatus(), 15_000);
+    if (debugEnabled) void pollConnections();
+  }, [debugEnabled, pollConnections]);
+  useInterval(() => void pollConnections(), 15_000, debugEnabled);
 
   useEffect(() => {
     let cancelled = false;
