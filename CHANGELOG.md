@@ -17,6 +17,8 @@ GitHub Release (which the app's update history shows) is built from that section
 - Importing settings applies the theme, accent color and font right away.
 - One broken drop campaign on Twitch no longer stops the whole inventory from loading. The other
   campaigns load and farming goes on.
+- If a setting cannot be saved, its switch goes back to the saved value and an error shows at the
+  top of the settings page.
 
 ## [5.0.0] - 2026-12-18
 
