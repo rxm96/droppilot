@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isDemoShell, useDemoShellSwitch } from "@renderer/shared/platform/demoShell";
 import {
   SETTINGS_DEFAULTS,
@@ -9,8 +9,47 @@ import {
   type SettingKey,
 } from "../../../../shared/settingsSchema";
 
-const toErrorMessage = (err: unknown, fallbackKey: string): string =>
-  err instanceof Error && err.message ? err.message : fallbackKey;
+/** A failed settings action: a translated sentence plus the raw cause, if any. */
+export type SettingsError = {
+  /** i18n key of the sentence the user reads. */
+  key: string;
+  /** The untranslated cause (e.g. an OS error), shown smaller as a detail. */
+  detail: string | null;
+};
+
+/** Turns a rejection (Error, plain string from Rust, anything else) into a SettingsError. */
+export function toSettingsError(key: string, err: unknown): SettingsError {
+  const raw = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  const detail = raw.trim();
+  return { key, detail: detail || null };
+}
+
+/** Parses the pasted settings JSON; a syntax error gets its own translated sentence. */
+export function parseSettingsJson(
+  text: string,
+): { ok: true; value: unknown } | { ok: false; error: SettingsError } {
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false, error: { key: "error.settings.import_invalid_json", detail: null } };
+  }
+}
+
+/**
+ * What the UI shows after a save failed: settings.json as it is now (the save
+ * did not land), or, if that cannot be read either, the last settings that were
+ * known to be saved. Never the optimistic value the user just clicked.
+ */
+export async function settingsAfterFailedSave(
+  reload: () => Promise<AppSettings>,
+  lastSaved: AppSettings,
+): Promise<AppSettings> {
+  try {
+    return await reload();
+  } catch {
+    return lastSaved;
+  }
+}
 
 /** settings.json as read before the first render (main.tsx); null if that failed. */
 let primed: unknown = null;
@@ -32,7 +71,9 @@ export function initialSettings(raw: unknown, demoShell: boolean): AppSettings {
 
 /**
  * settings.json as the UI sees it. A save shows the new value at once and then
- * takes what the schema made of it (`appApi.settings.save` normalizes).
+ * takes what the schema made of it (`appApi.settings.save` normalizes). If the
+ * save fails, the value goes back to what is on disk and the error stays until
+ * the next successful save, import or export.
  */
 export function useSettingsStore() {
   const [settings, setSettings] = useState<AppSettings>(() =>
@@ -42,9 +83,12 @@ export function useSettingsStore() {
   const [newGame, setNewGame] = useState<string>("");
   const [settingsJson, setSettingsJson] = useState<string>("");
   const [settingsInfo, setSettingsInfo] = useState<string | null>(null);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [settingsError, setSettingsError] = useState<SettingsError | null>(null);
+  /** The last settings read from or written to disk. */
+  const lastSaved = useRef<AppSettings>(settings);
 
   const show = useCallback((next: AppSettings) => {
+    lastSaved.current = next;
     setSettings(next);
     setSettingsJson(JSON.stringify(next, null, 2));
   }, []);
@@ -52,7 +96,7 @@ export function useSettingsStore() {
   useEffect(() => {
     window.appApi.settings.get().then(show, (err: unknown) => {
       console.error("settings load failed", err);
-      setSettingsError(toErrorMessage(err, "error.settings.load_failed"));
+      setSettingsError(toSettingsError("error.settings.load_failed", err));
     });
   }, [show]);
 
@@ -61,8 +105,11 @@ export function useSettingsStore() {
       setSettings((current) => applySettingsPatch(current, patch));
       try {
         show(await window.appApi.settings.save(patch));
+        setSettingsError(null);
       } catch (err) {
-        setSettingsError(toErrorMessage(err, "error.settings.save_failed"));
+        console.error("settings save failed", err);
+        setSettingsError(toSettingsError("error.settings.save_failed", err));
+        show(await settingsAfterFailedSave(() => window.appApi.settings.get(), lastSaved.current));
       }
     },
     [show],
@@ -84,28 +131,33 @@ export function useSettingsStore() {
       setSettingsError(null);
       await navigator?.clipboard?.writeText?.(json).catch(() => undefined);
     } catch (err) {
-      setSettingsError(toErrorMessage(err, "error.settings.export_failed"));
+      setSettingsError(toSettingsError("error.settings.export_failed", err));
     }
   };
 
   const importSettings = async () => {
+    const parsed = parseSettingsJson(settingsJson);
+    if (!parsed.ok) {
+      setSettingsInfo(null);
+      setSettingsError(parsed.error);
+      return;
+    }
     try {
-      show(await window.appApi.settings.import(JSON.parse(settingsJson)));
+      // The schema normalizes whatever was pasted (appApi.settings.import).
+      show(await window.appApi.settings.import(parsed.value as Partial<AppSettings>));
       setSettingsInfo("settings.info.imported");
       setSettingsError(null);
     } catch (err) {
-      setSettingsError(toErrorMessage(err, "error.settings.import_failed"));
+      setSettingsError(toSettingsError("error.settings.import_failed", err));
     }
   };
 
+  // Success notes fade; errors stay until the next successful action.
   useEffect(() => {
-    if (!settingsInfo && !settingsError) return;
-    const id = window.setTimeout(() => {
-      setSettingsInfo(null);
-      setSettingsError(null);
-    }, 8000);
+    if (!settingsInfo) return;
+    const id = window.setTimeout(() => setSettingsInfo(null), 8000);
     return () => window.clearTimeout(id);
-  }, [settingsInfo, settingsError]);
+  }, [settingsInfo]);
 
   return {
     settings,

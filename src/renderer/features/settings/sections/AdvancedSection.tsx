@@ -18,8 +18,6 @@ export type AdvancedSectionProps = {
   importSettings: () => void;
   /** i18n key (or plain message) from the settings store. */
   settingsInfo?: string | null;
-  /** i18n key or an error message; `t` passes unknown keys through. */
-  settingsError?: string | null;
   resetAutomation: () => void;
   resetStats: () => void;
 };
@@ -76,11 +74,6 @@ export function AdvancedSection(props: AdvancedSectionProps) {
         {props.settingsInfo && (
           <div className="mt-2 text-[12px] text-[color:var(--dp-signal-ok)]">
             {t(props.settingsInfo)}
-          </div>
-        )}
-        {props.settingsError && (
-          <div className="mt-2 text-[12px] text-[color:var(--dp-signal-err)]">
-            {t(props.settingsError)}
           </div>
         )}
       </SettingRow>
