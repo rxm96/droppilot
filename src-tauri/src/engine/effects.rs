@@ -21,6 +21,7 @@ use super::policy::{
 use super::priority::{
     build_live_priority_plan, compute_next_active_target_game, is_game_actionable, NextTargetInput,
 };
+use super::rules::same_game_name;
 use super::stall::{
     decide_channel_fetch_failed, decide_idle_no_farmable, decide_no_progress_recovery,
     decide_watching_no_farmable, ChannelFetchFailedInput, IdleNoFarmableInput, NoProgressInput,
@@ -404,6 +405,7 @@ fn channel_effects(
         c.auto_switch = None;
         c.failures = 0;
         c.retry_at = None;
+        c.permanent_failures = 0;
         if !c.tracker_cleared {
             c.tracker_cleared = true;
             out.io.push(Io::ClearTracker);
@@ -420,6 +422,7 @@ fn channel_effects(
             c.game.clear();
             c.failures = 0;
             c.retry_at = None;
+            c.permanent_failures = 0;
         }
         c.last_tracked_game = target.clone();
     }
@@ -598,7 +601,9 @@ fn stall_effects(
                 auto_select_enabled,
                 target_game: &d.target_game,
                 active_target_game: active_target,
-                failures: s.channels.failures,
+                failures: s.channels.permanent_failures,
+                has_channels: !s.channels.channels.is_empty()
+                    && same_game_name(&s.channels.game, &d.target_game),
                 next_target_game: &next_target,
             });
             if !give_up.is_empty() {
@@ -706,6 +711,7 @@ mod tests {
     use crate::engine::inventory::InventoryState;
     use crate::engine::rules::test_support::raw_item;
     use crate::engine::state::{AuthStatus, EngineSettings};
+    use crate::twitch::errors::TwitchError;
     use crate::twitch::service::InventoryItem;
 
     fn item(id: &str, game: &str, earned: i64) -> InventoryItem {
@@ -939,13 +945,24 @@ mod tests {
         assert!(s.priority_plan.is_none());
     }
 
-    /// Answers every channel fetch in `out`: `fail(game)` decides which ones fail.
+    fn offline() -> Option<TwitchError> {
+        Some(TwitchError::Other("no network".into()))
+    }
+
+    fn no_slug() -> Option<TwitchError> {
+        Some(TwitchError::service(
+            crate::twitch::errors::codes::GAME_SLUG_MISSING,
+            "no slug",
+        ))
+    }
+
+    /// Answers every channel fetch in `out`: `fail(game)` gives the error, if any.
     /// Returns how many failed.
     fn answer_channels(
         s: &mut EngineState,
         out: &Settled,
         now: i64,
-        fail: impl Fn(&str) -> bool,
+        fail: impl Fn(&str) -> Option<TwitchError>,
     ) -> usize {
         let mut n = 0;
         for io in &out.io {
@@ -953,13 +970,12 @@ mod tests {
                 game, request_id, ..
             } = io
             {
-                let result = if fail(game) {
-                    n += 1;
-                    Err(crate::twitch::errors::TwitchError::Other(
-                        "no network".into(),
-                    ))
-                } else {
-                    Ok(vec![channel("y", game)])
+                let result = match fail(game) {
+                    Some(err) => {
+                        n += 1;
+                        Err(err)
+                    }
+                    None => Ok(vec![channel("y", game)]),
                 };
                 let mut sink = Settled::default();
                 crate::engine::inputs::channels_fetched(
@@ -980,24 +996,50 @@ mod tests {
         use crate::engine::timers::next_wake;
         let mut s = engine(vec![item("a", "A", 10)], &["A"]);
         let out = settle(&mut s, 0);
-        assert_eq!(answer_channels(&mut s, &out, 0, |_| true), 1);
+        assert_eq!(answer_channels(&mut s, &out, 0, |_| offline()), 1);
         assert_eq!(s.channels.retry_at, Some(15_000));
         // the settles right after the error send nothing
         for t in [0, 1_000, 14_999] {
             let out = settle(&mut s, t);
-            assert_eq!(answer_channels(&mut s, &out, t, |_| true), 0, "at {t}");
+            assert_eq!(answer_channels(&mut s, &out, t, |_| offline()), 0, "at {t}");
         }
         let d = derive(&s, 1_000);
         assert_eq!(next_wake(&s, &d, 1_000), Some(15_000));
         // the pause doubles with each failure in a row
         let out = settle(&mut s, 15_000);
-        assert_eq!(answer_channels(&mut s, &out, 15_000, |_| true), 1);
+        assert_eq!(answer_channels(&mut s, &out, 15_000, |_| offline()), 1);
         assert_eq!(s.channels.retry_at, Some(45_000));
         // a success ends the pause
         let out = settle(&mut s, 45_000);
-        assert_eq!(answer_channels(&mut s, &out, 45_000, |_| false), 0);
+        assert_eq!(answer_channels(&mut s, &out, 45_000, |_| None), 0);
         assert_eq!((s.channels.failures, s.channels.retry_at), (0, None));
         assert_eq!(s.channels.channels.len(), 1);
+    }
+
+    #[test]
+    fn opening_the_channel_picker_ends_the_pause() {
+        let mut s = engine(vec![item("a", "A", 10)], &["A"]);
+        let out = settle(&mut s, 0);
+        answer_channels(&mut s, &out, 0, |_| offline());
+        let mut out = Settled::default();
+        crate::engine::commands::apply_command(
+            &mut s,
+            crate::engine::commands::Command::SetChannelPickerOpen(true),
+            1_000,
+            &mut out,
+        );
+        let out = settle(&mut s, 1_000);
+        assert_eq!(answer_channels(&mut s, &out, 1_000, |_| offline()), 1);
+        // the failure count goes on: the next pause is longer
+        assert_eq!(s.channels.retry_at, Some(31_000));
+    }
+
+    #[test]
+    fn an_auth_error_sets_no_pause() {
+        let mut s = engine(vec![item("a", "A", 10)], &["A"]);
+        let out = settle(&mut s, 0);
+        answer_channels(&mut s, &out, 0, |_| Some(TwitchError::unauthorized()));
+        assert_eq!((s.channels.failures, s.channels.retry_at), (0, None));
     }
 
     #[test]
@@ -1011,13 +1053,13 @@ mod tests {
     }
 
     #[test]
-    fn a_game_whose_channels_keep_failing_is_left_for_the_next_one() {
+    fn a_game_without_a_directory_is_left_for_the_next_one() {
         let mut s = engine(vec![item("a", "A", 10), item("b", "B", 10)], &["A", "B"]);
         let mut failed = 0;
         let mut t = 0;
         while s.active_target_game != "B" && t <= 10 * 60_000 {
             let out = settle(&mut s, t);
-            failed += answer_channels(&mut s, &out, t, |g| g == "A");
+            failed += answer_channels(&mut s, &out, t, |g| if g == "A" { no_slug() } else { None });
             t += 1_000;
         }
         assert_eq!(s.active_target_game, "B");
@@ -1025,9 +1067,26 @@ mod tests {
         assert!(is_game_in_cooldown(&s.cooldowns, "A", t));
         assert_eq!((s.channels.failures, s.channels.retry_at), (0, None));
         let out = settle(&mut s, t);
-        answer_channels(&mut s, &out, t, |g| g == "A");
+        answer_channels(&mut s, &out, t, |_| None);
         settle(&mut s, t);
         assert_eq!(s.watching.as_ref().map(|w| w.game.as_str()), Some("B"));
+    }
+
+    #[test]
+    fn without_network_the_ranked_game_is_kept() {
+        let mut s = engine(
+            vec![item("a", "A", 10), item("b", "B", 10), item("c", "C", 10)],
+            &["A", "B", "C"],
+        );
+        let mut failed = 0;
+        for t in (0..30 * 60_000).step_by(1_000) {
+            let out = settle(&mut s, t);
+            failed += answer_channels(&mut s, &out, t, |_| offline());
+            assert_eq!(s.active_target_game, "A", "at {t}");
+        }
+        // 0, 15 s, 45 s, 105 s, 225 s, 465 s, then every 5 minutes up to 30 minutes
+        assert_eq!(failed, 10);
+        assert!(s.cooldowns.is_empty());
     }
 
     #[test]
@@ -1036,7 +1095,7 @@ mod tests {
         let mut failed = 0;
         for t in (0..10 * 60_000).step_by(1_000) {
             let out = settle(&mut s, t);
-            failed += answer_channels(&mut s, &out, t, |_| true);
+            failed += answer_channels(&mut s, &out, t, |_| no_slug());
         }
         assert_eq!(s.active_target_game, "A");
         // tries at 0, 15 s, 45 s, 105 s, 225 s, 465 s

@@ -20,7 +20,7 @@ use super::inventory::{
 use super::rules::same_game_name;
 use super::state::{derive, EngineState};
 use super::watch_session::count_watch_ping;
-use crate::twitch::errors::TwitchError;
+use crate::twitch::errors::{codes, TwitchError};
 use crate::twitch::service::{ChannelInfo, DropProgress, InventoryBundle};
 use crate::twitch::tracker::DiffEvent;
 use crate::twitch::user_pubsub::{EventKind, UserPubSubEvent};
@@ -132,16 +132,21 @@ pub fn channels_fetched(
     let prev = s.channels.channels.clone();
     match result {
         Err(err) => {
-            // Wait before the next try: without a network every try fails at once.
-            let c = &mut s.channels;
-            c.failures = c.failures.saturating_add(1);
-            c.retry_at = Some(now + channel_retry_delay(c.failures));
             if let Some(message) = auth_message(&err) {
                 out.notices.push(Notice::AuthError(message));
                 s.channels.diff = None;
                 s.channels.channels.clear();
                 s.channels.error = None;
             } else {
+                // Wait before the next try: without a network every try fails at once.
+                let c = &mut s.channels;
+                c.failures = c.failures.saturating_add(1);
+                c.retry_at = Some(now + channel_retry_delay(c.failures));
+                if err.code() == Some(codes::GAME_SLUG_MISSING) {
+                    c.permanent_failures = c.permanent_failures.saturating_add(1);
+                } else {
+                    c.permanent_failures = 0;
+                }
                 out.log(
                     "channels: fetch error",
                     json!({"message": err.to_string(), "failures": s.channels.failures,
@@ -164,6 +169,7 @@ pub fn channels_fetched(
             s.channels.game = game.to_string();
             s.channels.failures = 0;
             s.channels.retry_at = None;
+            s.channels.permanent_failures = 0;
         }
     }
     finish(s);

@@ -128,6 +128,8 @@ pub struct ChannelStore {
     pub failures: u32,
     /// After a failed fetch: no unforced fetch before this time.
     pub retry_at: Option<i64>,
+    /// Failures in a row that a retry will not fix (the game has no Twitch directory).
+    pub permanent_failures: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]

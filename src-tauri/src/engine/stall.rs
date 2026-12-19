@@ -252,19 +252,24 @@ pub struct ChannelFetchFailedInput<'a> {
     pub auto_select_enabled: bool,
     pub target_game: &'a str,
     pub active_target_game: &'a str,
-    /// Failed channel fetches in a row for the target.
+    /// Failed channel fetches in a row for the target that a retry will not fix.
     pub failures: u32,
+    /// A channel list for the target is still known (from before the failures).
+    pub has_channels: bool,
     pub next_target_game: &'a dyn Fn(&str) -> String,
 }
 
-/// Idle branch: the target's channel list could not be fetched several times in a
-/// row (a game Twitch has no directory for, or Twitch errors). Cool the game down
-/// and move on, like a game with no farmable channel. Without another game to go
-/// to, nothing happens: the fetch keeps retrying with its growing pause.
+/// Idle branch: the target's channel list failed several times in a row with an
+/// error a retry will not fix (a game Twitch has no directory for), and no older
+/// list is left. Cool the game down and move on, like a game with no farmable
+/// channel. Network and other errors never get here: every game would fail alike,
+/// and moving on would only override the user's ranking. Without another game to
+/// go to, nothing happens: the fetch keeps retrying with its growing pause.
 pub fn decide_channel_fetch_failed(input: &ChannelFetchFailedInput) -> Vec<StallAction> {
     if !(input.allow_watching && input.auto_select_enabled)
         || input.target_game.trim().is_empty()
         || input.failures < CHANNEL_FETCH_MAX_FAILURES
+        || input.has_channels
     {
         return vec![];
     }
@@ -1622,16 +1627,25 @@ mod tests {
 
     #[test]
     fn channel_fetch_failures_move_an_idle_target_on() {
-        fn decide(failures: u32, auto_select: bool, next: &str) -> Vec<StallAction> {
+        fn decide_with(
+            failures: u32,
+            auto_select: bool,
+            next: &str,
+            has_channels: bool,
+        ) -> Vec<StallAction> {
             decide_channel_fetch_failed(&ChannelFetchFailedInput {
                 allow_watching: true,
                 auto_select_enabled: auto_select,
                 target_game: "A",
                 active_target_game: "A",
                 failures,
+                has_channels,
                 next_target_game: &|_| next.to_string(),
             })
         }
+        let decide = |f, a, n| decide_with(f, a, n, false);
+        // an older list still has channels to watch: keep the game
+        assert!(decide_with(3, true, "B", true).is_empty());
         assert!(decide(2, true, "B").is_empty());
         assert!(decide(3, false, "B").is_empty());
         assert!(decide(3, true, "").is_empty());

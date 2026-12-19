@@ -135,7 +135,13 @@ pub fn apply_command(s: &mut EngineState, cmd: Command, now: i64, out: &mut Sett
                 }
             }
         }
-        Command::SetChannelPickerOpen(open) => s.channel_picker_open = open,
+        Command::SetChannelPickerOpen(open) => {
+            // The user wants the list now: do not wait for a retry pause.
+            if open && !s.channel_picker_open {
+                s.channels.retry_at = None;
+            }
+            s.channel_picker_open = open;
+        }
         // A fetch that already runs brings the same data.
         Command::RefreshInventory => {
             if !s.inventory_fetch_in_flight {

@@ -16,7 +16,8 @@ GitHub Release (which the app's update history shows) is built from that section
 
 - Importing settings applies the theme, accent color and font right away.
 - Without internet, DropPilot no longer asks Twitch for the channel list over and over. It waits
-  longer after each failed try, and moves on to the next game if a game's channels keep failing.
+  longer after each failed try. A game whose channel list Twitch cannot find is skipped for the
+  next game.
 
 ## [5.0.0] - 2026-12-18
 
