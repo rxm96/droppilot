@@ -59,6 +59,9 @@ const isTrackerShardStatus = (value: unknown): boolean => {
   );
 };
 
+export const isArrayOf = <T>(value: unknown, guard: (item: unknown) => item is T): value is T[] =>
+  Array.isArray(value) && value.every((item) => guard(item));
+
 export const isIpcErrorResponse = (value: unknown): value is IpcErrorResponse =>
   isRecord(value) && isString(value.error);
 
