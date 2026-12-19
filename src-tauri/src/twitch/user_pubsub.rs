@@ -203,16 +203,6 @@ impl Default for PubSubOptions {
     }
 }
 
-impl PubSubOptions {
-    fn clamped(mut self) -> Self {
-        self.reconnect_min_ms = self.reconnect_min_ms.max(1_000);
-        self.reconnect_max_ms = self.reconnect_max_ms.max(self.reconnect_min_ms);
-        self.ping_interval_ms = self.ping_interval_ms.max(30_000);
-        self.auth_sync_interval_ms = self.auth_sync_interval_ms.max(5_000);
-        self
-    }
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
     /// Validate the stored token; answer with [`PubSubCore::on_auth`].
@@ -261,7 +251,6 @@ pub struct PubSubCore {
     events: u64,
     listening: bool,
     running: bool,
-    disposed: bool,
     /// Bumped whenever the current socket/auth attempt is abandoned.
     generation: u64,
     current_user_id: Option<String>,
@@ -271,7 +260,7 @@ pub struct PubSubCore {
 impl PubSubCore {
     pub fn new(opts: PubSubOptions) -> Self {
         Self {
-            opts: opts.clamped(),
+            opts,
             state: PubSubState::Idle,
             conn: ConnState::Disconnected,
             has_socket: false,
@@ -285,7 +274,6 @@ impl PubSubCore {
             events: 0,
             listening: false,
             running: false,
-            disposed: false,
             generation: 0,
             current_user_id: None,
             current_access_token: None,
@@ -307,7 +295,7 @@ impl PubSubCore {
     }
 
     pub fn start(&mut self, out: &mut Vec<Action>) {
-        if self.disposed || self.running {
+        if self.running {
             return;
         }
         self.running = true;
@@ -315,9 +303,6 @@ impl PubSubCore {
     }
 
     pub fn notify_session_changed(&mut self, out: &mut Vec<Action>) {
-        if self.disposed {
-            return;
-        }
         self.current_access_token = None;
         self.current_user_id = None;
         self.disconnect(true, out);
@@ -328,7 +313,7 @@ impl PubSubCore {
 
     /// Periodic check of the stored session (`syncSessionState`).
     pub fn on_auth_sync(&mut self, stored_token: Option<&str>, out: &mut Vec<Action>) {
-        if !self.running || self.disposed {
+        if !self.running {
             return;
         }
         let token = stored_token.map(str::trim).unwrap_or("");
@@ -358,7 +343,7 @@ impl PubSubCore {
     }
 
     fn ensure_connection(&mut self, out: &mut Vec<Action>) {
-        if !self.running || self.disposed || self.resolving {
+        if !self.running || self.resolving {
             return;
         }
         if self.has_socket && self.conn != ConnState::Disconnected {
@@ -383,7 +368,7 @@ impl PubSubCore {
             return;
         }
         self.resolving = false;
-        if !self.running || self.disposed {
+        if !self.running {
             self.conn = ConnState::Disconnected;
             return;
         }
@@ -430,7 +415,7 @@ impl PubSubCore {
     }
 
     fn schedule_reconnect(&mut self, delay_ms: Option<i64>, out: &mut Vec<Action>) {
-        if !self.running || self.disposed || self.reconnect_pending {
+        if !self.running || self.reconnect_pending {
             return;
         }
         self.reconnect_attempts += 1;
@@ -652,8 +637,8 @@ pub struct UserPubSub {
 impl UserPubSub {
     /// Creates and starts the listener. Must be called inside a tokio runtime.
     pub fn start(sessions: SessionStore, http: reqwest::Client, opts: PubSubOptions) -> Arc<Self> {
-        let ping_ms = opts.ping_interval_ms.max(30_000) as u64;
-        let sync_ms = opts.auth_sync_interval_ms.max(5_000) as u64;
+        let ping_ms = opts.ping_interval_ms as u64;
+        let sync_ms = opts.auth_sync_interval_ms as u64;
         let ws_url = opts.ws_url.clone();
         let (tx, mut rx) = mpsc::unbounded_channel::<Input>();
         let (events, _) = broadcast::channel(64);
