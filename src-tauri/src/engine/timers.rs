@@ -250,6 +250,7 @@ pub fn next_wake(s: &EngineState, d: &Derived, now: i64) -> Option<i64> {
     {
         wake.push(at + super::effects::TRACKER_REFRESH_WINDOW_MS);
     }
+    wake.extend(s.channels.retry_at);
     if let Some(o) = &s.manual_override {
         wake.push(o.at + super::channels::MANUAL_PRIORITY_OVERRIDE_MS);
     }

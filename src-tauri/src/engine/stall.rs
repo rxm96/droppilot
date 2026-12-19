@@ -31,6 +31,8 @@ pub const STALL_CONFIRMATION_PROBE_COOLDOWN_MS: i64 = 60_000;
 pub const NO_FARMABLE_DROP_GRACE_MS: i64 = 30_000;
 pub const NO_FARMABLE_GAME_COOLDOWN_MS: i64 = 10 * 60_000;
 pub const NO_PROGRESS_GAME_COOLDOWN_MS: i64 = 30 * 60_000;
+/// Failed channel fetches in a row after which an idle auto-select moves on to the next game.
+pub const CHANNEL_FETCH_MAX_FAILURES: u32 = 3;
 /// At or below this predicted remaining time the claim probe runs and the
 /// no-progress check uses its tighter near-end window.
 pub const CLAIM_PROBE_NEAR_END_MINUTES: f64 = 1.0;
@@ -241,6 +243,55 @@ pub fn decide_idle_no_farmable(input: &IdleNoFarmableInput) -> StallDecision {
         actions,
         no_farmable: None,
     }
+}
+
+// --- channel fetch keeps failing ------------------------------------------------
+
+pub struct ChannelFetchFailedInput<'a> {
+    pub allow_watching: bool,
+    pub auto_select_enabled: bool,
+    pub target_game: &'a str,
+    pub active_target_game: &'a str,
+    /// Failed channel fetches in a row for the target.
+    pub failures: u32,
+    pub next_target_game: &'a dyn Fn(&str) -> String,
+}
+
+/// Idle branch: the target's channel list could not be fetched several times in a
+/// row (a game Twitch has no directory for, or Twitch errors). Cool the game down
+/// and move on, like a game with no farmable channel. Without another game to go
+/// to, nothing happens: the fetch keeps retrying with its growing pause.
+pub fn decide_channel_fetch_failed(input: &ChannelFetchFailedInput) -> Vec<StallAction> {
+    if !(input.allow_watching && input.auto_select_enabled)
+        || input.target_game.trim().is_empty()
+        || input.failures < CHANNEL_FETCH_MAX_FAILURES
+    {
+        return vec![];
+    }
+    let game = first_trimmed(&[input.active_target_game, input.target_game]);
+    let next = (input.next_target_game)(game);
+    if next.is_empty() {
+        return vec![];
+    }
+    let from_raw = first_raw(&[input.active_target_game, input.target_game]);
+    vec![
+        StallAction::SetCooldown {
+            game: game.to_string(),
+            duration_ms: NO_FARMABLE_GAME_COOLDOWN_MS,
+            reason: CooldownReason::ChannelFetchFailed,
+        },
+        StallAction::Log {
+            message: "watch-engine: retarget",
+            data: json!({"reason": "channel-fetch-failed", "from": from_raw, "to": next,
+                "failures": input.failures}),
+        },
+        StallAction::Retarget(next),
+        StallAction::EnableAutoSelect,
+        StallAction::DispatchStallStop {
+            game: from_raw.to_string(),
+            context: "channel-fetch-failed",
+        },
+    ]
 }
 
 // --- no-progress tracking -------------------------------------------------------
@@ -1567,5 +1618,36 @@ mod tests {
         .run();
         assert!(d.actions.is_empty());
         assert_eq!(d.tracker.unwrap().recovery_count, 1);
+    }
+
+    #[test]
+    fn channel_fetch_failures_move_an_idle_target_on() {
+        fn decide(failures: u32, auto_select: bool, next: &str) -> Vec<StallAction> {
+            decide_channel_fetch_failed(&ChannelFetchFailedInput {
+                allow_watching: true,
+                auto_select_enabled: auto_select,
+                target_game: "A",
+                active_target_game: "A",
+                failures,
+                next_target_game: &|_| next.to_string(),
+            })
+        }
+        assert!(decide(2, true, "B").is_empty());
+        assert!(decide(3, false, "B").is_empty());
+        assert!(decide(3, true, "").is_empty());
+        let actions = decide(3, true, "B");
+        assert_eq!(
+            actions[0],
+            StallAction::SetCooldown {
+                game: "A".into(),
+                duration_ms: NO_FARMABLE_GAME_COOLDOWN_MS,
+                reason: CooldownReason::ChannelFetchFailed,
+            }
+        );
+        assert!(actions.contains(&StallAction::Retarget("B".into())));
+        assert!(actions.contains(&StallAction::DispatchStallStop {
+            game: "A".into(),
+            context: "channel-fetch-failed",
+        }));
     }
 }

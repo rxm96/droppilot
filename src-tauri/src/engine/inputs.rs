@@ -9,7 +9,9 @@ use super::channels::{
     prioritize_channels_by_allowlist,
 };
 use super::claim::{ClaimEvent, DropClaimEvent};
-use super::effects::{request_inventory_fetch, should_track_channels, Io, Notice, Settled};
+use super::effects::{
+    channel_retry_delay, request_inventory_fetch, should_track_channels, Io, Notice, Settled,
+};
 use super::inventory::{
     apply_pubsub_event, mark_drop_claimed, merge_progress_anchors, minutes_update,
     patched_anchor_ids, progress_anchors_for, reconcile_fetched_items, InventoryState,
@@ -130,13 +132,21 @@ pub fn channels_fetched(
     let prev = s.channels.channels.clone();
     match result {
         Err(err) => {
+            // Wait before the next try: without a network every try fails at once.
+            let c = &mut s.channels;
+            c.failures = c.failures.saturating_add(1);
+            c.retry_at = Some(now + channel_retry_delay(c.failures));
             if let Some(message) = auth_message(&err) {
                 out.notices.push(Notice::AuthError(message));
                 s.channels.diff = None;
                 s.channels.channels.clear();
                 s.channels.error = None;
             } else {
-                out.log("channels: fetch error", json!({"message": err.to_string()}));
+                out.log(
+                    "channels: fetch error",
+                    json!({"message": err.to_string(), "failures": s.channels.failures,
+                    "retryInSeconds": channel_retry_delay(s.channels.failures) / 1000}),
+                );
                 s.channels.error = Some(err.to_string());
                 s.channels.diff = None;
                 s.channels.channels = channels_after_fetch_failure(&prev, &s.channels.game, game);
@@ -152,6 +162,8 @@ pub fn channels_fetched(
             s.channels.channels = list;
             s.channels.fetched_at = Some(now);
             s.channels.game = game.to_string();
+            s.channels.failures = 0;
+            s.channels.retry_at = None;
         }
     }
     finish(s);

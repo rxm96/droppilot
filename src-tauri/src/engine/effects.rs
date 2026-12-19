@@ -22,8 +22,9 @@ use super::priority::{
     build_live_priority_plan, compute_next_active_target_game, is_game_actionable, NextTargetInput,
 };
 use super::stall::{
-    decide_idle_no_farmable, decide_no_progress_recovery, decide_watching_no_farmable,
-    IdleNoFarmableInput, NoProgressInput, StallAction, WatchingNoFarmableInput,
+    decide_channel_fetch_failed, decide_idle_no_farmable, decide_no_progress_recovery,
+    decide_watching_no_farmable, ChannelFetchFailedInput, IdleNoFarmableInput, NoProgressInput,
+    StallAction, WatchingNoFarmableInput,
 };
 use super::state::{derive, AutoSwitchInfo, ChannelRef, Derived, EngineState};
 use super::watch_engine::{reduce, SuppressionReason, WatchEngineEvent};
@@ -38,6 +39,15 @@ const CLAIM_PROBE_OVERDUE_MINUTES: f64 = 1.0;
 pub const CLAIM_PROBE_INTERVAL_MS: i64 = 5 * 60_000;
 /// Channel cache window: 10 min with the live tracker, 5 min when polling.
 pub const TRACKER_REFRESH_WINDOW_MS: i64 = 10 * 60_000;
+/// Pause after the first failed channel fetch; it doubles with each failure in a row.
+pub const CHANNEL_RETRY_BASE_MS: i64 = 15_000;
+pub const CHANNEL_RETRY_MAX_MS: i64 = 5 * 60_000;
+
+/// How long to wait after `failures` failed channel fetches in a row (15 s, 30 s, … 5 min).
+pub fn channel_retry_delay(failures: u32) -> i64 {
+    let doublings = failures.saturating_sub(1).min(16);
+    (CHANNEL_RETRY_BASE_MS << doublings).min(CHANNEL_RETRY_MAX_MS)
+}
 
 /// Network work the runtime performs; results come back as inputs.
 #[derive(Debug, Clone, PartialEq)]
@@ -331,12 +341,16 @@ pub fn should_track_channels(
             || s.settings.auto_switch)
 }
 
-/// `fetchChannels`: queues a fetch unless one is in flight or the cache is fresh.
+/// `fetchChannels`: queues a fetch unless one is in flight, the cache is fresh, or
+/// the last fetch failed and its retry pause is not over.
 pub fn fetch_channels(s: &mut EngineState, game: &str, force: bool, now: i64, out: &mut Settled) {
     if !s.is_linked() || game.is_empty() || s.channels.in_flight.iter().any(|g| g == game) {
         return;
     }
     let st = &s.channels;
+    if !force && st.retry_at.is_some_and(|at| at > now) {
+        return;
+    }
     if !force
         && is_fresh_cache(
             st.fetched_at,
@@ -388,6 +402,8 @@ fn channel_effects(
         c.loading = false;
         c.refreshing = false;
         c.auto_switch = None;
+        c.failures = 0;
+        c.retry_at = None;
         if !c.tracker_cleared {
             c.tracker_cleared = true;
             out.io.push(Io::ClearTracker);
@@ -402,6 +418,8 @@ fn channel_effects(
             c.error = None;
             c.fetched_at = None;
             c.game.clear();
+            c.failures = 0;
+            c.retry_at = None;
         }
         c.last_tracked_game = target.clone();
     }
@@ -575,6 +593,19 @@ fn stall_effects(
         None => {
             s.stall_tracker = None;
             s.confirmation_probe = None;
+            let give_up = decide_channel_fetch_failed(&ChannelFetchFailedInput {
+                allow_watching: s.is_linked(),
+                auto_select_enabled,
+                target_game: &d.target_game,
+                active_target_game: active_target,
+                failures: s.channels.failures,
+                next_target_game: &next_target,
+            });
+            if !give_up.is_empty() {
+                s.no_farmable = None;
+                run_stall_actions(s, give_up, now, out);
+                return;
+            }
             let decision = decide_idle_no_farmable(&IdleNoFarmableInput {
                 allow_watching: s.is_linked(),
                 auto_select_enabled,
@@ -906,5 +937,109 @@ mod tests {
         settle(&mut s, 1);
         assert_eq!(s.active_target_game, "");
         assert!(s.priority_plan.is_none());
+    }
+
+    /// Answers every channel fetch in `out`: `fail(game)` decides which ones fail.
+    /// Returns how many failed.
+    fn answer_channels(
+        s: &mut EngineState,
+        out: &Settled,
+        now: i64,
+        fail: impl Fn(&str) -> bool,
+    ) -> usize {
+        let mut n = 0;
+        for io in &out.io {
+            if let Io::FetchChannels {
+                game, request_id, ..
+            } = io
+            {
+                let result = if fail(game) {
+                    n += 1;
+                    Err(crate::twitch::errors::TwitchError::Other(
+                        "no network".into(),
+                    ))
+                } else {
+                    Ok(vec![channel("y", game)])
+                };
+                let mut sink = Settled::default();
+                crate::engine::inputs::channels_fetched(
+                    s,
+                    game,
+                    *request_id,
+                    result,
+                    now,
+                    &mut sink,
+                );
+            }
+        }
+        n
+    }
+
+    #[test]
+    fn a_failed_channel_fetch_waits_before_the_next_try() {
+        use crate::engine::timers::next_wake;
+        let mut s = engine(vec![item("a", "A", 10)], &["A"]);
+        let out = settle(&mut s, 0);
+        assert_eq!(answer_channels(&mut s, &out, 0, |_| true), 1);
+        assert_eq!(s.channels.retry_at, Some(15_000));
+        // the settles right after the error send nothing
+        for t in [0, 1_000, 14_999] {
+            let out = settle(&mut s, t);
+            assert_eq!(answer_channels(&mut s, &out, t, |_| true), 0, "at {t}");
+        }
+        let d = derive(&s, 1_000);
+        assert_eq!(next_wake(&s, &d, 1_000), Some(15_000));
+        // the pause doubles with each failure in a row
+        let out = settle(&mut s, 15_000);
+        assert_eq!(answer_channels(&mut s, &out, 15_000, |_| true), 1);
+        assert_eq!(s.channels.retry_at, Some(45_000));
+        // a success ends the pause
+        let out = settle(&mut s, 45_000);
+        assert_eq!(answer_channels(&mut s, &out, 45_000, |_| false), 0);
+        assert_eq!((s.channels.failures, s.channels.retry_at), (0, None));
+        assert_eq!(s.channels.channels.len(), 1);
+    }
+
+    #[test]
+    fn channel_retry_pause_grows_to_five_minutes() {
+        let delays: Vec<i64> = (1..=7).map(channel_retry_delay).collect();
+        assert_eq!(
+            delays,
+            [15_000, 30_000, 60_000, 120_000, 240_000, 300_000, 300_000]
+        );
+        assert_eq!(channel_retry_delay(u32::MAX), CHANNEL_RETRY_MAX_MS);
+    }
+
+    #[test]
+    fn a_game_whose_channels_keep_failing_is_left_for_the_next_one() {
+        let mut s = engine(vec![item("a", "A", 10), item("b", "B", 10)], &["A", "B"]);
+        let mut failed = 0;
+        let mut t = 0;
+        while s.active_target_game != "B" && t <= 10 * 60_000 {
+            let out = settle(&mut s, t);
+            failed += answer_channels(&mut s, &out, t, |g| g == "A");
+            t += 1_000;
+        }
+        assert_eq!(s.active_target_game, "B");
+        assert_eq!(failed, 3);
+        assert!(is_game_in_cooldown(&s.cooldowns, "A", t));
+        assert_eq!((s.channels.failures, s.channels.retry_at), (0, None));
+        let out = settle(&mut s, t);
+        answer_channels(&mut s, &out, t, |g| g == "A");
+        settle(&mut s, t);
+        assert_eq!(s.watching.as_ref().map(|w| w.game.as_str()), Some("B"));
+    }
+
+    #[test]
+    fn with_no_other_game_the_failing_one_is_kept() {
+        let mut s = engine(vec![item("a", "A", 10)], &["A"]);
+        let mut failed = 0;
+        for t in (0..10 * 60_000).step_by(1_000) {
+            let out = settle(&mut s, t);
+            failed += answer_channels(&mut s, &out, t, |_| true);
+        }
+        assert_eq!(s.active_target_game, "A");
+        // tries at 0, 15 s, 45 s, 105 s, 225 s, 465 s
+        assert_eq!(failed, 6);
     }
 }
