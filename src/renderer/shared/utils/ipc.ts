@@ -29,9 +29,6 @@ const isString = (value: unknown): value is string => typeof value === "string";
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
-export const isArrayOf = <T>(value: unknown, guard: (item: unknown) => item is T): value is T[] =>
-  Array.isArray(value) && value.every((item) => guard(item));
-
 export const isIpcErrorResponse = (value: unknown): value is IpcErrorResponse =>
   isRecord(value) && isString(value.error);
 
