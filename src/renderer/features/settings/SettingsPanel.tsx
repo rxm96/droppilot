@@ -13,7 +13,7 @@ export type SettingsPanelProps = {
 export function SettingsPanel({ id, title, children, footer }: SettingsPanelProps) {
   const headingId = `${id}-title`;
   return (
-    <section id={id} aria-labelledby={headingId} className="scroll-mt-4">
+    <section id={id} aria-labelledby={headingId} className="scroll-mt-14">
       <h2
         id={headingId}
         className="m-0 mb-2.5 font-mono text-[11px] font-normal text-[color:var(--dp-text-dimmer)]"

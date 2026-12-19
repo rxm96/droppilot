@@ -18,6 +18,8 @@ GitHub Release (which the app's update history shows) is built from that section
 - Without internet, DropPilot no longer asks Twitch for the channel list over and over. It waits
   longer after each failed try. A game whose channel list Twitch cannot find is skipped for the
   next game.
+- If a setting cannot be saved, its switch goes back to the saved value and an error shows at the
+  top of the settings page.
 
 ## [5.0.0] - 2026-12-18
 
