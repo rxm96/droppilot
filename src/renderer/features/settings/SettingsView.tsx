@@ -1,8 +1,10 @@
 import * as React from "react";
 import type { FontPairId } from "@renderer/shared/fontPairs";
 import type { ThemePreference } from "@renderer/shared/theme";
+import type { SettingsError } from "@renderer/shared/hooks/app/useSettingsStore";
 import type { ProfileState } from "@renderer/shared/types";
 import type { UpdateChannel } from "../../../shared/updateChannels";
+import { SettingsErrorBanner } from "./SettingsErrorBanner";
 import { SettingsIndex } from "./SettingsIndex";
 import {
   pickActiveSection,
@@ -96,7 +98,8 @@ type SettingsProps = {
   exportSettings: () => void;
   importSettings: () => void;
   settingsInfo?: string | null;
-  settingsError?: string | null;
+  settingsError?: SettingsError | null;
+  dismissSettingsError?: () => void;
   checkUpdates?: () => void;
   downloadUpdate?: () => void;
   installUpdate?: () => void;
@@ -175,6 +178,7 @@ export function SettingsView(props: SettingsProps) {
       <SettingsIndex sections={sections} active={active} onPick={handlePick} />
 
       <div className="flex min-w-0 flex-col gap-7">
+        <SettingsErrorBanner error={props.settingsError} onDismiss={props.dismissSettingsError} />
         <AutopilotSection
           id={idOf.autopilot}
           autoClaim={props.autoClaim}
@@ -272,7 +276,6 @@ export function SettingsView(props: SettingsProps) {
           exportSettings={props.exportSettings}
           importSettings={props.importSettings}
           settingsInfo={props.settingsInfo}
-          settingsError={props.settingsError}
           resetAutomation={props.resetAutomation}
           resetStats={props.resetStats}
         />
