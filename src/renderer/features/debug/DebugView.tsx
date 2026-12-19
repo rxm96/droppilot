@@ -13,7 +13,6 @@ import {
   type LogEntry,
 } from "@renderer/shared/utils/logStore";
 import { resetPerfStore } from "@renderer/shared/utils/perfStore";
-import { isChannelTrackerStatus } from "@renderer/shared/utils/ipc";
 import {
   ALL_LEVELS,
   LOG_WINDOW_STEP,
@@ -167,10 +166,7 @@ export function DebugView({ snapshot }: DebugViewProps) {
     [t, visibleLogs],
   );
 
-  const trackerStatus = useMemo<ChannelTrackerStatus | null>(() => {
-    const candidate = snapshot["tracker"];
-    return isChannelTrackerStatus(candidate) ? candidate : null;
-  }, [snapshot]);
+  const trackerStatus = (snapshot["tracker"] ?? null) as ChannelTrackerStatus | null;
   const trackerShards = useMemo(() => trackerStatus?.shards ?? [], [trackerStatus]);
   const trackerSummary = useMemo(() => summarizeTrackerShards(trackerShards), [trackerShards]);
 

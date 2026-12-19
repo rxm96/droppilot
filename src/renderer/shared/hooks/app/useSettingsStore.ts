@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { isDemoShell, useDemoShellSwitch } from "@renderer/shared/platform/demoShell";
-import { isTauri } from "@renderer/shared/platform/appApi";
 import {
   SETTINGS_DEFAULTS,
   applySettingsPatch,
@@ -13,7 +12,7 @@ import {
 const toErrorMessage = (err: unknown, fallbackKey: string): string =>
   err instanceof Error && err.message ? err.message : fallbackKey;
 
-/** settings.json as read before the first render (main.tsx); null in a plain browser. */
+/** settings.json as read before the first render (main.tsx); null if that failed. */
 let primed: unknown = null;
 
 /**
@@ -39,7 +38,7 @@ export function useSettingsStore() {
   const [settings, setSettings] = useState<AppSettings>(() =>
     initialSettings(primed, isDemoShell()),
   );
-  useDemoShellSwitch(isTauri(), settings.demoMode);
+  useDemoShellSwitch(settings.demoMode);
   const [newGame, setNewGame] = useState<string>("");
   const [settingsJson, setSettingsJson] = useState<string>("");
   const [settingsInfo, setSettingsInfo] = useState<string | null>(null);

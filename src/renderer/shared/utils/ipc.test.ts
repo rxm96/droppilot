@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  isChannelTrackerStatus,
   isIpcAuthErrorResponse,
   isIpcErrorResponse,
   isStatsData,
   isTwitchProfile,
-  isUserPubSubStatus,
 } from "@renderer/shared/utils/ipc";
 
 describe("ipc guards", () => {
@@ -19,40 +17,10 @@ describe("ipc guards", () => {
     expect(isIpcAuthErrorResponse({ error: "nope" })).toBe(false);
   });
 
-  it("validates channel tracker status payloads", () => {
-    const ok = {
-      mode: "polling",
-      state: "ok",
-      lastRequestAt: null,
-      lastSuccessAt: null,
-      lastErrorAt: null,
-      connectionState: "connected",
-      requests: 2,
-      failures: 0,
-    };
-    expect(isChannelTrackerStatus(ok)).toBe(true);
-    expect(isChannelTrackerStatus({ ...ok, requests: "2" })).toBe(false);
-  });
-
   it("validates twitch profiles", () => {
     const ok = { login: "foo", displayName: "Foo" };
     expect(isTwitchProfile(ok)).toBe(true);
     expect(isTwitchProfile({ displayName: "Foo" })).toBe(false);
-  });
-
-  it("validates user pubsub status payloads", () => {
-    const ok = {
-      state: "ok",
-      connectionState: "connected",
-      listening: true,
-      reconnectAttempts: 0,
-      lastMessageAt: null,
-      lastErrorAt: null,
-      events: 3,
-      currentUserId: "1",
-    };
-    expect(isUserPubSubStatus(ok)).toBe(true);
-    expect(isUserPubSubStatus({ ...ok, events: "3" })).toBe(false);
   });
 
   it("validates stats payloads", () => {

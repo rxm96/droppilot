@@ -8,10 +8,6 @@ type Params = {
 
 export function useUpdateActions({ setUpdateStatus }: Params) {
   const handleCheckUpdates = useCallback(async () => {
-    if (!window.appApi?.app?.checkUpdates) {
-      setUpdateStatus({ state: "error", message: "error.update.check_api_unavailable" });
-      return;
-    }
     setUpdateStatus((prev) => ({
       state: "checking",
       version: prev.version,
@@ -63,10 +59,6 @@ export function useUpdateActions({ setUpdateStatus }: Params) {
   }, [setUpdateStatus]);
 
   const handleDownloadUpdate = useCallback(async () => {
-    if (!window.appApi?.app?.downloadUpdate) {
-      setUpdateStatus({ state: "error", message: "error.update.download_api_unavailable" });
-      return;
-    }
     setUpdateStatus((prev) => ({
       state: "downloading",
       version: prev.version,
@@ -95,10 +87,6 @@ export function useUpdateActions({ setUpdateStatus }: Params) {
   }, [setUpdateStatus]);
 
   const handleInstallUpdate = useCallback(async () => {
-    if (!window.appApi?.app?.installUpdate) {
-      setUpdateStatus({ state: "error", message: "error.update.install_api_unavailable" });
-      return;
-    }
     try {
       const res = await window.appApi.app.installUpdate();
       if (res && !res.ok && res.status === "unsupported") {

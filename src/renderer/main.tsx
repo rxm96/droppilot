@@ -2,8 +2,12 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "@renderer/App";
 import { initUiPrefs } from "@renderer/shared/theme";
+import {
+  connectEngine,
+  installAppApi,
+  reportUiReady,
+} from "@renderer/shared/platform/installAppApi";
 import { initDemoShell, isDemoShell } from "@renderer/shared/platform/demoShell";
-import { isTauri } from "@renderer/shared/platform/appApi";
 import { primeSettings } from "@renderer/shared/hooks/app/useSettingsStore";
 import "./app.css";
 
@@ -16,33 +20,24 @@ try {
   /* storage unavailable — nothing to clean up */
 }
 
-function Root({ onReady }: { onReady?: () => void }) {
+function Root() {
   // Runs once the first render is in the DOM. Not requestAnimationFrame: the
   // Tauri window is still hidden here, and hidden pages get no frames.
-  React.useEffect(() => onReady?.(), [onReady]);
+  React.useEffect(reportUiReady, []);
   return <App />;
 }
 
-const render = (onReady?: () => void) =>
+async function start() {
+  installAppApi();
+  const settings = await window.appApi.settings.get().catch(() => null);
+  initUiPrefs(settings);
+  primeSettings(settings);
+  await initDemoShell(async () => settings ?? { demoMode: false });
+  connectEngine(isDemoShell());
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
-      <Root onReady={onReady} />
+      <Root />
     </React.StrictMode>,
   );
-
-if (isTauri()) {
-  void import("@renderer/shared/platform/installAppApi").then(
-    async ({ installAppApi, connectEngine, reportUiReady }) => {
-      installAppApi();
-      const settings = await window.appApi.settings.get().catch(() => null);
-      initUiPrefs(settings);
-      primeSettings(settings);
-      await initDemoShell(async () => settings ?? { demoMode: false });
-      connectEngine(isDemoShell());
-      render(reportUiReady);
-    },
-  );
-} else {
-  initUiPrefs(null);
-  render();
 }
+void start();

@@ -1,4 +1,4 @@
-import type { ChannelEntry, InventoryItem, WatchingState } from "@renderer/shared/types";
+import type { InventoryItem, WatchingState } from "@renderer/shared/types";
 import { sameGameName } from "./gameName";
 
 const normalizeId = (value: unknown): string => String(value ?? "").trim();
@@ -55,25 +55,6 @@ export class DropChannelRestriction {
 
   get hasConstraints(): boolean {
     return this.ids.size > 0 || this.logins.size > 0;
-  }
-
-  toAllowlist(): ChannelAllowlist | null {
-    if (!this.hasConstraints) return null;
-    return {
-      ids: Array.from(this.ids),
-      logins: Array.from(this.logins),
-    };
-  }
-
-  mergedWith(other: DropChannelRestriction): DropChannelRestriction {
-    const ids = new Set<string>(this.ids);
-    const logins = new Set<string>(this.logins);
-    for (const id of other.ids) ids.add(id);
-    for (const login of other.logins) logins.add(login);
-    return new DropChannelRestriction({
-      ids: Array.from(ids),
-      logins: Array.from(logins),
-    });
   }
 
   matchesId(channelId: unknown): boolean {
@@ -138,10 +119,6 @@ export class InventoryDrop {
     return Math.max(0, this.requiredMinutes - this.earnedMinutes);
   }
 
-  get isBlocked(): boolean {
-    return this.raw.blocked === true;
-  }
-
   isExpired(now = Date.now()): boolean {
     const status = String(this.raw.campaignStatus ?? "")
       .trim()
@@ -155,10 +132,6 @@ export class InventoryDrop {
   canProgressOnWatchingChannel(watching: WatchingState, targetGame: string): boolean {
     if (!watching || !sameGameName(watching.game, targetGame)) return false;
     return this.restriction.allowsWatching(watching);
-  }
-
-  canProgressOnChannel(channel: ChannelEntry): boolean {
-    return this.restriction.allowsChannel(channel);
   }
 }
 
