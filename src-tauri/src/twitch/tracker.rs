@@ -30,14 +30,6 @@ const DEFAULT_MAX_TRACKED_TOPICS: usize = 199;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum TrackerMode {
-    Polling,
-    Ws,
-    Hybrid,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
 pub enum ConnState {
     Disconnected,
     Connecting,
@@ -66,9 +58,6 @@ pub struct ShardStatus {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackerStatus {
-    pub mode: TrackerMode,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub effective_mode: Option<TrackerMode>,
     pub state: TrackerState,
     pub last_request_at: Option<i64>,
     pub last_success_at: Option<i64>,
@@ -77,22 +66,14 @@ pub struct TrackerStatus {
     pub last_error_message: Option<String>,
     pub requests: u64,
     pub failures: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub connection_state: Option<ConnState>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub subscriptions: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub desired_subscriptions: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub topic_limit: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reconnect_attempts: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fallback_active: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fallback_until: Option<Option<i64>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub shards: Option<Vec<ShardStatus>>,
+    pub connection_state: ConnState,
+    pub subscriptions: usize,
+    pub desired_subscriptions: usize,
+    pub topic_limit: usize,
+    pub reconnect_attempts: u32,
+    pub fallback_active: bool,
+    pub fallback_until: Option<i64>,
+    pub shards: Vec<ShardStatus>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -193,7 +174,6 @@ fn read_viewer_count(payload: &Value) -> Option<i64> {
 
 #[derive(Debug, Clone)]
 pub struct TrackerOptions {
-    pub mode: TrackerMode,
     pub ws_url: String,
     pub ping_interval_ms: i64,
     pub max_tracked_topics: usize,
@@ -208,7 +188,6 @@ pub struct TrackerOptions {
 impl Default for TrackerOptions {
     fn default() -> Self {
         Self {
-            mode: TrackerMode::Hybrid,
             ws_url: PUBSUB_URL.into(),
             ping_interval_ms: 4 * 60_000,
             max_tracked_topics: DEFAULT_MAX_TRACKED_TOPICS,
@@ -219,22 +198,6 @@ impl Default for TrackerOptions {
             fallback_cooldown_ms: 30 * 60_000,
             offline_unsubscribe_grace_ms: 3 * 60_000,
         }
-    }
-}
-
-impl TrackerOptions {
-    /// Applies the same lower/upper bounds as the TS constructor.
-    fn clamped(mut self) -> Self {
-        self.ping_interval_ms = self.ping_interval_ms.max(30_000);
-        self.max_sockets = self.max_sockets.clamp(1, MAX_WS_SOCKETS);
-        let hard_cap = (self.max_sockets * WS_TOPICS_LIMIT).min(MAX_WS_SOCKETS * WS_TOPICS_LIMIT);
-        self.max_tracked_topics = self.max_tracked_topics.max(1).min(hard_cap);
-        self.refresh_ms = self.refresh_ms.max(10_000);
-        self.fallback_poll_refresh_ms = self.fallback_poll_refresh_ms.max(5_000);
-        self.fallback_after_reconnect_attempts = self.fallback_after_reconnect_attempts.max(1);
-        self.fallback_cooldown_ms = self.fallback_cooldown_ms.max(30_000);
-        self.offline_unsubscribe_grace_ms = self.offline_unsubscribe_grace_ms.max(5_000);
-        self
     }
 }
 
@@ -316,12 +279,10 @@ pub struct TrackerCore {
     prune_tokens: HashMap<String, u64>,
     next_token: u64,
     shards: Vec<Shard>,
-    disposed: bool,
 }
 
 impl TrackerCore {
     pub fn new(opts: TrackerOptions) -> Self {
-        let opts = opts.clamped();
         let shards = (0..opts.max_sockets).map(|_| Shard::default()).collect();
         Self {
             opts,
@@ -346,12 +307,7 @@ impl TrackerCore {
             prune_tokens: HashMap::new(),
             next_token: 0,
             shards,
-            disposed: false,
         }
-    }
-
-    fn uses_ws(&self) -> bool {
-        self.opts.mode != TrackerMode::Polling
     }
 
     fn token(&mut self) -> u64 {
@@ -384,9 +340,6 @@ impl TrackerCore {
     ) -> Option<Vec<ChannelInfo>> {
         self.requests += 1;
         self.last_request_at = Some(now);
-        if !self.uses_ws() {
-            return None;
-        }
         self.maybe_restore_ws(now);
         let window = if self.fallback_active(now) {
             self.opts.fallback_poll_refresh_ms
@@ -416,12 +369,7 @@ impl TrackerCore {
             Ok(channels) => {
                 self.mark_ok(now);
                 let prev = self.game_channels.get(game).cloned().unwrap_or_default();
-                if self.uses_ws() {
-                    self.replace_game_channels(game, &channels, now);
-                } else {
-                    self.game_channels
-                        .insert(game.to_string(), channels.clone());
-                }
+                self.replace_game_channels(game, &channels, now);
                 let next = self.game_channels.get(game).cloned().unwrap_or_default();
                 if let Some((added, removed_ids, updated)) = channel_list_diff(&prev, &next) {
                     out.push(Action::Emit(DiffEvent {
@@ -434,22 +382,15 @@ impl TrackerCore {
                         updated,
                     }));
                 }
-                if self.uses_ws() {
-                    self.recompute_desired(now, out);
-                    Ok(next)
-                } else {
-                    Ok(channels)
-                }
+                self.recompute_desired(now, out);
+                Ok(next)
             }
             Err(err) => {
                 self.state = TrackerState::Error;
                 self.failures += 1;
                 self.last_error_at = Some(now);
                 self.last_error_message = Some(err.to_string());
-                match self.game_channels.get(game) {
-                    Some(cached) if self.uses_ws() => Ok(cached.clone()),
-                    _ => Err(err),
-                }
+                self.game_channels.get(game).cloned().ok_or(err)
             }
         }
     }
@@ -685,9 +626,6 @@ impl TrackerCore {
     }
 
     fn ensure_socket(&mut self, shard: usize, now: i64, out: &mut Vec<Action>) {
-        if self.disposed || !self.uses_ws() {
-            return;
-        }
         self.maybe_restore_ws(now);
         if self.fallback_active(now) {
             return;
@@ -708,9 +646,6 @@ impl TrackerCore {
     }
 
     fn schedule_reconnect(&mut self, shard: usize, now: i64, out: &mut Vec<Action>) {
-        if self.disposed {
-            return;
-        }
         self.maybe_restore_ws(now);
         if self.fallback_active(now) || self.desired_by_shard.get(&shard).is_none_or(Vec::is_empty)
         {
@@ -994,7 +929,7 @@ impl TrackerCore {
 
     /// An offline channel's grace period ended: stop tracking it.
     pub fn on_prune_due(&mut self, id: &str, token: u64, now: i64, out: &mut Vec<Action>) {
-        if self.disposed || self.prune_tokens.get(id) != Some(&token) {
+        if self.prune_tokens.get(id) != Some(&token) {
             return;
         }
         self.prune_tokens.remove(id);
@@ -1027,9 +962,6 @@ impl TrackerCore {
     }
 
     fn activate_fallback(&mut self, reason: String, now: i64, out: &mut Vec<Action>) {
-        if self.disposed {
-            return;
-        }
         self.fallback_until = Some(now + self.opts.fallback_cooldown_ms);
         self.last_error_at = Some(now);
         self.last_error_message = Some(reason);
@@ -1096,15 +1028,13 @@ impl TrackerCore {
         self.desired.clear();
         self.desired_by_shard.clear();
         self.shard_by_channel.clear();
-        if self.uses_ws() {
-            self.sync_subscriptions(now, out);
-        }
+        self.sync_subscriptions(now, out);
     }
 
     pub fn status(&self, now: i64) -> TrackerStatus {
-        let mut status = TrackerStatus {
-            mode: self.opts.mode,
-            effective_mode: None,
+        let fallback = self.fallback_active(now);
+        let states: Vec<ConnState> = self.shards.iter().map(Shard::conn).collect();
+        TrackerStatus {
             state: self.state,
             last_request_at: self.last_request_at,
             last_success_at: self.last_success_at,
@@ -1112,46 +1042,26 @@ impl TrackerCore {
             last_error_message: self.last_error_message.clone(),
             requests: self.requests,
             failures: self.failures,
-            connection_state: None,
-            subscriptions: None,
-            desired_subscriptions: None,
-            topic_limit: None,
-            reconnect_attempts: None,
-            fallback_active: None,
-            fallback_until: None,
-            shards: None,
-        };
-        if !self.uses_ws() {
-            return status;
-        }
-        let fallback = self.fallback_active(now);
-        let states: Vec<ConnState> = self.shards.iter().map(Shard::conn).collect();
-        status.effective_mode = Some(if fallback {
-            TrackerMode::Polling
-        } else {
-            TrackerMode::Ws
-        });
-        status.connection_state = Some(if states.contains(&ConnState::Connected) {
-            ConnState::Connected
-        } else if states.contains(&ConnState::Connecting) {
-            ConnState::Connecting
-        } else {
-            ConnState::Disconnected
-        });
-        status.subscriptions = Some(self.shards.iter().map(|s| s.subscribed.len()).sum());
-        status.desired_subscriptions = Some(self.desired.len());
-        status.topic_limit = Some(self.opts.max_tracked_topics);
-        status.reconnect_attempts = Some(
-            self.shards
+            connection_state: if states.contains(&ConnState::Connected) {
+                ConnState::Connected
+            } else if states.contains(&ConnState::Connecting) {
+                ConnState::Connecting
+            } else {
+                ConnState::Disconnected
+            },
+            subscriptions: self.shards.iter().map(|s| s.subscribed.len()).sum(),
+            desired_subscriptions: self.desired.len(),
+            topic_limit: self.opts.max_tracked_topics,
+            reconnect_attempts: self
+                .shards
                 .iter()
                 .map(|s| s.reconnect_attempts)
                 .max()
                 .unwrap_or(0),
-        );
-        status.fallback_active = Some(fallback);
-        status.fallback_until = Some(if fallback { self.fallback_until } else { None });
-        status.shards = Some(
-            self.shards
+            fallback_active: fallback,
+            fallback_until: self.fallback_until.filter(|_| fallback),
+            shards: self
+                .shards
                 .iter()
                 .enumerate()
                 .map(|(i, s)| ShardStatus {
@@ -1163,8 +1073,7 @@ impl TrackerCore {
                     socket_open: s.open,
                 })
                 .collect(),
-        );
-        status
+        }
     }
 }
 
@@ -1212,7 +1121,7 @@ pub struct ChannelTracker {
 impl ChannelTracker {
     /// Must be called inside a tokio runtime.
     pub fn new(service: Arc<TwitchService>, opts: TrackerOptions) -> Arc<Self> {
-        let ping_ms = opts.ping_interval_ms.max(30_000) as u64;
+        let ping_ms = opts.ping_interval_ms as u64;
         let ws_url = opts.ws_url.clone();
         let core = Arc::new(Mutex::new(TrackerCore::new(opts)));
         let (tx, mut rx) = mpsc::unbounded_channel::<Input>();
@@ -1391,7 +1300,6 @@ mod tests {
 
     fn opts(max_sockets: usize, max_topics: usize) -> TrackerOptions {
         TrackerOptions {
-            mode: TrackerMode::Ws,
             max_sockets,
             max_tracked_topics: max_topics,
             refresh_ms: 60_000,
@@ -1438,12 +1346,12 @@ mod tests {
             .count();
         assert_eq!(listens, 2);
         let s = core.status(1);
-        assert_eq!(s.effective_mode, Some(TrackerMode::Ws));
-        assert_eq!(s.connection_state, Some(ConnState::Connected));
-        assert_eq!(s.topic_limit, Some(55));
-        assert_eq!(s.desired_subscriptions, Some(55));
-        assert_eq!(s.subscriptions, Some(55));
-        let shards = s.shards.unwrap();
+        assert!(!s.fallback_active);
+        assert_eq!(s.connection_state, ConnState::Connected);
+        assert_eq!(s.topic_limit, 55);
+        assert_eq!(s.desired_subscriptions, 55);
+        assert_eq!(s.subscriptions, 55);
+        let shards = s.shards;
         assert_eq!(shards.len(), 2);
         assert!(shards
             .iter()
@@ -1456,7 +1364,6 @@ mod tests {
     #[test]
     fn falls_back_to_polling_after_reconnect_budget() {
         let mut o = opts(1, 199);
-        o.mode = TrackerMode::Hybrid;
         o.fallback_after_reconnect_attempts = 1;
         let mut core = TrackerCore::new(o);
         let mut out = Vec::new();
@@ -1475,10 +1382,8 @@ mod tests {
             .iter()
             .any(|a| matches!(a, Action::FallbackEndsAfter { .. })));
         let s = core.status(1);
-        assert_eq!(s.mode, TrackerMode::Hybrid);
-        assert_eq!(s.effective_mode, Some(TrackerMode::Polling));
-        assert_eq!(s.fallback_active, Some(true));
-        assert!(s.reconnect_attempts.unwrap() >= 1);
+        assert!(s.fallback_active);
+        assert!(s.reconnect_attempts >= 1);
         // While falling back, the cache refreshes every 25s instead of 60s.
         let mut out = Vec::new();
         assert!(core.begin_request("G", 26_000, &mut out).is_none());
@@ -1491,12 +1396,12 @@ mod tests {
         core.finish_request("G", Ok(channels(80, "G")), 0, &mut out)
             .unwrap();
         open_all(&mut core, &out, 1);
-        assert_eq!(core.status(1).subscriptions, Some(55));
+        assert_eq!(core.status(1).subscriptions, 55);
         let mut out = Vec::new();
         core.clear_tracked_channels(2, &mut out);
         let s = core.status(2);
-        assert_eq!(s.subscriptions, Some(0));
-        assert_eq!(s.desired_subscriptions, Some(0));
+        assert_eq!(s.subscriptions, 0);
+        assert_eq!(s.desired_subscriptions, 0);
         assert!(out
             .iter()
             .any(|a| matches!(a, Action::Send { text, .. } if text.contains("UNLISTEN"))));
@@ -1697,7 +1602,7 @@ mod tests {
         let mut out = Vec::new();
         core.on_socket_open(0, 999, 0, &mut out);
         assert!(out.is_empty());
-        assert_eq!(core.status(0).connection_state, Some(ConnState::Connecting));
+        assert_eq!(core.status(0).connection_state, ConnState::Connecting);
     }
 
     #[test]
@@ -1716,27 +1621,9 @@ mod tests {
             1,
             &mut out,
         );
-        assert_eq!(core.status(1).fallback_active, Some(true));
+        assert!(core.status(1).fallback_active);
         assert!(is_twitch_rejection("x ERR_BADMESSAGE y"));
         assert!(!is_twitch_rejection("timeout"));
         assert!(!is_twitch_rejection("xerr_abc"));
-    }
-
-    #[test]
-    fn polling_mode_has_no_sockets() {
-        let mut core = TrackerCore::new(TrackerOptions {
-            mode: TrackerMode::Polling,
-            ..Default::default()
-        });
-        let mut out = Vec::new();
-        assert!(core.begin_request("G", 0, &mut out).is_none());
-        core.finish_request("G", Ok(channels(3, "G")), 0, &mut out)
-            .unwrap();
-        assert!(!out.iter().any(|a| matches!(a, Action::Connect { .. })));
-        assert!(
-            core.begin_request("G", 1, &mut out).is_none(),
-            "polling always refetches"
-        );
-        assert!(core.status(0).shards.is_none());
     }
 }

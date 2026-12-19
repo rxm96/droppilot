@@ -106,7 +106,6 @@ export type PriorityPlan = {
   totalActiveDrops: number;
 };
 
-export type ChannelTrackerMode = "polling" | "ws" | "hybrid";
 export type ChannelTrackerState = "idle" | "ok" | "error";
 export type ChannelTrackerConnectionState = "disconnected" | "connecting" | "connected";
 export type ChannelTrackerShardStatus = {
@@ -118,8 +117,6 @@ export type ChannelTrackerShardStatus = {
   socketOpen: boolean;
 };
 export type ChannelTrackerStatus = {
-  mode: ChannelTrackerMode;
-  effectiveMode?: "polling" | "ws";
   state: ChannelTrackerState;
   lastRequestAt: number | null;
   lastSuccessAt: number | null;
@@ -127,14 +124,14 @@ export type ChannelTrackerStatus = {
   lastErrorMessage?: string;
   requests: number;
   failures: number;
-  connectionState?: ChannelTrackerConnectionState;
-  subscriptions?: number;
-  desiredSubscriptions?: number;
-  topicLimit?: number;
-  reconnectAttempts?: number;
-  fallbackActive?: boolean;
-  fallbackUntil?: number | null;
-  shards?: ChannelTrackerShardStatus[];
+  connectionState: ChannelTrackerConnectionState;
+  subscriptions: number;
+  desiredSubscriptions: number;
+  topicLimit: number;
+  reconnectAttempts: number;
+  fallbackActive: boolean;
+  fallbackUntil: number | null;
+  shards: ChannelTrackerShardStatus[];
 };
 
 export type UserPubSubState = "idle" | "ok" | "error";
