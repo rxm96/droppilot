@@ -74,7 +74,7 @@ The **watch engine** (auto-select / auto-switch / stall recovery / target suppre
 
 ## Testing convention
 
-Tests are Vitest and cover **pure functions, not rendered hooks/components** — `@testing-library/react` is not a dependency. When adding logic, extract it into a pure, exported function (in `shared/domain/`, `shared/` , or a `*.ts` helper next to the hook) and unit-test that; keep the hook/component a thin wrapper. Existing examples: `watchEngine.test.ts`, `releaseHistory.test.ts`, `inventoryClaimEngine.test.ts`.
+Tests are Vitest and cover **pure functions, not rendered hooks/components** — `@testing-library/react` is not a dependency. When adding logic, extract it into a pure, exported function (in `shared/domain/`, `shared/` , or a `*.ts` helper next to the hook) and unit-test that; keep the hook/component a thin wrapper. Existing examples: `demoEngine.test.ts`, `releaseHistory.test.ts`, `farmPlan.test.ts`.
 
 ## Working style
 

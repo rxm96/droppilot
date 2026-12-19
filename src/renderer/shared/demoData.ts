@@ -1,4 +1,4 @@
-import type { ChannelEntry, InventoryItem, PriorityPlan, ProfileState } from "./types";
+import type { ChannelEntry, InventoryItem, ProfileState } from "./types";
 
 function escapeSvgText(value: string) {
   return value
@@ -281,33 +281,4 @@ export function getDemoChannels(game: string): ChannelEntry[] {
   const list = demoChannelsByGame[game];
   if (list) return list;
   return buildFallbackChannels(game);
-}
-
-export function buildDemoPriorityPlan(
-  items: InventoryItem[],
-  priorityGames: string[],
-): PriorityPlan {
-  const activeItems = items.filter((i) => i.status !== "claimed");
-  const availableGames = Array.from(new Set(activeItems.map((i) => i.game)));
-  const order: string[] = [];
-
-  for (const g of priorityGames) {
-    if (availableGames.includes(g) && !order.includes(g)) {
-      order.push(g);
-    }
-  }
-  for (const g of availableGames) {
-    if (!order.includes(g)) {
-      order.push(g);
-    }
-  }
-
-  const missingPriority = priorityGames.filter((g) => !availableGames.includes(g));
-
-  return {
-    order,
-    availableGames,
-    missingPriority,
-    totalActiveDrops: activeItems.length,
-  };
 }

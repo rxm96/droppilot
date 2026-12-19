@@ -9,10 +9,6 @@ use super::state::{Derived, EngineState};
 
 pub fn engine_snapshot(s: &EngineState, d: &Derived) -> Value {
     let c = &s.channels;
-    let manual_override = s
-        .manual_override
-        .as_ref()
-        .map(|o| json!({"at": o.at, "game": o.game}));
     let stall_tracker = s.stall_tracker.as_ref().map(|t| {
         json!({
             "key": t.key,
@@ -34,18 +30,14 @@ pub fn engine_snapshot(s: &EngineState, d: &Derived) -> Value {
         "watching": s.watching,
         "watchStartedAt": s.watch_started_at,
         "watchingSince": s.watching_since.since,
-        "lastWatchedChannel": s.last_watched.as_ref().map(|(id, login)| json!({"id": id, "login": login})),
         "autoSelectEnabled": s.auto_select_enabled,
         "watchEngine": s.suppression,
         "cooldowns": s.cooldowns,
-        "manualWatchOverride": manual_override,
         "manualPickChannelId": s.manual_pick_channel_id,
-        "channelPickerOpen": s.channel_picker_open,
         "activeTargetGame": s.active_target_game,
         "targetGame": d.target_game,
         "displayTargetGame": d.display_target_game,
         "channelAllowlist": d.channel_allowlist,
-        "priorityListPreemptionActive": d.priority_list_changed,
         "channels": {
             "channels": c.channels,
             "game": c.game,

@@ -143,12 +143,6 @@ export const translations: Translations = {
     "inventory.error": "Inventory error",
     "inventory.idle": "Not loaded yet",
     "inventory.empty": "No drops for this filter.",
-    "inventory.range.none": "No timeframe",
-    "inventory.range.starts": "Starts: {date}",
-    "inventory.range.ends": "Ends: {date}",
-    "inventory.status.claimed": "Claimed",
-    "inventory.status.progress": "In progress",
-    "inventory.status.locked": "Locked",
     "inventory.blockReason.accountNotLinked": "Account not linked",
     "inventory.blockReason.campaignNotStarted": "Campaign has not started yet",
     "inventory.blockReason.campaignExpired": "Campaign has already ended",
@@ -160,12 +154,6 @@ export const translations: Translations = {
     "inventory.blockReason.claimWindowClosed": "Claim window is closed",
     "inventory.blockReason.missingPrerequisites": "Required earlier drops missing: {ids}",
     "inventory.blockReason.unknown": "Blocked for an unknown reason",
-    "inventory.category.inProgress": "Active",
-    "inventory.category.upcoming": "Upcoming",
-    "inventory.category.finished": "Finished",
-    "inventory.category.notLinked": "Not linked",
-    "inventory.category.expired": "Expired",
-    "inventory.category.excluded": "Excluded",
 
     "titlebar.updateAvailable": "update {version} · download",
     "titlebar.updateAvailableShort": "update · download",
@@ -611,8 +599,6 @@ export const translations: Translations = {
     // engine.* — new namespace, EnginePanel (Overview)
     "engine.header": "engine",
 
-    // inventory.header.* — InventoryHeader
-
     "drops.title": "Drops",
     "drops.count.one": "{count} drop",
     "drops.count.other": "{count} drops",
@@ -882,12 +868,6 @@ export const translations: Translations = {
     "inventory.error": "Inventory-Fehler",
     "inventory.idle": "Noch nicht geladen",
     "inventory.empty": "Keine Drops für diesen Filter.",
-    "inventory.range.none": "Kein Zeitraum",
-    "inventory.range.starts": "Start: {date}",
-    "inventory.range.ends": "Ende: {date}",
-    "inventory.status.claimed": "Eingelöst",
-    "inventory.status.progress": "In Progress",
-    "inventory.status.locked": "Gesperrt",
     "inventory.blockReason.accountNotLinked": "Account nicht verknüpft",
     "inventory.blockReason.campaignNotStarted": "Kampagne hat noch nicht gestartet",
     "inventory.blockReason.campaignExpired": "Kampagne ist bereits beendet",
@@ -900,12 +880,6 @@ export const translations: Translations = {
     "inventory.blockReason.claimWindowClosed": "Claim-Fenster ist geschlossen",
     "inventory.blockReason.missingPrerequisites": "Pflicht-Drops fehlen: {ids}",
     "inventory.blockReason.unknown": "Aus unbekanntem Grund blockiert",
-    "inventory.category.inProgress": "Aktiv",
-    "inventory.category.upcoming": "Bevorstehend",
-    "inventory.category.finished": "Abgeschlossen",
-    "inventory.category.notLinked": "Nicht verknüpft",
-    "inventory.category.expired": "Abgelaufen",
-    "inventory.category.excluded": "Ausgeschlossen",
 
     "titlebar.updateAvailable": "update {version} · herunterladen",
     "titlebar.updateAvailableShort": "update · herunterladen",
@@ -1345,8 +1319,6 @@ export const translations: Translations = {
 
     // engine.* — new namespace, EnginePanel (Overview)
     "engine.header": "engine",
-
-    // inventory.header.* — InventoryHeader
 
     "drops.title": "Drops",
     "drops.count.one": "{count} Drop",
