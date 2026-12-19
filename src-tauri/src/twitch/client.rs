@@ -172,30 +172,72 @@ pub fn split_cookie_string(s: &str) -> Vec<String> {
 
 const MAX_ERROR_PAYLOAD: usize = 200;
 
+/// The errors of one GQL answer (one entry of a batch), with the start of the entry.
+fn entry_error(entry: &Value) -> Option<String> {
+    let errors = arr(entry, &["errors"]);
+    if errors.is_empty() {
+        return None;
+    }
+    let messages = errors
+        .iter()
+        .map(|e| {
+            str_at(e, &["message"])
+                .map(str::to_string)
+                .unwrap_or_else(|| e.to_string())
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    // The start is enough to see what went wrong; whole answers reach megabytes.
+    let payload: String = entry.to_string().chars().take(MAX_ERROR_PAYLOAD).collect();
+    Some(format!("GQL errors: {messages} | payload={payload}"))
+}
+
 /// GQL answers HTTP 200 with `errors` inside; the TS client turned those into errors.
 pub fn gql_payload_error(payload: &Value) -> Option<String> {
-    let list: Vec<&Value> = match payload {
-        Value::Array(items) => items.iter().collect(),
-        other => vec![other],
+    match payload {
+        Value::Array(items) => items.iter().find_map(entry_error),
+        other => entry_error(other),
+    }
+}
+
+/// A batch answer without the entries that failed.
+#[derive(Debug, PartialEq)]
+pub struct BatchAnswer {
+    /// Entries without `errors`, in the order they came.
+    pub entries: Vec<Value>,
+    /// One message per entry that was left out.
+    pub skipped: Vec<String>,
+}
+
+/// Twitch answers each query of a batch on its own, so one bad entry (a removed campaign,
+/// a timeout for one id) must not throw the others away. Only a batch in which every
+/// entry failed is an error. An answer that is not an array is checked as a single query.
+pub fn split_batch_answer(payload: Value) -> Result<BatchAnswer, String> {
+    let items = match payload {
+        Value::Array(items) => items,
+        other => {
+            if let Some(message) = entry_error(&other) {
+                return Err(message);
+            }
+            vec![other]
+        }
     };
-    for entry in list {
-        let errors = arr(entry, &["errors"]);
-        if !errors.is_empty() {
-            let messages = errors
-                .iter()
-                .map(|e| {
-                    str_at(e, &["message"])
-                        .map(str::to_string)
-                        .unwrap_or_else(|| e.to_string())
-                })
-                .collect::<Vec<_>>()
-                .join("; ");
-            // The start is enough to see what went wrong; whole answers reach megabytes.
-            let payload: String = entry.to_string().chars().take(MAX_ERROR_PAYLOAD).collect();
-            return Some(format!("GQL errors: {messages} | payload={payload}"));
+    let mut entries = Vec::with_capacity(items.len());
+    let mut skipped = Vec::new();
+    for entry in items {
+        match entry_error(&entry) {
+            Some(message) => skipped.push(message),
+            None => entries.push(entry),
         }
     }
-    None
+    if entries.is_empty() && !skipped.is_empty() {
+        return Err(format!(
+            "every entry of the batch failed ({}): {}",
+            skipped.len(),
+            skipped[0]
+        ));
+    }
+    Ok(BatchAnswer { entries, skipped })
 }
 
 fn ids_need_refresh(device_id: &str, session_id: &str) -> bool {
@@ -323,7 +365,23 @@ impl TwitchClient {
     }
 
     /// POST to GQL. A body that is an array is a batch and the answer is an array.
+    /// Any `errors` in the answer, in any entry of a batch, fail the call.
     pub async fn gql(&self, body: &Value) -> TwitchResult<Value> {
+        let payload = self.post_gql(body).await?;
+        if let Some(message) = gql_payload_error(&payload) {
+            return Err(TwitchError::Other(message));
+        }
+        Ok(payload)
+    }
+
+    /// POST a batch to GQL and keep the entries that worked; see `split_batch_answer`.
+    pub async fn gql_batch(&self, body: &Value) -> TwitchResult<BatchAnswer> {
+        let payload = self.post_gql(body).await?;
+        split_batch_answer(payload).map_err(TwitchError::Other)
+    }
+
+    /// The HTTP part of a GQL call: fails on transport, 401 and other HTTP errors only.
+    async fn post_gql(&self, body: &Value) -> TwitchResult<Value> {
         let headers = self.gql_headers().await?;
         let res = self
             .http
@@ -349,11 +407,7 @@ impl TwitchClient {
                 status.as_u16()
             )));
         }
-        let payload: Value = res.json().await?;
-        if let Some(message) = gql_payload_error(&payload) {
-            return Err(TwitchError::Other(message));
-        }
-        Ok(payload)
+        Ok(res.json().await?)
     }
 
     async fn ensure_integrity(
@@ -850,6 +904,39 @@ mod tests {
         )
         .unwrap();
         assert!(err.starts_with("GQL errors: PersistedQueryNotFound | payload="));
+    }
+
+    #[test]
+    fn a_failed_batch_entry_is_skipped() {
+        let answer = split_batch_answer(json!([
+            {"data": {"user": {"dropCampaign": {"id": "c1"}}}},
+            {"errors": [{"message": "service error"}], "data": null}
+        ]))
+        .unwrap();
+        assert_eq!(
+            answer.entries,
+            vec![json!({"data": {"user": {"dropCampaign": {"id": "c1"}}}})]
+        );
+        assert_eq!(answer.skipped.len(), 1);
+        assert!(answer.skipped[0].starts_with("GQL errors: service error | payload="));
+    }
+
+    #[test]
+    fn a_batch_where_every_entry_failed_is_an_error() {
+        let err = split_batch_answer(json!([
+            {"errors": [{"message": "service error"}]},
+            {"errors": [{"message": "timeout"}]}
+        ]))
+        .unwrap_err();
+        assert!(err.starts_with("every entry of the batch failed (2): GQL errors: service error"));
+    }
+
+    #[test]
+    fn a_single_answer_with_errors_is_an_error() {
+        assert!(split_batch_answer(json!({"errors": [{"message": "x"}]})).is_err());
+        let ok = split_batch_answer(json!({"data": {}})).unwrap();
+        assert_eq!(ok.entries, vec![json!({"data": {}})]);
+        assert!(split_batch_answer(json!([])).unwrap().entries.is_empty());
     }
 
     #[test]
