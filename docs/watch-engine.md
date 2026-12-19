@@ -147,6 +147,23 @@ Relevant constants in `stall.rs`:
 | `NO_FARMABLE_GAME_COOLDOWN_MS`                 | `10 * 60_000` | Cooldown for a game with no farmable drop. |
 | `NO_PROGRESS_GAME_COOLDOWN_MS`                 | `30 * 60_000` | Cooldown for a persistently stalled game.  |
 
+### When the channel list cannot be fetched
+
+A failed channel fetch (no network, a Twitch error, a game without a directory slug) sets a
+retry pause on `ChannelStore` (`failures`, `retry_at`): 15 s after the first failure, doubling up
+to 5 minutes (`channel_retry_delay` in `effects.rs`). Unforced fetches wait for it, and the engine
+wakes when it ends. A success or a new target resets it, and opening the channel picker ends the
+pause. Forced fetches (stall recovery, a changed allowlist) are not held back. Auth errors set no
+pause: they log the user out or are fixed by a session refresh.
+
+Only an error that a retry will not fix moves the target on: `GAME_SLUG_MISSING`, counted in
+`permanent_failures`. After `CHANNEL_FETCH_MAX_FAILURES` (3) of them in a row, while idle with
+auto-select on and no older channel list for the target, `decide_channel_fetch_failed`
+(`stall.rs`) treats the game like one with no farmable channel: a `NO_FARMABLE_GAME_COOLDOWN_MS`
+cooldown, a retarget to the next priority game and a stall-stop. Network errors never move the
+target: every game would fail alike, and the user's ranking would be lost. Without a next game
+the target stays and the fetch keeps retrying with the pause.
+
 The watch ping loop lives in `timers.rs` (every `WATCH_INTERVAL_MS = 20_000`, ± 2 s jitter); each successful ping is what advances
 watch-time, so "no progress" is measured against it. Stats credit one minute per
 `WATCH_PINGS_PER_MINUTE = 3` successful pings. A ping

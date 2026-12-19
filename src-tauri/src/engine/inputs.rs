@@ -9,7 +9,9 @@ use super::channels::{
     prioritize_channels_by_allowlist,
 };
 use super::claim::{ClaimEvent, DropClaimEvent};
-use super::effects::{request_inventory_fetch, should_track_channels, Io, Notice, Settled};
+use super::effects::{
+    channel_retry_delay, request_inventory_fetch, should_track_channels, Io, Notice, Settled,
+};
 use super::inventory::{
     apply_pubsub_event, mark_drop_claimed, merge_progress_anchors, minutes_update,
     patched_anchor_ids, progress_anchors_for, reconcile_fetched_items, InventoryState,
@@ -18,7 +20,7 @@ use super::inventory::{
 use super::rules::same_game_name;
 use super::state::{derive, EngineState};
 use super::watch_session::count_watch_ping;
-use crate::twitch::errors::TwitchError;
+use crate::twitch::errors::{codes, TwitchError};
 use crate::twitch::service::{ChannelInfo, DropProgress, InventoryBundle};
 use crate::twitch::tracker::DiffEvent;
 use crate::twitch::user_pubsub::{EventKind, UserPubSubEvent};
@@ -136,7 +138,20 @@ pub fn channels_fetched(
                 s.channels.channels.clear();
                 s.channels.error = None;
             } else {
-                out.log("channels: fetch error", json!({"message": err.to_string()}));
+                // Wait before the next try: without a network every try fails at once.
+                let c = &mut s.channels;
+                c.failures = c.failures.saturating_add(1);
+                c.retry_at = Some(now + channel_retry_delay(c.failures));
+                if err.code() == Some(codes::GAME_SLUG_MISSING) {
+                    c.permanent_failures = c.permanent_failures.saturating_add(1);
+                } else {
+                    c.permanent_failures = 0;
+                }
+                out.log(
+                    "channels: fetch error",
+                    json!({"message": err.to_string(), "failures": s.channels.failures,
+                    "retryInSeconds": channel_retry_delay(s.channels.failures) / 1000}),
+                );
                 s.channels.error = Some(err.to_string());
                 s.channels.diff = None;
                 s.channels.channels = channels_after_fetch_failure(&prev, &s.channels.game, game);
@@ -152,6 +167,9 @@ pub fn channels_fetched(
             s.channels.channels = list;
             s.channels.fetched_at = Some(now);
             s.channels.game = game.to_string();
+            s.channels.failures = 0;
+            s.channels.retry_at = None;
+            s.channels.permanent_failures = 0;
         }
     }
     finish(s);

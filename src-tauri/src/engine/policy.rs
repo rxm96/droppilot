@@ -17,6 +17,7 @@ pub type GameCooldownMap = BTreeMap<String, i64>;
 pub enum CooldownReason {
     StallNoFarmable,
     StallNoProgress,
+    ChannelFetchFailed,
 }
 
 /// Monotonic-max upsert: a shorter cooldown never overwrites a longer one.
