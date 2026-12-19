@@ -12,6 +12,10 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+### Fixed
+
+- Importing settings applies the theme, accent color and font right away.
+
 ## [5.0.0] - 2026-12-18
 
 ### Changed

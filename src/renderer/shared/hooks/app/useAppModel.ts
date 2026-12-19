@@ -36,15 +36,12 @@ import {
   resolveNavAccount,
   resolveTwitchNotice,
 } from "@renderer/shared/domain/loadState";
-import { useAccent, useFontPair, useTheme } from "@renderer/shared/theme";
+import { applyUiPrefs, uiPrefsFrom } from "@renderer/shared/theme";
 import { useInterval } from "@renderer/shared/hooks/useInterval";
 import type { ChannelEntry, FilterKey, View } from "@renderer/shared/types";
 
 export function useAppModel() {
   const { auth, startLogin, logout, markExpired } = useAuth();
-  const { theme, setTheme } = useTheme();
-  const { accent, setAccent } = useAccent();
-  const { fontPair, setFontPair } = useFontPair();
   const [filter, setFilter] = useState<FilterKey>("all");
   const [view, setViewState] = useState<View>("inventory");
   const {
@@ -74,6 +71,9 @@ export function useAppModel() {
     enableBadgesEmotes,
     allowUnlinkedGames,
   } = settings;
+  // Follows every way the settings change: the pickers, an import, a reload.
+  const { theme, accent, fontPair } = uiPrefsFrom(settings);
+  useEffect(() => applyUiPrefs({ theme, accent, fontPair }), [theme, accent, fontPair]);
   /** The settings view's `setX` for a key. */
   const setter =
     <K extends SettingKey>(key: K) =>
@@ -578,11 +578,11 @@ export function useAppModel() {
     onLogout: logout,
     onLogin: startLogin,
     theme,
-    setTheme,
+    setTheme: setter("theme"),
     accent,
-    setAccent,
+    setAccent: setter("accent"),
     fontPair,
-    setFontPair,
+    setFontPair: setter("fontPair"),
     autoSwitchEnabled,
     setAutoSwitchEnabled: setter("autoSwitch"),
     setAutoStart: setter("autoStart"),
@@ -631,7 +631,7 @@ export function useAppModel() {
   const titleBarProps = {
     version: appVersion,
     theme,
-    setTheme,
+    setTheme: setter("theme"),
     updateStatus,
     onDownloadUpdate: actions.handleDownloadUpdate,
   };

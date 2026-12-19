@@ -1,4 +1,3 @@
-import { useCallback, useState } from "react";
 import {
   DEFAULT_FONT_PAIR_ID,
   ensureFontPairLoaded,
@@ -78,49 +77,16 @@ function applyFontPair(id: FontPairId) {
   style.setProperty("--font-mono", pair.mono);
 }
 
-const APPLY: { [K in keyof UiPrefs]: (value: UiPrefs[K]) => void } = {
-  theme: applyTheme,
-  accent: applyAccent,
-  fontPair: applyFontPair,
-};
+export function applyUiPrefs(prefs: UiPrefs): void {
+  applyTheme(prefs.theme);
+  applyAccent(prefs.accent);
+  applyFontPair(prefs.fontPair);
+}
 
-let initial: UiPrefs = { theme: "light", accent: null, fontPair: DEFAULT_FONT_PAIR_ID };
-
-/** Applies the stored prefs before the first render. */
+/** Applies the stored prefs before the first render; later changes come from `useAppModel`. */
 export function initUiPrefs(settings: unknown): void {
   const prefs = uiPrefsFrom(settings);
-  initial = { theme: prefs.theme, accent: prefs.accent, fontPair: prefs.fontPair };
-  APPLY.theme(initial.theme);
-  APPLY.accent(initial.accent);
-  APPLY.fontPair(initial.fontPair);
+  applyUiPrefs(prefs);
   // Store the system theme once, so Rust paints the window background to match.
-  if (!prefs.themeWasSet) void window.appApi?.settings.save({ theme: initial.theme });
-}
-
-function useUiPref<K extends keyof UiPrefs>(key: K) {
-  const [value, setValue] = useState<UiPrefs[K]>(initial[key]);
-  const set = useCallback(
-    (next: UiPrefs[K]) => {
-      setValue(next);
-      APPLY[key](next);
-      void window.appApi?.settings.save({ [key]: next });
-    },
-    [key],
-  );
-  return [value, set] as const;
-}
-
-export function useTheme() {
-  const [theme, setTheme] = useUiPref("theme");
-  return { theme, setTheme };
-}
-
-export function useAccent() {
-  const [accent, setAccent] = useUiPref("accent");
-  return { accent, setAccent };
-}
-
-export function useFontPair() {
-  const [fontPair, setFontPair] = useUiPref("fontPair");
-  return { fontPair, setFontPair };
+  if (!prefs.themeWasSet) void window.appApi?.settings.save({ theme: prefs.theme });
 }
