@@ -91,12 +91,6 @@ export function subscribeActivity(cb: () => void): () => void {
   };
 }
 
-export function clearActivity(): void {
-  if (events.length === 0) return;
-  events = [];
-  notify();
-}
-
 /**
  * React hook that subscribes to the activity feed and re-renders on every
  * push. Returns the current event list (newest first, capped at MAX_EVENTS).

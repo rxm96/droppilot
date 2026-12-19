@@ -12,8 +12,8 @@ game. Two pieces work together:
   whether to switch channels or retarget to the next priority game.
 
 Both run inside the engine task (`runtime.rs`), which owns the state: after every input
-`effects::settle` runs the effects until nothing changes any more. Demo mode still uses the
-older React version of these rules (`src/renderer/shared/hooks`) on sample data.
+`effects::settle` runs the effects until nothing changes any more. Demo mode runs no
+engine; it shows sample data (`src/renderer/shared/platform/demoEngine.ts`).
 
 For the end-to-end runtime sequence (priority → channels → ping → stall), see
 [`watch-flow.puml`](watch-flow.puml).
@@ -44,7 +44,7 @@ allowlist and stall-recovery retargeting all go through it.
   of category or settings.
 
 For games the user did **not** rank, games that already have watch progress are ordered
-before games with only fresh drops (`preferStartedGames`), so auto-selection finishes what it
+before games with only fresh drops (`prefer_started_games`), so auto-selection finishes what it
 started before opening a new campaign. The user's ranking always wins over this.
 
 ## Suppression state

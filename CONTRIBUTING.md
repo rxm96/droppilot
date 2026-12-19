@@ -54,8 +54,8 @@ latter only when something the app is built from changes). Installers are built 
 
 - `@testing-library/react` is **not** a dependency — tests do not render hooks or
   components. Instead, extract logic into **pure, exported functions** and unit-test
-  those; keep the hook/component a thin wrapper. See `watchEngine.test.ts`,
-  `releaseHistory.test.ts`, `inventoryClaimEngine.test.ts`.
+  those; keep the hook/component a thin wrapper. See `demoEngine.test.ts`,
+  `releaseHistory.test.ts`, `farmPlan.test.ts`.
 - For logic that needs I/O (network, timers), inject the dependency (e.g. pass
   `fetch` / `now` in) so the core stays pure and testable.
   `src/shared/releaseHistory.ts` is the reference pattern in TypeScript, the

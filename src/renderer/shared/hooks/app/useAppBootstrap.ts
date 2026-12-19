@@ -1,5 +1,5 @@
 import { demoProfile } from "@renderer/shared/demoData";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useInterval } from "@renderer/shared/hooks/useInterval";
 import type {
   AuthState,
@@ -19,8 +19,6 @@ import {
 import { isVerboseLoggingEnabled, logDebug } from "@renderer/shared/utils/logger";
 import { setLogCollectionEnabled } from "@renderer/shared/utils/logStore";
 import { RENDERER_ERROR_CODES, TWITCH_ERROR_CODES } from "../../../../shared/errorCodes";
-
-type FetchInventory = (opts?: { forceLoading?: boolean }) => Promise<void>;
 
 export type AppUpdateStatus = {
   state:
@@ -47,7 +45,6 @@ type Params = {
   debugEnabled: boolean;
   view: View;
   setView: (next: View) => void;
-  fetchInventory: FetchInventory;
   forwardAuthError: (message?: string) => void;
 };
 
@@ -57,7 +54,6 @@ export function useAppBootstrap({
   debugEnabled,
   view,
   setView,
-  fetchInventory,
   forwardAuthError,
 }: Params) {
   const [profile, setProfile] = useState<ProfileState>({ status: "idle" });
@@ -65,11 +61,6 @@ export function useAppBootstrap({
   const [appVersion, setAppVersion] = useState<string>("");
   const [trackerStatus, setTrackerStatus] = useState<ChannelTrackerStatus | null>(null);
   const [userPubSubStatus, setUserPubSubStatus] = useState<UserPubSubStatus | null>(null);
-  const fetchInventoryRef = useRef(fetchInventory);
-
-  useEffect(() => {
-    fetchInventoryRef.current = fetchInventory;
-  }, [fetchInventory]);
 
   const fetchProfile = useCallback(async () => {
     if (demoMode) {
@@ -256,7 +247,6 @@ export function useAppBootstrap({
   useEffect(() => {
     if (demoMode) {
       setProfile(demoProfile);
-      void fetchInventoryRef.current({ forceLoading: true });
       return;
     }
     if (authStatus === "ok") {

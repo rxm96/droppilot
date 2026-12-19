@@ -5,7 +5,6 @@ import { useAuth } from "./useAuth";
 import { useDropClaimAlerts, useTargetDrops } from "@renderer/shared/hooks/inventory";
 import { useWatchEngineSnapshot } from "@renderer/shared/hooks/watch";
 import { isGameInCooldown } from "@renderer/shared/hooks/watch/gameCooldowns";
-import { useActiveCampaignDebugLog } from "./useActiveCampaignDebugLog";
 import { useActivityFeedWiring } from "./useActivityFeedWiring";
 import { useDebugSnapshot } from "./useDebugSnapshot";
 import { computeFallbackOrder, resolvePriorityGameNames } from "@renderer/shared/hooks/priority";
@@ -173,7 +172,6 @@ export function useAppModel() {
       debugEnabled,
       view,
       setView,
-      fetchInventory,
       forwardAuthError,
     });
 
@@ -206,15 +204,6 @@ export function useAppModel() {
     inventoryFetchedAt,
     progressAnchorByDropId,
     watchStartedAt,
-  });
-
-  useActiveCampaignDebugLog({
-    activeDropInfo,
-    campaigns,
-    inventoryFetchedAt,
-    inventoryItems,
-    targetGame,
-    watching,
   });
 
   const {
