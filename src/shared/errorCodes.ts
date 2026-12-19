@@ -15,8 +15,6 @@ export const TWITCH_ERROR_CODES = {
   PROFILE_FETCH_FAILED: "profile.fetch_failed",
 } as const;
 
-export type TwitchErrorCode = ValueOf<typeof TWITCH_ERROR_CODES>;
-
 export const RENDERER_ERROR_CODES = {
   CHANNELS_FETCH_FAILED: "channels.fetch_failed",
   CHANNELS_INVALID_RESPONSE: "channels.invalid_response",
@@ -27,8 +25,6 @@ export const RENDERER_ERROR_CODES = {
   STATS_INVALID_RESPONSE: "stats.invalid_response",
   STATS_RESET_FAILED: "stats.reset_failed",
 } as const;
-
-export type RendererErrorCode = ValueOf<typeof RENDERER_ERROR_CODES>;
 
 export const APP_ERROR_CODES = {
   ...TWITCH_ERROR_CODES,

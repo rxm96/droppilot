@@ -24,10 +24,6 @@ export function setLogCollectionEnabled(enabled: boolean) {
   }
 }
 
-export function isLogCollectionEnabled() {
-  return logCollectionEnabled;
-}
-
 const formatArg = (arg: unknown) => {
   if (typeof arg === "string") return arg;
   if (typeof arg === "number" || typeof arg === "boolean" || typeof arg === "bigint")

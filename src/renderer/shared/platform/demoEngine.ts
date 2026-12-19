@@ -1,8 +1,4 @@
-import {
-  buildDemoInventory,
-  buildDemoPriorityPlan,
-  getDemoChannels,
-} from "@renderer/shared/demoData";
+import { buildDemoInventory, getDemoChannels } from "@renderer/shared/demoData";
 import { buildCampaignsFromInventory } from "@renderer/shared/domain/inventory/inventoryCampaigns";
 import type { ChannelEntry, WatchingState } from "@renderer/shared/types";
 import { EMPTY_SNAPSHOT, type EngineCommand, type EngineSnapshot } from "./engineStore";
@@ -26,10 +22,7 @@ const toWatching = (channel: ChannelEntry): Exclude<WatchingState, null> => ({
 
 export function buildDemoSnapshot(now: number): EngineSnapshot {
   const items = buildDemoInventory(now);
-  const target =
-    buildDemoPriorityPlan(items, []).order.find((game) =>
-      items.some((i) => i.game === game && i.status === "progress"),
-    ) ?? "";
+  const target = items.find((i) => i.status === "progress")?.game ?? "";
   const channels = getDemoChannels(target);
   const first = channels[0];
   const progressAnchorByDropId = Object.fromEntries(
@@ -44,7 +37,6 @@ export function buildDemoSnapshot(now: number): EngineSnapshot {
     watching: first ? toWatching(first) : null,
     watchStartedAt: first ? now : null,
     watchingSince: first ? now : null,
-    lastWatchedChannel: first ? { id: first.id, login: first.login } : null,
     activeTargetGame: target,
     targetGame: target,
     displayTargetGame: target,
@@ -58,7 +50,6 @@ const watch = (s: EngineSnapshot, channel: ChannelEntry, now: number): EngineSna
   watching: toWatching(channel),
   watchStartedAt: now,
   watchingSince: s.watching ? s.watchingSince : now,
-  lastWatchedChannel: { id: channel.id, login: channel.login },
   autoSelectEnabled: true,
 });
 
@@ -68,13 +59,10 @@ export function applyDemoCommand(
   now: number,
 ): EngineSnapshot {
   switch (command.type) {
-    case "startWatching":
-      return { ...watch(s, command.channel, now), manualPickChannelId: null };
     case "pickChannel":
       return {
         ...watch(s, command.channel, now),
         manualPickChannelId: command.channel.id,
-        channelPickerOpen: false,
       };
     case "pause":
       return {
@@ -89,10 +77,9 @@ export function applyDemoCommand(
     case "returnToAuto": {
       const auto = s.channels.channels[0];
       const next = auto ? watch(s, auto, now) : { ...s, autoSelectEnabled: true };
-      return { ...next, manualPickChannelId: null, channelPickerOpen: false };
+      return { ...next, manualPickChannelId: null };
     }
     case "setChannelPickerOpen":
-      return { ...s, channelPickerOpen: command.open };
     case "refreshInventory":
     case "claimNow":
       return s;

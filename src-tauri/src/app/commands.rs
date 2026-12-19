@@ -33,7 +33,6 @@ pub fn ipc_error(err: &TwitchError) -> Value {
     rename_all_fields = "camelCase"
 )]
 pub enum UiCommand {
-    StartWatching { channel: Box<ChannelInfo> },
     Pause,
     Resume,
     PickChannel { channel: Box<ChannelInfo> },
@@ -46,7 +45,6 @@ pub enum UiCommand {
 impl From<UiCommand> for Command {
     fn from(c: UiCommand) -> Self {
         match c {
-            UiCommand::StartWatching { channel } => Command::StartWatching(channel),
             UiCommand::Pause => Command::Pause,
             UiCommand::Resume => Command::Resume,
             UiCommand::PickChannel { channel } => Command::PickChannel(channel),

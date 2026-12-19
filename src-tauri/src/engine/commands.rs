@@ -17,8 +17,6 @@ pub enum Command {
     /// The login state changed (from the auth layer).
     SetAuth(AuthStatus),
     UpdateSettings(EngineSettings),
-    /// Start watching a channel by hand (also the "resume" path).
-    StartWatching(Box<ChannelInfo>),
     /// Autopilot pause: stop and hold the target for a while.
     Pause,
     /// Autopilot resume: back to the last channel while it is live, else auto-select.
@@ -32,7 +30,7 @@ pub enum Command {
     ClaimNow,
 }
 
-/// `startWatching` + `handleStartWatching`.
+/// Watches a channel the user chose: lifts holds on its game and turns the autopilot on.
 fn start_watching(s: &mut EngineState, channel: &ChannelInfo, now: i64) {
     remove_cooldown(&mut s.cooldowns, &channel.game);
     s.suppression = reduce(
@@ -82,7 +80,6 @@ pub fn apply_command(s: &mut EngineState, cmd: Command, now: i64, out: &mut Sett
             }
             s.settings = settings;
         }
-        Command::StartWatching(channel) => start_watching(s, &channel, now),
         Command::Pause => {
             s.manual_pick_channel_id = None;
             stop_watching(s, now);

@@ -40,13 +40,10 @@ export type EngineSnapshot = {
   watching: WatchingState;
   watchStartedAt: number | null;
   watchingSince: number | null;
-  lastWatchedChannel: { id: string; login: string } | null;
   autoSelectEnabled: boolean;
   watchEngine: WatchEngineState;
   cooldowns: Record<string, number>;
-  manualWatchOverride: { at: number; game: string } | null;
   manualPickChannelId: string | null;
-  channelPickerOpen: boolean;
   activeTargetGame: string;
   /** The target after suppression ("" while it is suppressed). */
   targetGame: string;
@@ -54,7 +51,6 @@ export type EngineSnapshot = {
   displayTargetGame: string;
   /** Channels the target's drops are limited to; null: any channel. */
   channelAllowlist: ChannelAllowlist | null;
-  priorityListPreemptionActive: boolean;
   channels: {
     channels: ChannelEntry[];
     game: string;
@@ -78,7 +74,6 @@ export type EngineNotice =
 
 /** What the UI asks the engine to do (`UiCommand` in `src-tauri/src/app/commands.rs`). */
 export type EngineCommand =
-  | { type: "startWatching"; channel: ChannelEntry }
   | { type: "pause" }
   | { type: "resume" }
   | { type: "pickChannel"; channel: ChannelEntry }
@@ -96,18 +91,14 @@ export const EMPTY_SNAPSHOT: EngineSnapshot = {
   watching: null,
   watchStartedAt: null,
   watchingSince: null,
-  lastWatchedChannel: null,
   autoSelectEnabled: true,
   watchEngine: { suppressedTargetGame: "", suppressionReason: null, suppressedAt: null },
   cooldowns: {},
-  manualWatchOverride: null,
   manualPickChannelId: null,
-  channelPickerOpen: false,
   activeTargetGame: "",
   targetGame: "",
   displayTargetGame: "",
   channelAllowlist: null,
-  priorityListPreemptionActive: false,
   channels: {
     channels: [],
     game: "",
