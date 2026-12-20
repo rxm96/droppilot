@@ -23,6 +23,10 @@ const STATUS_EVENT: &str = "app/updateStatus";
 /// Same rhythm as the Electron app.
 const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long the update download may go without receiving a byte. The download
+/// as a whole has no limit, so a slow connection still finishes; a stalled one
+/// (after sleep or a network change) fails and frees the next check.
+const STALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub struct UpdateState(Mutex<Inner>);
@@ -144,6 +148,15 @@ async fn find_update(app: &AppHandle) -> Result<Option<Found>, String> {
         .updater_builder()
         .endpoints(vec![feed])
         .map_err(|e| e.to_string())?
+        // Without these the updater waits forever on a connection that never
+        // answers. `timeout` caps the check; the client settings also apply to
+        // the download of the returned update.
+        .timeout(REQUEST_TIMEOUT)
+        .configure_client(|client| {
+            client
+                .connect_timeout(REQUEST_TIMEOUT)
+                .read_timeout(STALL_TIMEOUT)
+        })
         .build()
         .map_err(|e| e.to_string())?
         .check()
