@@ -267,7 +267,12 @@ pub struct Derived {
 
 pub fn derive(s: &EngineState, now: i64) -> Derived {
     let settings = &s.settings;
-    let unlocked = unlock_chained_drops(s.inventory_items(), settings.auto_claim);
+    let unlocked = unlock_chained_drops(
+        s.inventory_items(),
+        settings.auto_claim,
+        &s.progress_anchors,
+        now,
+    );
     let items = unlocked.as_deref().unwrap_or(s.inventory_items());
     let with_categories: Vec<WithCategory> = items
         .iter()

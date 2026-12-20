@@ -17,7 +17,7 @@ use super::inventory::{
     patched_anchor_ids, progress_anchors_for, reconcile_fetched_items, InventoryState,
     ReconcilePolicy,
 };
-use super::rules::same_game_name;
+use super::rules::{is_fully_watched, same_game_name};
 use super::state::{derive, EngineState};
 use super::watch_session::count_watch_ping;
 use crate::twitch::errors::{codes, TwitchError};
@@ -33,6 +33,13 @@ fn auth_message(err: &TwitchError) -> Option<String> {
 }
 
 const INVENTORY_RETRY_MS: i64 = 2 * 60_000;
+
+/// Fetch shortly after a drop finished: claim availability and unlocks lag a few
+/// seconds behind Twitch's events.
+const AFTER_DROP_FINISHED: ReconcilePolicy = ReconcilePolicy {
+    min_gap_ms: 2_000,
+    base_delay_ms: 4_000,
+};
 
 /// A finished `Io::FetchInventory`.
 pub fn inventory_fetched(
@@ -283,8 +290,9 @@ pub fn user_pubsub_event(s: &mut EngineState, ev: &UserPubSubEvent, now: i64, ou
                     return;
                 }
             }
+            let was_finished = is_finished(s, ev);
             apply_patch(s, ev, now, out);
-            reconcile_if_completed(s, ev, now);
+            reconcile_if_finished(s, ev, was_finished, now);
         }
         EventKind::DropClaim => {
             let Some(claimable) = apply_patch(s, ev, now, out) else {
@@ -299,23 +307,10 @@ pub fn user_pubsub_event(s: &mut EngineState, ev: &UserPubSubEvent, now: i64, ou
                     item: claimable.map(Box::new),
                 });
             }
-            // Claim availability and unlocks lag a few seconds behind the event.
-            s.reconciler.schedule(
-                ReconcilePolicy {
-                    min_gap_ms: 2_000,
-                    base_delay_ms: 4_000,
-                },
-                now,
-            );
+            s.reconciler.schedule(AFTER_DROP_FINISHED, now);
         }
-        EventKind::Notification => s.reconciler.schedule(
-            ReconcilePolicy {
-                min_gap_ms: 2_000,
-                // Same delay as a claim: a finished drop sends both, one fetch is enough.
-                base_delay_ms: 4_000,
-            },
-            now,
-        ),
+        // Same delay as a claim: a finished drop sends both, one fetch is enough.
+        EventKind::Notification => s.reconciler.schedule(AFTER_DROP_FINISHED, now),
     }
 }
 
@@ -357,32 +352,28 @@ pub fn drop_progress_polled(
         required_progress_min: Some(p.required_minutes_watched.max(0.0)),
         notification_type: None,
     };
+    let was_finished = is_finished(s, &ev);
     apply_patch(s, &ev, now, out);
-    reconcile_if_completed(s, &ev, now);
+    reconcile_if_finished(s, &ev, was_finished, now);
+}
+
+fn is_finished(s: &EngineState, ev: &UserPubSubEvent) -> bool {
+    let Some(id) = ev.drop_id.as_deref().map(str::trim) else {
+        return false;
+    };
+    s.inventory_items()
+        .iter()
+        .any(|i| i.id == id && is_fully_watched(i))
 }
 
 /// A progress update that finished a drop asks for an inventory fetch, like a
 /// `drop-claim` event: the fetch makes the drop claimable (and auto-claims it) and
 /// unlocks drops chained to it. Without it, a missed `drop-claim` event left the
-/// drop waiting for the hourly refresh.
-fn reconcile_if_completed(s: &mut EngineState, ev: &UserPubSubEvent, now: i64) {
-    let Some(id) = ev.drop_id.as_deref().map(str::trim) else {
-        return;
-    };
-    let completed = s.inventory_items().iter().any(|i| {
-        i.id == id
-            && i.status != crate::twitch::utils::InventoryStatus::Claimed
-            && i.required_minutes > 0.0
-            && i.earned_minutes >= i.required_minutes
-    });
-    if completed {
-        s.reconciler.schedule(
-            ReconcilePolicy {
-                min_gap_ms: 2_000,
-                base_delay_ms: 4_000,
-            },
-            now,
-        );
+/// drop waiting for the hourly refresh. Only on the step to 100%, so a drop that
+/// stays unclaimed does not fetch again on every update.
+fn reconcile_if_finished(s: &mut EngineState, ev: &UserPubSubEvent, was_finished: bool, now: i64) {
+    if !was_finished && is_finished(s, ev) {
+        s.reconciler.schedule(AFTER_DROP_FINISHED, now);
     }
 }
 
@@ -684,6 +675,16 @@ mod tests {
         settle(&mut s, 3_000);
         assert_eq!(s.active_target_game, "A");
         assert_eq!(s.watching.as_ref().map(|w| w.id.as_str()), Some("x"));
+    }
+
+    #[test]
+    fn a_finished_drop_that_is_never_claimed_lets_the_game_go() {
+        let mut s = watching_chain(true);
+        finish_a1(&mut s, 2_000);
+        assert_eq!(s.active_target_game, "A");
+        // The claim keeps failing: after the hold the chain counts as locked again.
+        settle(&mut s, 2_000 + crate::engine::rules::CHAIN_UNLOCK_HOLD_MS);
+        assert_eq!(s.active_target_game, "B");
     }
 
     #[test]
