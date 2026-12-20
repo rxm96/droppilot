@@ -655,17 +655,26 @@ mod tests {
             0,
             "one retry per failure"
         );
-        assert_eq!(s.timers.claim_retry_at, None);
+        assert!(s.timers.claim_retries.is_empty());
     }
 
     #[test]
-    fn the_earliest_failed_claim_decides_the_retry() {
+    fn every_failed_claim_gets_its_retry() {
         let mut s = ready(EngineSettings::default());
         let mut out = Settled::default();
         claim_events(&mut s, claim_failed(300_000), &mut out);
         claim_events(&mut s, claim_failed(91_000), &mut out);
         claim_events(&mut s, claim_failed(200_000), &mut out);
-        assert_eq!(s.timers.claim_retry_at, Some(91_000));
+        assert_eq!(s.timers.claim_retries, [91_000, 200_000, 300_000]);
+        assert_eq!(auto_claims(&settle(&mut s, 91_000)), 1);
+        // The later drops keep their times after the first retry ran.
+        let d = derive(&s, 91_000);
+        assert_eq!(
+            crate::engine::timers::next_wake(&s, &d, 91_000),
+            Some(200_000)
+        );
+        assert_eq!(auto_claims(&settle(&mut s, 200_000)), 1);
+        assert_eq!(auto_claims(&settle(&mut s, 300_000)), 1);
     }
 
     #[test]
@@ -677,6 +686,6 @@ mod tests {
         let mut out = Settled::default();
         claim_events(&mut s, claim_failed(91_000), &mut out);
         assert_eq!(auto_claims(&settle(&mut s, 91_000)), 0);
-        assert_eq!(s.timers.claim_retry_at, None);
+        assert!(s.timers.claim_retries.is_empty());
     }
 }

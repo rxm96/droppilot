@@ -52,10 +52,10 @@ pub struct Timers {
     pub poll_next_check_at: i64,
     pub poll_in_flight: bool,
 
-    /// When a failed auto-claim may be tried again (the earliest backoff end of the
-    /// failed drops). The claim engine keeps the backoff per drop and skips drops
-    /// that are not due yet, so this only says when to run it.
-    pub claim_retry_at: Option<i64>,
+    /// When failed auto-claims may be tried again (the backoff ends of the failed
+    /// drops, sorted). The claim engine keeps the backoff per drop and skips drops
+    /// that are not due yet, so these only say when to run it.
+    pub claim_retries: Vec<i64>,
 
     /// xorshift state for the jitter; fixed seed keeps tests deterministic.
     pub rng: u64,
@@ -76,7 +76,7 @@ impl Default for Timers {
             poll_active: false,
             poll_next_check_at: 0,
             poll_in_flight: false,
-            claim_retry_at: None,
+            claim_retries: Vec::new(),
             rng: 0x9E37_79B9_7F4A_7C15,
         }
     }
@@ -226,10 +226,12 @@ pub fn timer_effects(
 
     // --- auto-claim retry
     if !s.settings.auto_claim || !s.is_linked() {
-        s.timers.claim_retry_at = None;
+        s.timers.claim_retries.clear();
     }
-    if s.timers.claim_retry_at.is_some_and(|at| now >= at) && s.inventory_ready() {
-        s.timers.claim_retry_at = None;
+    let due = s.timers.claim_retries.first().is_some_and(|&at| now >= at);
+    if due && s.inventory_ready() {
+        // One run covers every drop that is due; later ones keep their time.
+        s.timers.claim_retries.retain(|&at| at > now);
         out.log("inventory: claim retry", json!({}));
         out.io.push(Io::AutoClaim {
             items: s.inventory_items().to_vec(),
@@ -237,10 +239,12 @@ pub fn timer_effects(
     }
 }
 
-/// Remembers the retry time of a failed auto-claim; the earliest one wins.
+/// Remembers the retry time of a failed auto-claim.
 pub fn schedule_claim_retry(s: &mut EngineState, at: i64) {
-    let t = &mut s.timers;
-    t.claim_retry_at = Some(t.claim_retry_at.map_or(at, |prev| prev.min(at)));
+    let retries = &mut s.timers.claim_retries;
+    if let Err(i) = retries.binary_search(&at) {
+        retries.insert(i, at);
+    }
 }
 
 /// When the runtime should settle next without new input, after a settle at `now`.
@@ -261,7 +265,7 @@ pub fn next_wake(s: &EngineState, d: &Derived, now: i64) -> Option<i64> {
         wake.push(t.poll_next_check_at);
     }
     wake.extend(s.reconciler.deadline());
-    wake.extend(t.claim_retry_at);
+    wake.extend(t.claim_retries.first());
     wake.extend(hold_expires_at(&s.suppression));
     wake.extend(next_cooldown_expiry(&s.cooldowns));
     wake.extend(
