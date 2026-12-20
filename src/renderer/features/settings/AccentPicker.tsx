@@ -6,8 +6,9 @@ import { Check } from "@renderer/shared/lib/icons";
 import { ColorPopover } from "./ColorPopover";
 
 /**
- * 8 preset accent colors. Each is a midtone violet/blue/green/amber/orange/rose/slate
- * picked to read well on both dark (#0a0b0d) and light (#fafaf9) backgrounds.
+ * 8 preset accent colors: midtone violet/blue/green/amber/orange/rose/slate, tuned
+ * for the dark theme. In the light theme `applyAccent` darkens them for text
+ * (`textAccentFor`), so they stay readable there too.
  * The first entry (violet) matches the dark-mode default `--dp-accent`.
  */
 const PRESETS: Array<{ id: string; color: string; nameKey: string }> = [
