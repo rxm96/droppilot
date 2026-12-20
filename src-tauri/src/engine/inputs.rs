@@ -594,4 +594,64 @@ mod tests {
         assert_eq!(s.inventory, InventoryState::Idle);
         assert_eq!(out.notices, [Notice::AuthError("Unauthorized".into())]);
     }
+
+    /// Answers every Io like the runtime would, with the live channels of each game.
+    fn run_with_live(s: &mut EngineState, live: &[ChannelInfo], now: i64) {
+        for _ in 0..6 {
+            let out = settle(s, now);
+            let mut next = Settled::default();
+            for io in &out.io {
+                match io {
+                    Io::FetchChannels {
+                        game, request_id, ..
+                    } => {
+                        let of_game = live.iter().filter(|c| &c.game == game).cloned().collect();
+                        channels_fetched(s, game, *request_id, Ok(of_game), now, &mut next)
+                    }
+                    Io::FetchInventory => {
+                        let items = s.inventory_items().to_vec();
+                        inventory_fetched(s, Ok(bundle(items)), now, &mut next)
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_top_game_without_live_channels_does_not_block_farming() {
+        let mut s = EngineState::new(EngineSettings {
+            priority_games: vec!["A".into(), "B".into()],
+            ..EngineSettings::default()
+        });
+        s.auth = AuthStatus::Ok;
+        let mut out = Settled::default();
+        let items = vec![item("a", "A", 10), item("b", "B", 10)];
+        inventory_fetched(&mut s, Ok(bundle(items)), 1_000, &mut out);
+        let live = [channel("y", "B")];
+        run_with_live(&mut s, &live, 1_000);
+        assert_eq!(s.active_target_game, "A");
+        assert!(s.watching.is_none(), "nobody streams A");
+        // The empty list holds through the grace: move on to B and watch it.
+        let later = 1_000 + crate::engine::stall::NO_FARMABLE_DROP_GRACE_MS;
+        run_with_live(&mut s, &live, later);
+        assert_eq!(s.active_target_game, "B");
+        assert_eq!(s.watching.as_ref().map(|w| w.id.as_str()), Some("y"));
+    }
+
+    #[test]
+    fn a_single_game_without_live_channels_keeps_waiting() {
+        let mut s = logged_in();
+        let mut out = Settled::default();
+        inventory_fetched(
+            &mut s,
+            Ok(bundle(vec![item("a", "A", 10)])),
+            1_000,
+            &mut out,
+        );
+        run_with_live(&mut s, &[], 1_000);
+        run_with_live(&mut s, &[], 1_000 + 10 * 60_000);
+        assert_eq!(s.active_target_game, "A");
+        assert!(s.cooldowns.is_empty());
+    }
 }
