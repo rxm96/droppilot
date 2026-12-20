@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FONT_PAIR_ID } from "./fontPairs";
 import {
+  ACCENT_SOFT_SHARE,
   contrastRatio,
   LIGHT_TEXT_BACKGROUND,
   MIN_TEXT_CONTRAST,
@@ -25,6 +26,14 @@ describe("uiPrefsFrom", () => {
   });
 });
 
+/** `--dp-accent-soft` over the darkest light surface, as the browser blends it. */
+function softTint(accent: string): string {
+  const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const [a, b] = [channels(accent), channels(LIGHT_TEXT_BACKGROUND)];
+  const mixed = a.map((c, i) => Math.round(c * ACCENT_SOFT_SHARE + b[i] * (1 - ACCENT_SOFT_SHARE)));
+  return `#${mixed.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+}
+
 describe("textAccentFor", () => {
   // The presets of AccentPicker.tsx.
   const presets = [
@@ -47,6 +56,7 @@ describe("textAccentFor", () => {
       const text = textAccentFor(color, "light");
       expect(contrastRatio(text, LIGHT_TEXT_BACKGROUND)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
       expect(contrastRatio(text, "#ffffff")).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+      expect(contrastRatio(text, softTint(color))).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
     }
   });
 
@@ -56,6 +66,6 @@ describe("textAccentFor", () => {
 
   it("darkens only as much as needed", () => {
     const text = textAccentFor("#fbbf24", "light");
-    expect(contrastRatio(text, LIGHT_TEXT_BACKGROUND)).toBeLessThan(MIN_TEXT_CONTRAST + 0.3);
+    expect(contrastRatio(text, softTint("#fbbf24"))).toBeLessThan(MIN_TEXT_CONTRAST + 0.3);
   });
 });

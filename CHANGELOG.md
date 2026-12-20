@@ -22,7 +22,7 @@ GitHub Release (which the app's update history shows) is built from that section
   next game.
 - If a setting cannot be saved, its switch goes back to the saved value and an error shows at the
   top of the settings page.
-- In the light theme, text in the accent color is readable again with every accent color preset.
+- In the light theme, text in a light accent color, such as amber, is now easy to read.
 
 ## [5.0.0] - 2026-12-18
 

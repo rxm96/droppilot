@@ -73,18 +73,29 @@ export function contrastRatio(a: string, b: string): number {
 export const LIGHT_TEXT_BACKGROUND = "#f4f3ef";
 /** WCAG AA for normal text. */
 export const MIN_TEXT_CONTRAST = 4.5;
+/** Share of the accent in `--dp-accent-soft`. */
+export const ACCENT_SOFT_SHARE = 0.12;
+
+/** `color-mix(in srgb, a share, b)` on hex colors. */
+function mix(a: string, b: string, share: number): [number, number, number] {
+  const [ca, cb] = [hexToRgb(a), hexToRgb(b)];
+  return ca.map((c, i) => c * share + cb[i] * (1 - share)) as [number, number, number];
+}
 
 /**
  * The accent as a text color. In the dark theme the picked color itself. In the
  * light theme the picked color darkened (mixed with black) just enough to reach
- * 4.5:1 on the darkest light surface, so light presets like amber stay readable.
+ * 4.5:1 on the darkest light surface and on the accent tint over it
+ * (`--dp-accent-soft`, behind the watching pill and the active settings entry),
+ * so light presets like amber stay readable.
  */
 export function textAccentFor(accent: string, theme: ThemePreference): string {
   if (theme === "dark") return accent;
+  const tint = rgbToHex(mix(accent, LIGHT_TEXT_BACKGROUND, ACCENT_SOFT_SHARE));
   const rgb = hexToRgb(accent);
   for (let keep = 100; keep >= 0; keep -= 1) {
     const candidate = rgbToHex(rgb.map((c) => (c * keep) / 100) as [number, number, number]);
-    if (contrastRatio(candidate, LIGHT_TEXT_BACKGROUND) >= MIN_TEXT_CONTRAST) return candidate;
+    if (contrastRatio(candidate, tint) >= MIN_TEXT_CONTRAST) return candidate;
   }
   return "#000000";
 }
@@ -112,7 +123,10 @@ function applyAccent(accent: string | null, theme: ThemePreference) {
   style.setProperty("--dp-accent", textAccentFor(accent, theme));
   style.setProperty("--dp-accent-fill", accent);
   style.setProperty("--dp-accent-hover", `color-mix(in srgb, ${accent} 85%, white 15%)`);
-  style.setProperty("--dp-accent-soft", `color-mix(in srgb, ${accent} 12%, transparent)`);
+  style.setProperty(
+    "--dp-accent-soft",
+    `color-mix(in srgb, ${accent} ${ACCENT_SOFT_SHARE * 100}%, transparent)`,
+  );
   style.setProperty("--dp-accent-glow", `color-mix(in srgb, ${accent} 40%, transparent)`);
 }
 
