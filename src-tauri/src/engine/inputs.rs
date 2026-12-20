@@ -19,6 +19,7 @@ use super::inventory::{
 };
 use super::rules::{is_fully_watched, same_game_name};
 use super::state::{derive, EngineState};
+use super::timers::schedule_claim_retry;
 use super::watch_session::count_watch_ping;
 use crate::twitch::errors::{codes, TwitchError};
 use crate::twitch::service::{ChannelInfo, DropProgress, InventoryBundle};
@@ -388,7 +389,11 @@ pub fn claim_events(s: &mut EngineState, events: Vec<ClaimEvent>, out: &mut Sett
             }
             ClaimEvent::AuthError(message) => out.notices.push(Notice::AuthError(message.clone())),
             ClaimEvent::Log { message, data, .. } => out.log(message, data.clone()),
-            ClaimEvent::Status(_) => {}
+            ClaimEvent::Status(status) => {
+                if let Some(at) = status.next_retry_at {
+                    schedule_claim_retry(s, at);
+                }
+            }
         }
         if !matches!(event, ClaimEvent::Log { .. } | ClaimEvent::AuthError(_)) {
             out.notices.push(Notice::Claim(event));
@@ -722,5 +727,156 @@ mod tests {
         };
         drop_progress_polled(&mut s, "x", Some(poll), 2_000, &mut out);
         assert_eq!(s.reconciler.deadline(), None);
+    }
+
+    /// Answers every Io like the runtime would, with the live channels of each game
+    /// (channel lists 100 ms after the request).
+    fn run_with_live(s: &mut EngineState, live: &[ChannelInfo], now: i64) {
+        for _ in 0..6 {
+            let out = settle(s, now);
+            let mut next = Settled::default();
+            for io in &out.io {
+                match io {
+                    Io::FetchChannels {
+                        game, request_id, ..
+                    } => {
+                        let of_game = live.iter().filter(|c| &c.game == game).cloned().collect();
+                        // The answer arrives a moment after the request.
+                        channels_fetched(s, game, *request_id, Ok(of_game), now + 100, &mut next)
+                    }
+                    Io::FetchInventory => {
+                        let items = s.inventory_items().to_vec();
+                        inventory_fetched(s, Ok(bundle(items)), now, &mut next)
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_top_game_without_live_channels_does_not_block_farming() {
+        let mut s = EngineState::new(EngineSettings {
+            priority_games: vec!["A".into(), "B".into()],
+            ..EngineSettings::default()
+        });
+        s.auth = AuthStatus::Ok;
+        let mut out = Settled::default();
+        let items = vec![item("a", "A", 10), item("b", "B", 10)];
+        inventory_fetched(&mut s, Ok(bundle(items)), 1_000, &mut out);
+        let live = [channel("y", "B")];
+        run_with_live(&mut s, &live, 1_000);
+        assert_eq!(s.active_target_game, "A");
+        assert!(s.watching.is_none(), "nobody streams A");
+        // The empty list holds through the grace: move on to B and watch it.
+        let later = 1_000 + crate::engine::stall::NO_FARMABLE_DROP_GRACE_MS;
+        run_with_live(&mut s, &live, later);
+        assert_eq!(s.active_target_game, "B");
+        assert_eq!(s.watching.as_ref().map(|w| w.id.as_str()), Some("y"));
+    }
+
+    #[test]
+    fn a_single_game_without_live_channels_keeps_waiting() {
+        let mut s = logged_in();
+        let mut out = Settled::default();
+        inventory_fetched(
+            &mut s,
+            Ok(bundle(vec![item("a", "A", 10)])),
+            1_000,
+            &mut out,
+        );
+        run_with_live(&mut s, &[], 1_000);
+        run_with_live(&mut s, &[], 1_000 + 10 * 60_000);
+        assert_eq!(s.active_target_game, "A");
+        assert!(s.cooldowns.is_empty());
+    }
+
+    fn claim_failed(retry_at: i64) -> Vec<ClaimEvent> {
+        use crate::engine::claim::{ClaimStatus, ClaimStatusKind};
+        vec![ClaimEvent::Status(ClaimStatus {
+            kind: ClaimStatusKind::Error,
+            message: Some("boom".into()),
+            code: Some("x".into()),
+            title: Some("a".into()),
+            at: 0,
+            next_retry_at: Some(retry_at),
+            attempts: Some(1),
+        })]
+    }
+
+    fn auto_claims(out: &Settled) -> usize {
+        out.io
+            .iter()
+            .filter(|io| matches!(io, Io::AutoClaim { .. }))
+            .count()
+    }
+
+    fn ready(settings: EngineSettings) -> EngineState {
+        let mut s = EngineState::new(settings);
+        s.auth = AuthStatus::Ok;
+        let mut out = Settled::default();
+        inventory_fetched(
+            &mut s,
+            Ok(bundle(vec![item("a", "A", 60)])),
+            1_000,
+            &mut out,
+        );
+        s
+    }
+
+    #[test]
+    fn failed_claim_runs_again_when_its_backoff_ends() {
+        let mut s = ready(EngineSettings::default());
+        settle(&mut s, 1_000);
+        let mut out = Settled::default();
+        claim_events(&mut s, claim_failed(91_000), &mut out);
+        let d = derive(&s, 2_000);
+        assert_eq!(
+            crate::engine::timers::next_wake(&s, &d, 2_000),
+            Some(91_000)
+        );
+        assert_eq!(
+            auto_claims(&settle(&mut s, 90_999)),
+            0,
+            "not before the backoff ends"
+        );
+        assert_eq!(auto_claims(&settle(&mut s, 91_000)), 1);
+        assert_eq!(
+            auto_claims(&settle(&mut s, 91_001)),
+            0,
+            "one retry per failure"
+        );
+        assert!(s.timers.claim_retries.is_empty());
+    }
+
+    #[test]
+    fn every_failed_claim_gets_its_retry() {
+        let mut s = ready(EngineSettings::default());
+        let mut out = Settled::default();
+        claim_events(&mut s, claim_failed(300_000), &mut out);
+        claim_events(&mut s, claim_failed(91_000), &mut out);
+        claim_events(&mut s, claim_failed(200_000), &mut out);
+        assert_eq!(s.timers.claim_retries, [91_000, 200_000, 300_000]);
+        assert_eq!(auto_claims(&settle(&mut s, 91_000)), 1);
+        // The later drops keep their times after the first retry ran.
+        let d = derive(&s, 91_000);
+        assert_eq!(
+            crate::engine::timers::next_wake(&s, &d, 91_000),
+            Some(200_000)
+        );
+        assert_eq!(auto_claims(&settle(&mut s, 200_000)), 1);
+        assert_eq!(auto_claims(&settle(&mut s, 300_000)), 1);
+    }
+
+    #[test]
+    fn no_claim_retry_with_auto_claim_off() {
+        let mut s = ready(EngineSettings {
+            auto_claim: false,
+            ..EngineSettings::default()
+        });
+        let mut out = Settled::default();
+        claim_events(&mut s, claim_failed(91_000), &mut out);
+        assert_eq!(auto_claims(&settle(&mut s, 91_000)), 0);
+        assert!(s.timers.claim_retries.is_empty());
     }
 }

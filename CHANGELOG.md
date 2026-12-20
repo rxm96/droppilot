@@ -22,6 +22,13 @@ GitHub Release (which the app's update history shows) is built from that section
   next game.
 - If a setting cannot be saved, its switch goes back to the saved value and an error shows at the
   top of the settings page.
+- The update check and download no longer hang after sleep or a network change. They fail after a
+  while, and the next check runs as planned.
+- In the light theme, text in a light accent color, such as amber, is now easy to read.
+- If claiming a drop fails, DropPilot tries again at the time it shows, instead of up to an hour
+  later.
+- If nobody streams the game at the top of your list, DropPilot no longer waits on it forever. It
+  farms the next game and tries the top game again later.
 - In campaigns where one drop unlocks the next, DropPilot no longer leaves the game when a drop
   is done. It stays on the channel and goes on with the next drop.
 

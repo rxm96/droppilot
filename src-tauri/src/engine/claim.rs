@@ -515,6 +515,29 @@ mod tests {
         assert_eq!(s[0].next_retry_at, Some(2_000 + claim_retry_delay(1)));
     }
 
+    /// The engine runs the retry at exactly `next_retry_at` (see `timers.rs`).
+    #[tokio::test]
+    async fn a_retry_at_the_announced_time_claims() {
+        let engine = Mutex::new(ClaimEngine::default());
+        let items = [finished(json!({}))];
+        let first = auto_claim_from_inventory(
+            &engine,
+            &items,
+            2_000,
+            || 0,
+            |_| async { fail("try later") },
+        )
+        .await;
+        let retry_at = statuses(&first)[0].next_retry_at.unwrap();
+        let early =
+            auto_claim_from_inventory(&engine, &items, retry_at - 1, || 0, |_| async { ok() })
+                .await;
+        assert!(early.is_empty());
+        let retried =
+            auto_claim_from_inventory(&engine, &items, retry_at, || 0, |_| async { ok() }).await;
+        assert_eq!(claimed(&retried), 1);
+    }
+
     #[tokio::test]
     async fn caps_fallback_claims_per_run() {
         let engine = Mutex::new(ClaimEngine::default());
