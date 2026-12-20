@@ -42,6 +42,13 @@ allowlist and stall-recovery retargeting all go through it.
   aren't claimed yet, are excluded by hard blockers (`campaign_not_started`,
   `campaign_expired`, `missing_prerequisite_drops:*`, `preconditions_not_met`) regardless
   of category or settings.
+- A chained drop's `missing_prerequisite_drops` hint is only refreshed by an inventory fetch.
+  `derive` therefore drops it (`unlock_chained_drops`) once every prerequisite it names is
+  claimed, or, with auto-claim on, fully watched with its last progress less than
+  `CHAIN_UNLOCK_HOLD_MS` (3 min) ago. Otherwise the game would look empty between "drop 1 at
+  100%" and the fetch after its claim, and the engine would leave it. The bound lets the game
+  go when the claim keeps failing. A progress update that takes a drop to 100% also schedules
+  that fetch.
 
 For games the user did **not** rank, games that already have watch progress are ordered
 before games with only fresh drops (`prefer_started_games`), so auto-selection finishes what it

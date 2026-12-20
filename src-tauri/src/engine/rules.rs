@@ -2,7 +2,9 @@
 
 use crate::twitch::js::parse_iso_ms;
 use crate::twitch::service::InventoryItem;
-use crate::twitch::utils::InventoryStatus;
+use std::collections::BTreeMap;
+
+use crate::twitch::utils::{is_blocking_hint, InventoryStatus};
 
 const CLAIM_RETRY_MAX_MS: i64 = 30 * 60_000;
 const CLAIM_WINDOW_MS: i64 = 24 * 60 * 60 * 1000;
@@ -32,8 +34,10 @@ pub fn is_within_claim_window(item: &InventoryItem, now: i64) -> bool {
     }
 }
 
+const PREREQUISITE_HINT: &str = "missing_prerequisite_drops:";
+
 pub fn is_hard_watching_blocker_reason(reason: &str) -> bool {
-    reason.starts_with("missing_prerequisite_drops:")
+    reason.starts_with(PREREQUISITE_HINT)
         || matches!(
             reason,
             "campaign_not_started"
@@ -217,6 +221,74 @@ pub fn claim_retry_signature(item: &InventoryItem) -> String {
     .join("#")
 }
 
+/// How long a fully watched, unclaimed prerequisite counts as done (see
+/// `unlock_chained_drops`): enough for the claim and the inventory fetch after it.
+pub const CHAIN_UNLOCK_HOLD_MS: i64 = 3 * 60_000;
+
+/// All minutes watched, not claimed yet.
+pub fn is_fully_watched(item: &InventoryItem) -> bool {
+    let required = required_minutes(item);
+    item.status != InventoryStatus::Claimed && required > 0.0 && earned_minutes(item) >= required
+}
+
+/// Chained drops (drop 2 needs drop 1 claimed) as the engine should see them.
+///
+/// The `missing_prerequisite_drops` hint comes from the last inventory fetch. When
+/// drop 1 completes or is claimed locally (PubSub, progress poll, claim), drop 2
+/// keeps that hint until the next fetch, so the game briefly looks like it has
+/// nothing to earn and the engine would leave it. This drops the hint where every
+/// prerequisite it names is done: claimed, or (with auto-claim) fully watched with
+/// its last progress (`progress_at`, the progress anchors) less than
+/// `CHAIN_UNLOCK_HOLD_MS` ago. The bound keeps a claim that keeps failing from
+/// holding the engine on a game where nothing can be earned.
+/// `None` when nothing changes.
+pub fn unlock_chained_drops(
+    items: &[InventoryItem],
+    auto_claim: bool,
+    progress_at: &BTreeMap<String, i64>,
+    now: i64,
+) -> Option<Vec<InventoryItem>> {
+    let prerequisite_done = |i: &InventoryItem| {
+        i.status == InventoryStatus::Claimed
+            || (auto_claim
+                && is_fully_watched(i)
+                && !has_hard_claim_blockers(i)
+                && progress_at
+                    .get(&i.id)
+                    .is_some_and(|&at| now - at < CHAIN_UNLOCK_HOLD_MS))
+    };
+    let done = |id: &str| items.iter().any(|i| i.id == id && prerequisite_done(i));
+    let unlocks = |item: &InventoryItem| {
+        item.status != InventoryStatus::Claimed
+            && item.blocking_reason_hints.iter().any(|h| {
+                h.trim()
+                    .strip_prefix(PREREQUISITE_HINT)
+                    .is_some_and(|ids| ids.split(',').map(str::trim).all(done))
+            })
+    };
+    if !items.iter().any(unlocks) {
+        return None;
+    }
+    Some(
+        items
+            .iter()
+            .map(|item| {
+                if !unlocks(item) {
+                    return item.clone();
+                }
+                let mut item = item.clone();
+                item.blocking_reason_hints
+                    .retain(|h| !h.trim().starts_with(PREREQUISITE_HINT));
+                item.blocked = item
+                    .blocking_reason_hints
+                    .iter()
+                    .any(|h| is_blocking_hint(h));
+                item
+            })
+            .collect(),
+    )
+}
+
 #[cfg(test)]
 pub mod test_support {
     use crate::twitch::service::{ChannelInfo, InventoryItem};
@@ -262,6 +334,95 @@ mod tests {
     use serde_json::json;
 
     use Category::*;
+
+    const NOW: i64 = 1_000_000;
+
+    /// d1's last progress a moment ago.
+    fn recent() -> BTreeMap<String, i64> {
+        BTreeMap::from([("d1".to_string(), NOW - 1_000)])
+    }
+
+    fn chain(first_earned: f64, first_status: &str, hint: &str) -> Vec<InventoryItem> {
+        vec![
+            item(json!({"id": "d1", "earnedMinutes": first_earned, "status": first_status})),
+            item(
+                json!({"id": "d2", "earnedMinutes": 0, "status": "locked", "blocked": true, "linked": true,
+                "blockingReasonHints": [hint]}),
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_finished_prerequisite_unlocks_the_next_drop() {
+        let items = chain(60.0, "progress", "missing_prerequisite_drops:d1");
+        let unlocked = unlock_chained_drops(&items, true, &recent(), NOW).expect("d2 unlocked");
+        assert!(unlocked[1].blocking_reason_hints.is_empty());
+        assert!(!unlocked[1].blocked);
+        assert_eq!(unlocked[0], items[0]);
+        assert!(can_earn_drop(&unlocked[1], Some(Upcoming), false));
+    }
+
+    #[test]
+    fn without_auto_claim_only_a_claimed_prerequisite_unlocks() {
+        let finished = chain(60.0, "progress", "missing_prerequisite_drops:d1");
+        assert_eq!(unlock_chained_drops(&finished, false, &recent(), NOW), None);
+        let claimed = chain(60.0, "claimed", "missing_prerequisite_drops:d1");
+        assert!(unlock_chained_drops(&claimed, false, &recent(), NOW).is_some());
+    }
+
+    #[test]
+    fn an_unfinished_or_unknown_prerequisite_keeps_the_lock() {
+        assert_eq!(
+            unlock_chained_drops(
+                &chain(59.0, "progress", "missing_prerequisite_drops:d1"),
+                true,
+                &recent(),
+                NOW
+            ),
+            None
+        );
+        // d3 is not in the inventory.
+        assert_eq!(
+            unlock_chained_drops(
+                &chain(60.0, "progress", "missing_prerequisite_drops:d1,d3"),
+                true,
+                &recent(),
+                NOW
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn an_unclaimed_prerequisite_counts_only_for_a_while() {
+        let items = chain(60.0, "progress", "missing_prerequisite_drops:d1");
+        let at = |t: i64| BTreeMap::from([("d1".to_string(), t)]);
+        assert!(
+            unlock_chained_drops(&items, true, &at(NOW - CHAIN_UNLOCK_HOLD_MS + 1), NOW).is_some()
+        );
+        assert_eq!(
+            unlock_chained_drops(&items, true, &at(NOW - CHAIN_UNLOCK_HOLD_MS), NOW),
+            None
+        );
+        assert_eq!(
+            unlock_chained_drops(&items, true, &BTreeMap::new(), NOW),
+            None
+        );
+        // A claimed prerequisite has no time limit.
+        let claimed = chain(60.0, "claimed", "missing_prerequisite_drops:d1");
+        assert!(unlock_chained_drops(&claimed, true, &BTreeMap::new(), NOW).is_some());
+    }
+
+    #[test]
+    fn other_blockers_stay() {
+        let mut items = chain(60.0, "progress", "missing_prerequisite_drops:d1");
+        items[1]
+            .blocking_reason_hints
+            .push("campaign_expired".into());
+        let unlocked = unlock_chained_drops(&items, true, &recent(), NOW).unwrap();
+        assert_eq!(unlocked[1].blocking_reason_hints, ["campaign_expired"]);
+        assert!(unlocked[1].blocked);
+    }
 
     #[test]
     fn game_names() {

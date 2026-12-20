@@ -396,9 +396,7 @@ pub fn build_inventory_items(
                 is_claimed,
                 subscription_required: utils::is_unmet_subscription_drop(drop),
             });
-            let blocked = hints
-                .iter()
-                .any(|r| r != "missing_drop_instance_id" && r != "account_not_linked");
+            let blocked = hints.iter().any(|r| utils::is_blocking_hint(r));
             let drop_id = str_at(drop, &["id"]).filter(|s| !s.is_empty());
             let can_fallback = campaign_id.is_some() && drop_id.is_some();
             let is_claimable = (instance_id.is_some() || can_fallback)

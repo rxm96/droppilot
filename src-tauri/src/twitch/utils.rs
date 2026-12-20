@@ -217,6 +217,12 @@ pub struct BlockingInput<'a> {
     pub subscription_required: bool,
 }
 
+/// Whether a hint blocks the drop (`InventoryItem::blocked`); a missing instance id
+/// and an unlinked account do not.
+pub fn is_blocking_hint(hint: &str) -> bool {
+    hint != "missing_drop_instance_id" && hint != "account_not_linked"
+}
+
 pub fn blocking_reason_hints(i: &BlockingInput) -> Vec<String> {
     if i.is_claimed {
         return vec![];

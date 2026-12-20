@@ -17,7 +17,7 @@ use super::inventory::{
     patched_anchor_ids, progress_anchors_for, reconcile_fetched_items, InventoryState,
     ReconcilePolicy,
 };
-use super::rules::same_game_name;
+use super::rules::{is_fully_watched, same_game_name};
 use super::state::{derive, EngineState};
 use super::timers::schedule_claim_retry;
 use super::watch_session::count_watch_ping;
@@ -34,6 +34,13 @@ fn auth_message(err: &TwitchError) -> Option<String> {
 }
 
 const INVENTORY_RETRY_MS: i64 = 2 * 60_000;
+
+/// Fetch shortly after a drop finished: claim availability and unlocks lag a few
+/// seconds behind Twitch's events.
+const AFTER_DROP_FINISHED: ReconcilePolicy = ReconcilePolicy {
+    min_gap_ms: 2_000,
+    base_delay_ms: 4_000,
+};
 
 /// A finished `Io::FetchInventory`.
 pub fn inventory_fetched(
@@ -284,7 +291,9 @@ pub fn user_pubsub_event(s: &mut EngineState, ev: &UserPubSubEvent, now: i64, ou
                     return;
                 }
             }
+            let was_finished = is_finished(s, ev);
             apply_patch(s, ev, now, out);
+            reconcile_if_finished(s, ev, was_finished, now);
         }
         EventKind::DropClaim => {
             let Some(claimable) = apply_patch(s, ev, now, out) else {
@@ -299,23 +308,10 @@ pub fn user_pubsub_event(s: &mut EngineState, ev: &UserPubSubEvent, now: i64, ou
                     item: claimable.map(Box::new),
                 });
             }
-            // Claim availability and unlocks lag a few seconds behind the event.
-            s.reconciler.schedule(
-                ReconcilePolicy {
-                    min_gap_ms: 2_000,
-                    base_delay_ms: 4_000,
-                },
-                now,
-            );
+            s.reconciler.schedule(AFTER_DROP_FINISHED, now);
         }
-        EventKind::Notification => s.reconciler.schedule(
-            ReconcilePolicy {
-                min_gap_ms: 2_000,
-                // Same delay as a claim: a finished drop sends both, one fetch is enough.
-                base_delay_ms: 4_000,
-            },
-            now,
-        ),
+        // Same delay as a claim: a finished drop sends both, one fetch is enough.
+        EventKind::Notification => s.reconciler.schedule(AFTER_DROP_FINISHED, now),
     }
 }
 
@@ -357,7 +353,29 @@ pub fn drop_progress_polled(
         required_progress_min: Some(p.required_minutes_watched.max(0.0)),
         notification_type: None,
     };
+    let was_finished = is_finished(s, &ev);
     apply_patch(s, &ev, now, out);
+    reconcile_if_finished(s, &ev, was_finished, now);
+}
+
+fn is_finished(s: &EngineState, ev: &UserPubSubEvent) -> bool {
+    let Some(id) = ev.drop_id.as_deref().map(str::trim) else {
+        return false;
+    };
+    s.inventory_items()
+        .iter()
+        .any(|i| i.id == id && is_fully_watched(i))
+}
+
+/// A progress update that finished a drop asks for an inventory fetch, like a
+/// `drop-claim` event: the fetch makes the drop claimable (and auto-claims it) and
+/// unlocks drops chained to it. Without it, a missed `drop-claim` event left the
+/// drop waiting for the hourly refresh. Only on the step to 100%, so a drop that
+/// stays unclaimed does not fetch again on every update.
+fn reconcile_if_finished(s: &mut EngineState, ev: &UserPubSubEvent, was_finished: bool, now: i64) {
+    if !was_finished && is_finished(s, ev) {
+        s.reconciler.schedule(AFTER_DROP_FINISHED, now);
+    }
 }
 
 /// Results of `Io::AutoClaim` / `Io::ClaimFromEvent`.
@@ -598,6 +616,117 @@ mod tests {
         inventory_fetched(&mut s, Err(TwitchError::unauthorized()), 1, &mut out);
         assert_eq!(s.inventory, InventoryState::Idle);
         assert_eq!(out.notices, [Notice::AuthError("Unauthorized".into())]);
+    }
+
+    /// Game A: a chained campaign (a1 almost done, a2 needs a1 claimed). Game B
+    /// ranks below it. Returns the state watching A.
+    fn watching_chain(auto_claim: bool) -> EngineState {
+        let mut s = EngineState::new(EngineSettings {
+            priority_games: vec!["A".into(), "B".into()],
+            auto_claim,
+            ..EngineSettings::default()
+        });
+        s.auth = AuthStatus::Ok;
+        let chained = |id: &str, earned: i64, extra: serde_json::Value| {
+            let mut v = json!({"id": id, "game": "A", "title": id, "requiredMinutes": 60,
+                "earnedMinutes": earned, "status": if earned > 0 { "progress" } else { "locked" },
+                "linked": true, "campaignId": "c-a", "dropInstanceId": format!("inst-{id}")});
+            crate::engine::rules::test_support::merge(&mut v, extra);
+            raw_item(v)
+        };
+        let items = vec![
+            chained("a1", 50, json!({})),
+            chained(
+                "a2",
+                0,
+                json!({"blocked": true, "blockingReasonHints": ["missing_prerequisite_drops:a1"]}),
+            ),
+            item("b1", "B", 0),
+        ];
+        let mut out = Settled::default();
+        inventory_fetched(&mut s, Ok(bundle(items)), 1_000, &mut out);
+        run_until_watching(&mut s, vec![channel("x", "A")], 1_000);
+        assert_eq!(s.watching.as_ref().map(|w| w.game.as_str()), Some("A"));
+        s
+    }
+
+    fn finish_a1(s: &mut EngineState, now: i64) -> Settled {
+        let ev = UserPubSubEvent {
+            kind: EventKind::DropProgress,
+            at: now,
+            topic: "t".into(),
+            message_type: "drop-progress".into(),
+            drop_id: Some("a1".into()),
+            drop_instance_id: None,
+            current_progress_min: Some(60.0),
+            required_progress_min: Some(60.0),
+            notification_type: None,
+        };
+        let mut out = Settled::default();
+        user_pubsub_event(s, &ev, now, &mut out);
+        settle(s, now)
+    }
+
+    #[test]
+    fn a_finished_chained_drop_keeps_its_game() {
+        let mut s = watching_chain(true);
+        finish_a1(&mut s, 2_000);
+        assert_eq!(s.active_target_game, "A");
+        assert_eq!(s.watching.as_ref().map(|w| w.id.as_str()), Some("x"));
+        // The drop is claimed locally before the next fetch: still A.
+        let a1 = s.inventory_items()[0].clone();
+        let mut out = Settled::default();
+        claim_events(&mut s, vec![ClaimEvent::Claimed(Box::new(a1))], &mut out);
+        settle(&mut s, 3_000);
+        assert_eq!(s.active_target_game, "A");
+        assert_eq!(s.watching.as_ref().map(|w| w.id.as_str()), Some("x"));
+    }
+
+    #[test]
+    fn a_finished_drop_that_is_never_claimed_lets_the_game_go() {
+        let mut s = watching_chain(true);
+        finish_a1(&mut s, 2_000);
+        assert_eq!(s.active_target_game, "A");
+        // The claim keeps failing: after the hold the chain counts as locked again.
+        settle(&mut s, 2_000 + crate::engine::rules::CHAIN_UNLOCK_HOLD_MS);
+        assert_eq!(s.active_target_game, "B");
+    }
+
+    #[test]
+    fn without_auto_claim_a_finished_chain_moves_on() {
+        let mut s = watching_chain(false);
+        finish_a1(&mut s, 2_000);
+        assert_eq!(s.active_target_game, "B");
+    }
+
+    #[test]
+    fn a_progress_poll_that_finishes_a_drop_asks_for_a_fetch() {
+        let mut s = watching_chain(true);
+        let mut out = Settled::default();
+        let poll = DropProgress {
+            drop_id: "a1".into(),
+            current_minutes_watched: 60.0,
+            required_minutes_watched: 60.0,
+            channel_id: None,
+            game_name: None,
+        };
+        drop_progress_polled(&mut s, "x", Some(poll), 2_000, &mut out);
+        assert_eq!(s.reconciler.deadline(), Some(6_000));
+    }
+
+    #[test]
+    fn progress_short_of_the_end_asks_for_no_fetch() {
+        let mut s = watching_chain(true);
+        let mut out = Settled::default();
+        let poll = DropProgress {
+            drop_id: "a1".into(),
+            current_minutes_watched: 55.0,
+            required_minutes_watched: 60.0,
+            channel_id: None,
+            game_name: None,
+        };
+        drop_progress_polled(&mut s, "x", Some(poll), 2_000, &mut out);
+        assert_eq!(s.reconciler.deadline(), None);
     }
 
     /// Answers every Io like the runtime would, with the live channels of each game
