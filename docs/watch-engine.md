@@ -154,9 +154,10 @@ on, with a `NO_FARMABLE_GAME_COOLDOWN_MS` cooldown, a retarget and a stall-stop:
 
 - Drops restricted to specific channels: none of those channels is live. It moves on at once.
 - Unrestricted drops: the game has no live drops channel at all (night, a niche game). It moves
-  on only when the next game is actionable, and only after the empty list held for
-  `NO_FARMABLE_DROP_GRACE_MS`, so one empty snapshot does not move the target. With nothing else
-  to farm the target stays and the engine waits.
+  on only when the next game is actionable. The first empty list sets a marker and forces a new
+  fetch; the engine gives up only if a list fetched after the marker is still empty and
+  `NO_FARMABLE_DROP_GRACE_MS` has passed, so one empty or glitchy answer does not move the
+  target. With nothing else to farm the target stays and the engine waits.
 
 Both wait while the list is loading or is still the list of another game. Once the cooldown ends
 the game is a candidate again.

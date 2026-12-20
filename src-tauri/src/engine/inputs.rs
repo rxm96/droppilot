@@ -595,7 +595,8 @@ mod tests {
         assert_eq!(out.notices, [Notice::AuthError("Unauthorized".into())]);
     }
 
-    /// Answers every Io like the runtime would, with the live channels of each game.
+    /// Answers every Io like the runtime would, with the live channels of each game
+    /// (channel lists 100 ms after the request).
     fn run_with_live(s: &mut EngineState, live: &[ChannelInfo], now: i64) {
         for _ in 0..6 {
             let out = settle(s, now);
@@ -606,7 +607,8 @@ mod tests {
                         game, request_id, ..
                     } => {
                         let of_game = live.iter().filter(|c| &c.game == game).cloned().collect();
-                        channels_fetched(s, game, *request_id, Ok(of_game), now, &mut next)
+                        // The answer arrives a moment after the request.
+                        channels_fetched(s, game, *request_id, Ok(of_game), now + 100, &mut next)
                     }
                     Io::FetchInventory => {
                         let items = s.inventory_items().to_vec();
