@@ -217,6 +217,71 @@ pub fn claim_retry_signature(item: &InventoryItem) -> String {
     .join("#")
 }
 
+const PREREQUISITE_HINT: &str = "missing_prerequisite_drops:";
+
+/// Same rule as the inventory parser (`twitch::service`): every hint but these blocks.
+fn blocks(hint: &str) -> bool {
+    hint != "missing_drop_instance_id" && hint != "account_not_linked"
+}
+
+/// Whether a prerequisite drop no longer holds back the drops chained to it:
+/// claimed, or (with auto-claim) fully watched and about to be claimed.
+fn prerequisite_done(item: &InventoryItem, auto_claim: bool) -> bool {
+    if item.status == InventoryStatus::Claimed {
+        return true;
+    }
+    let required = required_minutes(item);
+    auto_claim
+        && required > 0.0
+        && earned_minutes(item) >= required
+        && !has_hard_claim_blockers(item)
+}
+
+/// Chained drops (drop 2 needs drop 1 claimed) as the engine should see them.
+///
+/// The `missing_prerequisite_drops` hint comes from the last inventory fetch. When
+/// drop 1 completes or is claimed locally (PubSub, progress poll, claim), drop 2
+/// keeps that hint until the next fetch, so the game briefly looks like it has
+/// nothing to earn and the engine would leave it. This drops the hint where every
+/// prerequisite it names is done, so the game stays the target through the gap.
+/// `None` when nothing changes.
+pub fn unlock_chained_drops(
+    items: &[InventoryItem],
+    auto_claim: bool,
+) -> Option<Vec<InventoryItem>> {
+    let done = |id: &str| {
+        items
+            .iter()
+            .any(|i| i.id == id && prerequisite_done(i, auto_claim))
+    };
+    let unlocks = |item: &InventoryItem| {
+        item.status != InventoryStatus::Claimed
+            && item.blocking_reason_hints.iter().any(|h| {
+                h.trim()
+                    .strip_prefix(PREREQUISITE_HINT)
+                    .is_some_and(|ids| ids.split(',').map(str::trim).all(done))
+            })
+    };
+    if !items.iter().any(unlocks) {
+        return None;
+    }
+    Some(
+        items
+            .iter()
+            .map(|item| {
+                if !unlocks(item) {
+                    return item.clone();
+                }
+                let mut item = item.clone();
+                item.blocking_reason_hints
+                    .retain(|h| !h.trim().starts_with(PREREQUISITE_HINT));
+                item.blocked = item.blocking_reason_hints.iter().any(|h| blocks(h));
+                item
+            })
+            .collect(),
+    )
+}
+
 #[cfg(test)]
 pub mod test_support {
     use crate::twitch::service::{ChannelInfo, InventoryItem};
@@ -262,6 +327,64 @@ mod tests {
     use serde_json::json;
 
     use Category::*;
+
+    fn chain(first_earned: f64, first_status: &str, hint: &str) -> Vec<InventoryItem> {
+        vec![
+            item(json!({"id": "d1", "earnedMinutes": first_earned, "status": first_status})),
+            item(
+                json!({"id": "d2", "earnedMinutes": 0, "status": "locked", "blocked": true, "linked": true,
+                "blockingReasonHints": [hint]}),
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_finished_prerequisite_unlocks_the_next_drop() {
+        let items = chain(60.0, "progress", "missing_prerequisite_drops:d1");
+        let unlocked = unlock_chained_drops(&items, true).expect("d2 unlocked");
+        assert!(unlocked[1].blocking_reason_hints.is_empty());
+        assert!(!unlocked[1].blocked);
+        assert_eq!(unlocked[0], items[0]);
+        assert!(can_earn_drop(&unlocked[1], Some(Upcoming), false));
+    }
+
+    #[test]
+    fn without_auto_claim_only_a_claimed_prerequisite_unlocks() {
+        let finished = chain(60.0, "progress", "missing_prerequisite_drops:d1");
+        assert_eq!(unlock_chained_drops(&finished, false), None);
+        let claimed = chain(60.0, "claimed", "missing_prerequisite_drops:d1");
+        assert!(unlock_chained_drops(&claimed, false).is_some());
+    }
+
+    #[test]
+    fn an_unfinished_or_unknown_prerequisite_keeps_the_lock() {
+        assert_eq!(
+            unlock_chained_drops(
+                &chain(59.0, "progress", "missing_prerequisite_drops:d1"),
+                true
+            ),
+            None
+        );
+        // d3 is not in the inventory.
+        assert_eq!(
+            unlock_chained_drops(
+                &chain(60.0, "progress", "missing_prerequisite_drops:d1,d3"),
+                true
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn other_blockers_stay() {
+        let mut items = chain(60.0, "progress", "missing_prerequisite_drops:d1");
+        items[1]
+            .blocking_reason_hints
+            .push("campaign_expired".into());
+        let unlocked = unlock_chained_drops(&items, true).unwrap();
+        assert_eq!(unlocked[1].blocking_reason_hints, ["campaign_expired"]);
+        assert!(unlocked[1].blocked);
+    }
 
     #[test]
     fn game_names() {

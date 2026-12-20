@@ -15,7 +15,7 @@ use super::priority::{
     compute_best_actionable_game, compute_fallback_order, compute_priority_order,
     effective_priority_plan, priority_list_key, resolve_priority_game_names,
 };
-use super::rules::get_category;
+use super::rules::{get_category, unlock_chained_drops};
 use super::stall::{NoFarmableMarker, WatchConfirmationProbe, WatchStallTracker};
 use super::target::{compute_target_drops, TargetDrops, TargetDropsInput};
 use super::watch_engine::{
@@ -267,7 +267,8 @@ pub struct Derived {
 
 pub fn derive(s: &EngineState, now: i64) -> Derived {
     let settings = &s.settings;
-    let items = s.inventory_items();
+    let unlocked = unlock_chained_drops(s.inventory_items(), settings.auto_claim);
+    let items = unlocked.as_deref().unwrap_or(s.inventory_items());
     let with_categories: Vec<WithCategory> = items
         .iter()
         .map(|item| WithCategory {

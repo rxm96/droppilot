@@ -22,6 +22,8 @@ GitHub Release (which the app's update history shows) is built from that section
   next game.
 - If a setting cannot be saved, its switch goes back to the saved value and an error shows at the
   top of the settings page.
+- In campaigns where one drop unlocks the next, DropPilot no longer leaves the game when a drop
+  is done. It stays on the channel and goes on with the next drop.
 
 ## [5.0.0] - 2026-12-18
 
