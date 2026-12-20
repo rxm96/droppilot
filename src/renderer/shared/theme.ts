@@ -42,13 +42,72 @@ function applyTheme(theme: ThemePreference) {
   root.dataset.theme = theme;
 }
 
+/** sRGB channel values 0..255 of a #rgb / #rrggbb color. */
+function hexToRgb(hex: string): [number, number, number] {
+  let h = hex.slice(1);
+  if (h.length === 3) h = [...h].map((c) => c + c).join("");
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+}
+
+function rgbToHex(rgb: [number, number, number]): string {
+  return `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** WCAG relative luminance. */
+function luminance([r, g, b]: [number, number, number]): number {
+  const lin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** WCAG contrast ratio of two hex colors (1..21). */
+export function contrastRatio(a: string, b: string): number {
+  const la = luminance(hexToRgb(a));
+  const lb = luminance(hexToRgb(b));
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/** The darkest light-theme surface accent text sits on (`--dp-bg-chrome`). */
+export const LIGHT_TEXT_BACKGROUND = "#f4f3ef";
+/** WCAG AA for normal text. */
+export const MIN_TEXT_CONTRAST = 4.5;
+/** Share of the accent in `--dp-accent-soft`. */
+export const ACCENT_SOFT_SHARE = 0.12;
+
+/** `color-mix(in srgb, a share, b)` on hex colors. */
+function mix(a: string, b: string, share: number): [number, number, number] {
+  const [ca, cb] = [hexToRgb(a), hexToRgb(b)];
+  return ca.map((c, i) => c * share + cb[i] * (1 - share)) as [number, number, number];
+}
+
 /**
- * Sets `--dp-accent` (also as the primary button fill) and the three tokens
- * derived from it with `color-mix()`:
+ * The accent as a text color. In the dark theme the picked color itself. In the
+ * light theme the picked color darkened (mixed with black) just enough to reach
+ * 4.5:1 on the darkest light surface and on the accent tint over it
+ * (`--dp-accent-soft`, behind the watching pill and the active settings entry),
+ * so light presets like amber stay readable.
+ */
+export function textAccentFor(accent: string, theme: ThemePreference): string {
+  if (theme === "dark") return accent;
+  const tint = rgbToHex(mix(accent, LIGHT_TEXT_BACKGROUND, ACCENT_SOFT_SHARE));
+  const rgb = hexToRgb(accent);
+  for (let keep = 100; keep >= 0; keep -= 1) {
+    const candidate = rgbToHex(rgb.map((c) => (c * keep) / 100) as [number, number, number]);
+    if (contrastRatio(candidate, tint) >= MIN_TEXT_CONTRAST) return candidate;
+  }
+  return "#000000";
+}
+
+/**
+ * Sets `--dp-accent` (the accent as text) and `--dp-accent-fill` (bars, switches,
+ * primary buttons), plus the three tokens derived from the fill with `color-mix()`:
  * hover (15% white), soft (12% alpha, tint backgrounds) and glow (40% alpha).
+ * In the light theme the text accent is a darker shade of the pick, see `textAccentFor`.
  * null removes them, so the defaults in app.css apply again.
  */
-function applyAccent(accent: string | null) {
+function applyAccent(accent: string | null, theme: ThemePreference) {
   const style = document.documentElement.style;
   if (accent === null || !HEX_RE.test(accent)) {
     for (const p of [
@@ -61,10 +120,13 @@ function applyAccent(accent: string | null) {
       style.removeProperty(p);
     return;
   }
-  style.setProperty("--dp-accent", accent);
+  style.setProperty("--dp-accent", textAccentFor(accent, theme));
   style.setProperty("--dp-accent-fill", accent);
   style.setProperty("--dp-accent-hover", `color-mix(in srgb, ${accent} 85%, white 15%)`);
-  style.setProperty("--dp-accent-soft", `color-mix(in srgb, ${accent} 12%, transparent)`);
+  style.setProperty(
+    "--dp-accent-soft",
+    `color-mix(in srgb, ${accent} ${ACCENT_SOFT_SHARE * 100}%, transparent)`,
+  );
   style.setProperty("--dp-accent-glow", `color-mix(in srgb, ${accent} 40%, transparent)`);
 }
 
@@ -79,7 +141,7 @@ function applyFontPair(id: FontPairId) {
 
 export function applyUiPrefs(prefs: UiPrefs): void {
   applyTheme(prefs.theme);
-  applyAccent(prefs.accent);
+  applyAccent(prefs.accent, prefs.theme);
   applyFontPair(prefs.fontPair);
 }
 
