@@ -22,6 +22,8 @@ GitHub Release (which the app's update history shows) is built from that section
   next game.
 - If a setting cannot be saved, its switch goes back to the saved value and an error shows at the
   top of the settings page.
+- If claiming a drop fails, DropPilot tries again at the time it shows, instead of up to an hour
+  later.
 
 ## [5.0.0] - 2026-12-18
 
