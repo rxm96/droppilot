@@ -24,6 +24,7 @@ GitHub Release (which the app's update history shows) is built from that section
   top of the settings page.
 - The update check and download no longer hang after sleep or a network change. They fail after a
   while, and the next check runs as planned.
+- In the light theme, text in a light accent color, such as amber, is now easy to read.
 
 ## [5.0.0] - 2026-12-18
 
