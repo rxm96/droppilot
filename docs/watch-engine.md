@@ -147,6 +147,21 @@ Relevant constants in `stall.rs`:
 | `NO_FARMABLE_GAME_COOLDOWN_MS`                 | `10 * 60_000` | Cooldown for a game with no farmable drop. |
 | `NO_PROGRESS_GAME_COOLDOWN_MS`                 | `30 * 60_000` | Cooldown for a persistently stalled game.  |
 
+### When no channel of the target is live
+
+While idle, `decide_idle_no_farmable` (`stall.rs`) moves on from a target nobody can be watched
+on, with a `NO_FARMABLE_GAME_COOLDOWN_MS` cooldown, a retarget and a stall-stop:
+
+- Drops restricted to specific channels: none of those channels is live. It moves on at once.
+- Unrestricted drops: the game has no live drops channel at all (night, a niche game). It moves
+  on only when the next game is actionable. The first empty list sets a marker and forces a new
+  fetch; the engine gives up only if a list fetched after the marker is still empty and
+  `NO_FARMABLE_DROP_GRACE_MS` has passed, so one empty or glitchy answer does not move the
+  target. With nothing else to farm the target stays and the engine waits.
+
+Both wait while the list is loading or is still the list of another game. Once the cooldown ends
+the game is a candidate again.
+
 ### When the channel list cannot be fetched
 
 A failed channel fetch (no network, a Twitch error, a game without a directory slug) sets a

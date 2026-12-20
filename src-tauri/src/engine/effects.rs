@@ -621,8 +621,13 @@ fn stall_effects(
                 channels_game: &s.channels.game,
                 channels_loading: s.channels.loading,
                 channels_refreshing: s.channels.refreshing,
+                channels_fetched_at: s.channels.fetched_at,
                 no_farmable: s.no_farmable.as_ref(),
                 next_target_game: &next_target,
+                is_game_actionable: &|g| {
+                    is_game_actionable(g, &d.orchestration_categories, allow_unlinked)
+                },
+                now,
             });
             s.no_farmable = decision.no_farmable;
             decision.actions

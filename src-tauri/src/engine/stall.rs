@@ -166,12 +166,22 @@ pub struct IdleNoFarmableInput<'a> {
     pub channels_game: &'a str,
     pub channels_loading: bool,
     pub channels_refreshing: bool,
+    /// When the current `channels` snapshot arrived.
+    pub channels_fetched_at: Option<i64>,
     pub no_farmable: Option<&'a NoFarmableMarker>,
     pub next_target_game: &'a dyn Fn(&str) -> String,
+    pub is_game_actionable: &'a dyn Fn(&str) -> bool,
+    pub now: i64,
 }
 
-/// Idle branch: if the target's drops are restricted to specific channels and
-/// none of them is live, cool the game down and move the target on.
+/// Idle branch: the target has no channel to watch, so cool the game down and
+/// move the target on.
+///
+/// - Drops restricted to specific channels: none of them is live. Gives up at once.
+/// - Unrestricted drops: no live drops channel of the game at all (night, niche
+///   game). Gives up only when another game can be farmed, and only when a list
+///   fetched again after the first empty one is still empty and
+///   `NO_FARMABLE_DROP_GRACE_MS` has passed; with nothing else to farm it waits.
 pub fn decide_idle_no_farmable(input: &IdleNoFarmableInput) -> StallDecision {
     let keep = || StallDecision {
         actions: vec![],
@@ -185,18 +195,12 @@ pub fn decide_idle_no_farmable(input: &IdleNoFarmableInput) -> StallDecision {
         return clear();
     }
     let restriction = Restriction::from_allowlist(input.channel_allowlist);
-    if !restriction.has_constraints() {
-        return clear();
-    }
     if (input.channels_loading || input.channels_refreshing) && input.channels.is_empty() {
         return keep();
     }
     // No snapshot for this target yet (right after a retarget): wait for it.
     if input.channels_game.trim() != input.target_game.trim() {
         return keep();
-    }
-    if input.channels.iter().any(|c| restriction.allows_channel(c)) {
-        return clear();
     }
     let stalled_game = first_trimmed(&[input.active_target_game, input.target_game]);
     let current = stalled_game;
@@ -205,6 +209,33 @@ pub fn decide_idle_no_farmable(input: &IdleNoFarmableInput) -> StallDecision {
     } else {
         (input.next_target_game)(current)
     };
+    if restriction.has_constraints() {
+        if input.channels.iter().any(|c| restriction.allows_channel(c)) {
+            return clear();
+        }
+    } else {
+        if !input.channels.is_empty() || next.is_empty() || !(input.is_game_actionable)(&next) {
+            return clear();
+        }
+        // One empty list is not enough: mark it, fetch the list again, and give up
+        // only if a list fetched after the mark is still empty once the grace is over.
+        let confirm = || StallDecision {
+            actions: vec![StallAction::RefreshChannels(input.target_game.to_string())],
+            no_farmable: Some(NoFarmableMarker {
+                key: input.target_game.to_string(),
+                since_at: input.now,
+            }),
+        };
+        match input.no_farmable.filter(|m| m.key == input.target_game) {
+            None => return confirm(),
+            Some(m) if input.now - m.since_at < NO_FARMABLE_DROP_GRACE_MS => return keep(),
+            // No list since the mark (or the mark came from the watching branch).
+            Some(m) if input.channels_fetched_at.is_none_or(|at| at <= m.since_at) => {
+                return confirm()
+            }
+            Some(_) => {}
+        }
+    }
     let from_raw = or_null(first_raw(&[input.active_target_game, input.target_game]));
     let mut actions = vec![
         StallAction::SetCooldown {
@@ -915,6 +946,9 @@ mod tests {
         loading: bool,
         marker: Option<NoFarmableMarker>,
         next: fn(&str) -> String,
+        actionable: fn(&str) -> bool,
+        now: i64,
+        fetched_at: Option<i64>,
     }
 
     impl Default for IdleCase {
@@ -931,6 +965,9 @@ mod tests {
                 loading: false,
                 marker: None,
                 next: dota,
+                actionable: |_| true,
+                now: 100_000,
+                fetched_at: Some(99_000),
             }
         }
     }
@@ -947,8 +984,11 @@ mod tests {
                 channels_game: self.channels_game,
                 channels_loading: self.loading,
                 channels_refreshing: false,
+                channels_fetched_at: self.fetched_at,
                 no_farmable: self.marker.as_ref(),
                 next_target_game: &self.next,
+                is_game_actionable: &self.actionable,
+                now: self.now,
             })
         }
     }
@@ -1016,6 +1056,107 @@ mod tests {
         }
         .run();
         assert!(live.actions.is_empty() && live.no_farmable.is_none());
+    }
+
+    fn open_case() -> IdleCase {
+        IdleCase {
+            allowlist: ChannelAllowlist::default(),
+            channels: vec![],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn idle_without_any_live_channel_moves_on_after_the_grace() {
+        // First empty snapshot: mark it and fetch the list again.
+        let first = open_case().run();
+        assert_eq!(first.actions, [StallAction::RefreshChannels("Rust".into())]);
+        assert_eq!(first.no_farmable, Some(marker("Rust", 100_000)));
+        // Still within the grace: wait.
+        let early = IdleCase {
+            marker: Some(marker("Rust", 100_000 - NO_FARMABLE_DROP_GRACE_MS + 1)),
+            ..open_case()
+        }
+        .run();
+        assert!(early.actions.is_empty());
+        assert!(early.no_farmable.is_some());
+        // Grace over, but no list arrived since the mark: fetch again, no retarget.
+        let unconfirmed = IdleCase {
+            marker: Some(marker("Rust", 100_000 - NO_FARMABLE_DROP_GRACE_MS)),
+            fetched_at: Some(100_000 - NO_FARMABLE_DROP_GRACE_MS),
+            ..open_case()
+        }
+        .run();
+        assert_eq!(
+            unconfirmed.actions,
+            [StallAction::RefreshChannels("Rust".into())]
+        );
+        assert_eq!(unconfirmed.no_farmable, Some(marker("Rust", 100_000)));
+        // Confirmed by a newer empty list: cool down and retarget like the restricted case.
+        let d = IdleCase {
+            marker: Some(marker("Rust", 100_000 - NO_FARMABLE_DROP_GRACE_MS)),
+            ..open_case()
+        }
+        .run();
+        assert!(d.no_farmable.is_none());
+        assert_eq!(
+            kinds(&d.actions),
+            [
+                "set-cooldown",
+                "log",
+                "log",
+                "retarget",
+                "enable-auto-select",
+                "dispatch-stall-stop"
+            ]
+        );
+        assert_eq!(d.actions[3], StallAction::Retarget("Dota 2".into()));
+    }
+
+    #[test]
+    fn idle_without_any_live_channel_waits_when_nothing_else_can_be_farmed() {
+        let confirmed = Some(marker("Rust", 0));
+        let no_next = IdleCase {
+            next: none,
+            marker: confirmed.clone(),
+            ..open_case()
+        }
+        .run();
+        assert!(no_next.actions.is_empty() && no_next.no_farmable.is_none());
+        let next_not_farmable = IdleCase {
+            actionable: |_| false,
+            marker: confirmed,
+            ..open_case()
+        }
+        .run();
+        assert!(next_not_farmable.actions.is_empty() && next_not_farmable.no_farmable.is_none());
+    }
+
+    #[test]
+    fn idle_without_any_live_channel_waits_for_the_targets_list() {
+        let confirmed = Some(marker("Rust", 0));
+        let loading = IdleCase {
+            loading: true,
+            marker: confirmed.clone(),
+            ..open_case()
+        }
+        .run();
+        assert!(loading.actions.is_empty());
+        let other_game = IdleCase {
+            channels_game: "Dota 2",
+            marker: confirmed.clone(),
+            ..open_case()
+        }
+        .run();
+        assert!(other_game.actions.is_empty());
+        // A marker of another game does not count: start over for this one.
+        let stale = IdleCase {
+            marker: Some(marker("Dota 2", 0)),
+            ..open_case()
+        }
+        .run();
+        assert_eq!(stale.actions, [StallAction::RefreshChannels("Rust".into())]);
+        assert_eq!(stale.no_farmable, Some(marker("Rust", 100_000)));
     }
 
     #[test]
