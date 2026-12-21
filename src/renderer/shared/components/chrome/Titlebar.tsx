@@ -1,11 +1,9 @@
 import * as React from "react";
 import { Logo } from "@renderer/shared/components/Logo";
 import { Pill } from "@renderer/shared/components/ui/pill";
-import { Sun, Moon, Minus, Square, X } from "@renderer/shared/lib/icons";
+import { Minus, Square, X } from "@renderer/shared/lib/icons";
 import { cn } from "@renderer/shared/lib/utils";
 import { useI18n } from "@renderer/shared/i18n";
-
-export type TitlebarTheme = "light" | "dark";
 
 export type TitlebarUpdateState =
   | "idle"
@@ -18,9 +16,6 @@ export type TitlebarUpdateState =
   | "unsupported";
 
 export type TitlebarProps = {
-  theme: TitlebarTheme;
-  onThemeToggle: () => void;
-
   /** Current auto-updater state; drives the update chip. */
   updateStatus?: { state: TitlebarUpdateState; version?: string; progress?: number };
   /** Start downloading the available update. */
@@ -42,8 +37,6 @@ const UPDATE_CHIP =
 const UPDATE_DOT = "h-1.5 w-1.5 flex-none rounded-full";
 
 export function Titlebar({
-  theme,
-  onThemeToggle,
   updateStatus,
   onDownloadUpdate,
   onShowUpdate,
@@ -172,21 +165,6 @@ export function Titlebar({
           </Pill>
         )}
         {typeof apiLatencyMs === "number" && <Pill tone="dim">api {apiLatencyMs}ms</Pill>}
-
-        {/* Icon action: theme (settings lives in the nav bar) */}
-        <button
-          type="button"
-          onClick={onThemeToggle}
-          aria-label={t("chrome.window.themeToggle")}
-          title={t("chrome.window.themeToggle")}
-          className="flex h-[26px] w-[26px] items-center justify-center rounded-[var(--dp-radius-xs)] text-[color:var(--dp-text-dimmer)] transition-colors hover:bg-[color:var(--dp-bg-elevated)] hover:text-[color:var(--dp-text-dim)]"
-        >
-          {theme === "dark" ? (
-            <Moon size={13} strokeWidth={1.7} />
-          ) : (
-            <Sun size={13} strokeWidth={1.7} />
-          )}
-        </button>
 
         {/* Window controls.
             self-stretch overrides the parent's items-center so this wrapper

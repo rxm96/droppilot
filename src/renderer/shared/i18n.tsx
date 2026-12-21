@@ -64,7 +64,7 @@ export const translations: Translations = {
     "overview.hero.openStream": "Open stream on Twitch",
     "overview.picker.trigger": "switch channel",
     "overview.picker.aria": "Switch channel",
-    "overview.picker.header": "live · {game} · drops on",
+    "overview.picker.header": "Live · {game} · drops on",
     "overview.picker.sorted": "by viewers",
     "overview.picker.filterLabel": "Filter channels",
     "overview.picker.filterPlaceholder": "filter channels",
@@ -96,7 +96,7 @@ export const translations: Translations = {
     "overview.engine.runningFor": "running for",
     "overview.engine.lastError": "last error",
     "overview.engine.why": "why",
-    "overview.plan.header": "plan · today",
+    "overview.plan.header": "Plan · today",
     "overview.plan.doneBy": "all done by",
     "overview.plan.reorder": "reorder games",
     "overview.plan.empty": "Nothing to plan. Add games with drops to your games list.",
@@ -128,7 +128,6 @@ export const translations: Translations = {
     "chrome.window.maximize": "Maximize",
     "chrome.window.restore": "Restore",
     "chrome.window.close": "Close",
-    "chrome.window.themeToggle": "Toggle theme",
     "chrome.window.openSettings": "Open settings",
 
     "session.ready": "Ready to watch & claim",
@@ -582,7 +581,7 @@ export const translations: Translations = {
     "hero.claim.retryIn": "retry in {time}",
 
     // activity.* — Overview activity feed (Phase 18)
-    "activity.header": "activity",
+    "activity.header": "Activity",
     "activity.empty": "No events since this window opened.",
     "activity.emptyHint": "The autopilot keeps working in the tray while the window is closed.",
     "activity.event.dropClaimed": "Claimed",
@@ -596,7 +595,7 @@ export const translations: Translations = {
     "activity.event.watchStarted": "Started watching",
 
     // engine.* — new namespace, EnginePanel (Overview)
-    "engine.header": "engine",
+    "engine.header": "Engine",
 
     "drops.title": "Drops",
     "drops.count.one": "{count} drop",
@@ -778,14 +777,14 @@ export const translations: Translations = {
     "overview.hero.watched": "{watched} / {required} Min. geschaut",
     "overview.hero.yourPick": "deine Wahl",
     "overview.hero.viewers": "{count} Zuschauer",
-    "overview.hero.lastPing": "letzter Ping {time}",
+    "overview.hero.lastPing": "zuletzt aktiv {time}",
     "overview.hero.noChannel": "Gerade wird kein Kanal geschaut.",
     "overview.hero.pause": "pausieren",
     "overview.hero.resume": "fortsetzen",
     "overview.hero.openStream": "Stream auf Twitch öffnen",
     "overview.picker.trigger": "Kanal wechseln",
     "overview.picker.aria": "Kanal wechseln",
-    "overview.picker.header": "live · {game} · Drops an",
+    "overview.picker.header": "Live · {game} · Drops an",
     "overview.picker.sorted": "nach Zuschauern",
     "overview.picker.filterLabel": "Kanäle filtern",
     "overview.picker.filterPlaceholder": "Kanäle filtern",
@@ -852,10 +851,9 @@ export const translations: Translations = {
     "chrome.window.maximize": "Maximieren",
     "chrome.window.restore": "Wiederherstellen",
     "chrome.window.close": "Schließen",
-    "chrome.window.themeToggle": "Theme umschalten",
     "chrome.window.openSettings": "Einstellungen öffnen",
 
-    "session.ready": "Bereit zum Schauen & Claim",
+    "session.ready": "Bereit zum Schauen & Einlösen",
     "session.loginBrowser": "anmelden",
     "session.login": "melde an…",
     "session.expired.title": "Sitzung abgelaufen — Engine pausiert.",
@@ -875,8 +873,8 @@ export const translations: Translations = {
     "inventory.blockReason.preconditionsNotMet": "Drop-Voraussetzungen sind noch nicht erfüllt",
     "inventory.blockReason.subscriptionRequired":
       "Erfordert ein Abo; Zuschauen allein schaltet den Drop nicht frei",
-    "inventory.blockReason.missingDropInstance": "Claim-Instanz fehlt (Inventory neu laden)",
-    "inventory.blockReason.claimWindowClosed": "Claim-Fenster ist geschlossen",
+    "inventory.blockReason.missingDropInstance": "Einlöse-Instanz fehlt (Inventar neu laden)",
+    "inventory.blockReason.claimWindowClosed": "Einlösefenster ist geschlossen",
     "inventory.blockReason.missingPrerequisites": "Pflicht-Drops fehlen: {ids}",
     "inventory.blockReason.unknown": "Aus unbekanntem Grund blockiert",
 
@@ -893,12 +891,13 @@ export const translations: Translations = {
     "control.watchEngineDecision.suppressed": "Game wird temporär übersprungen",
     "control.watchEngineDecision.suppressedManualStop": "Auto-Watch ist pausiert",
     "control.watchEngineDecision.cooldown": "Warte auf Cooldown",
-    "control.watchEngineDecision.watchingProgress": "Watching läuft mit Drop-Fortschritt",
-    "control.watchEngineDecision.watchingRecover": "Recovery laeuft wegen No-Progress-Stall",
+    "control.watchEngineDecision.watchingProgress": "Schaut und sammelt Drop-Fortschritt",
+    "control.watchEngineDecision.watchingRecover":
+      "Erholung läuft, weil kein Fortschritt mehr kommt",
     "control.watchEngineDecision.watchingNoFarmable":
-      "Watching läuft, aber hier ist kein farmbarer Drop",
+      "Schaut, aber hier gibt es keinen Drop zum Farmen",
     "control.watchEngineDecision.watchingNoWatchable":
-      "Watching läuft, Ziel ist aktuell nicht watchable",
+      "Schaut, aber das Ziel ist gerade nicht schaubar",
     "control.watchEngineDecision.idleLoadingChannels": "Streamliste wird aktualisiert",
     "control.watchEngineDecision.idleNoChannels": "Kein berechtigter Stream ist live",
     "control.watchEngineDecision.idleReady": "Bereit für Auto-Auswahl",
@@ -917,7 +916,7 @@ export const translations: Translations = {
     "control.watchEngineWhy.watchingNoFarmable":
       "Der aktuelle Stream ist live, aber keiner deiner offenen Drops kann hier Fortschritt machen.",
     "control.watchEngineWhy.watchingNoWatchable":
-      "Offene Drops für dieses Ziel sind aktuell blockiert, claimable oder sonst nicht watchbar.",
+      "Offene Drops für dieses Ziel sind aktuell blockiert, einlösbar oder sonst nicht schaubar.",
     "control.watchEngineWhy.idleLoadingChannels":
       "Vor der nächsten Aktion aktualisiert die App gerade die Stream-Daten.",
     "control.watchEngineWhy.idleNoChannels":
@@ -953,11 +952,11 @@ export const translations: Translations = {
     "control.watchEngineNext.idleNoWatchableDrops":
       "Die Engine wartet auf Inventory/Channel-Aenderungen oder wechselt auf ein anderes Ziel.",
 
-    "statusbar.engine.running": "engine: läuft",
-    "statusbar.engine.paused": "engine: pausiert",
-    "statusbar.engine.idle": "engine: leerlauf",
-    "statusbar.engine.standby": "engine: standby",
-    "statusbar.engine.starting": "engine: startet",
+    "statusbar.engine.running": "Engine: läuft",
+    "statusbar.engine.paused": "Engine: pausiert",
+    "statusbar.engine.idle": "Engine: bereit",
+    "statusbar.engine.standby": "Engine: Standby",
+    "statusbar.engine.starting": "Engine: startet",
     "statusbar.drops": "Drops · {claimed}/{total}",
     "statusbar.dropsLoading": "Drops · –",
     "statusbar.sync": "letzter Sync · {time}",
@@ -1028,11 +1027,11 @@ export const translations: Translations = {
     "debug.advanced.title": "Erweitert",
     "debug.advanced.subtitle": "Events simulieren, Rohdaten",
     "debug.sim.help":
-      "Schickt ein simuliertes PubSub-Event, um Progress- und Claim-Handling zu testen, ohne auf Twitch zu warten.",
+      "Schickt ein simuliertes PubSub-Event, um Fortschritt und das Einlösen zu testen, ohne auf Twitch zu warten.",
     "debug.sim.dropId": "Drop-ID",
     "debug.sim.progress": "Minuten",
     "debug.sim.progressBtn": "progress senden",
-    "debug.sim.claimBtn": "claim senden",
+    "debug.sim.claimBtn": "Einlösen senden",
     "debug.sim.notificationBtn": "notification senden",
     "debug.sim.sent": "Debug-Event gesendet",
     "debug.sim.failed": "Debug-Event fehlgeschlagen",
@@ -1045,7 +1044,7 @@ export const translations: Translations = {
     "stats.countingSince": "seit {date} · {days} Tage",
     "stats.resetConfirmTitle": "Statistik zurücksetzen?",
     "stats.resetConfirmDesc":
-      "Damit werden alle Stats und die Game-Claim-Historie gelöscht. Das kann nicht rückgängig gemacht werden.",
+      "Damit werden alle Stats und die Einlöse-Historie je Game gelöscht. Das kann nicht rückgängig gemacht werden.",
     "stats.resetCancel": "abbrechen",
     "stats.resetConfirmAction": "stats zurücksetzen",
     "stats.loading": "Lade Stats…",
@@ -1054,11 +1053,11 @@ export const translations: Translations = {
     "stats.empty.hint":
       "Die Diagramme füllen sich ab der ersten Minute, die DropPilot für dich schaut.",
     "stats.kpi.watchTime": "für dich geschaut",
-    "stats.kpi.claims": "Drops geclaimt",
+    "stats.kpi.claims": "Drops eingelöst",
     "stats.kpi.games": "Games",
     "stats.kpi.streak": "Streak",
     "stats.kpi.streakBest": "d · Rekord {best} d",
-    "stats.unit.claims": "Claims",
+    "stats.unit.claims": "Einlösungen",
     "stats.trend.title": "Watch-Time / Tag",
     "stats.trend.summary": "{total} in {days} Tagen · Ø {avg}/Tag",
     "stats.trend.rangeAria": "Zeitraum",
@@ -1069,8 +1068,8 @@ export const translations: Translations = {
     "stats.range.7": "7d",
     "stats.range.30": "30d",
     "stats.range.90": "90d",
-    "stats.topGames.title": "Top-Games · geclaimte Drops",
-    "stats.topGames.empty": "Noch keine Drops geclaimt.",
+    "stats.topGames.title": "Top-Games · eingelöste Drops",
+    "stats.topGames.empty": "Noch keine Drops eingelöst.",
     "stats.heatmap.title": "Aktivität · letzte {weeks} Wochen",
     "stats.heatmap.less": "weniger",
     "stats.heatmap.more": "mehr",
@@ -1105,8 +1104,8 @@ export const translations: Translations = {
     "settings.section.autopilot": "autopilot",
     "settings.section.notifications": "benachrichtigungen",
     "settings.section.app": "app",
-    "settings.row.autoClaim.label": "Drops automatisch claimen",
-    "settings.row.autoClaim.description": "Holt einen Drop ab, sobald Twitch das Claimen erlaubt.",
+    "settings.row.autoClaim.label": "Drops automatisch einlösen",
+    "settings.row.autoClaim.description": "Löst einen Drop ein, sobald Twitch es erlaubt.",
     "settings.row.autoSelect.label": "Stream automatisch wählen",
     "settings.row.autoSelect.description":
       "Startet einen Live-Kanal mit Drops, wenn gerade nichts läuft.",
@@ -1189,7 +1188,7 @@ export const translations: Translations = {
     "settings.row.alertsNotifyWhileFocused.label": "Auch wenn DropPilot im Vordergrund ist",
     "settings.row.alertsNotifyWhileFocused.description":
       "Sonst erscheinen Benachrichtigungen nur, wenn das Fenster im Hintergrund ist.",
-    "settings.row.alertsDropClaimed.label": "Ein Drop wurde geclaimt",
+    "settings.row.alertsDropClaimed.label": "Ein Drop wurde eingelöst",
     "settings.row.alertsDropClaimed.description": "Mit Drop und Game.",
     "settings.row.alertsDropEndingSoon.label": "Ein Drop ist fast fertig",
     "settings.row.alertsDropEndingSoon.description":
@@ -1276,8 +1275,8 @@ export const translations: Translations = {
     "error.inventory.empty": "Keine Drops gefunden",
     "error.inventory.fetch_failed": "Inventory konnte nicht geladen werden",
     "error.inventory.invalid_response": "Ungültige Inventory-Antwort",
-    "error.claim.missing_id": "Claim-ID fehlt",
-    "error.claim.failed": "Claim fehlgeschlagen",
+    "error.claim.missing_id": "Einlöse-ID fehlt",
+    "error.claim.failed": "Einlösen fehlgeschlagen",
     "error.profile.fetch_failed": "Profil konnte nicht geladen werden",
     "error.profile.invalid_response": "Ungültige Profil-Antwort",
     "error.channels.fetch_failed": "Streams konnten nicht geladen werden",
@@ -1299,14 +1298,14 @@ export const translations: Translations = {
 
     // hero.* additions — HeroPanel labels/buttons/titles
     "hero.stat.noActiveDrop": "kein aktiver Drop",
-    "hero.button.claiming": "claime…",
+    "hero.button.claiming": "löst ein…",
     "hero.claim.retryIn": "neuer Versuch in {time}",
 
     // activity.* — Overview activity feed (Phase 18)
     "activity.header": "Aktivität",
     "activity.empty": "Seit dem Öffnen des Fensters keine Ereignisse.",
     "activity.emptyHint": "Im Tray arbeitet der Autopilot weiter, auch wenn das Fenster zu ist.",
-    "activity.event.dropClaimed": "Eingesammelt:",
+    "activity.event.dropClaimed": "Eingelöst:",
     "activity.event.autoSwitch": "Gewechselt: {from} → {to}",
     "activity.event.autoSwitch.reason.offline": "Vorheriger Stream offline",
     "activity.event.autoSwitch.reason.priority": "Höher priorisiertes Spiel live",
@@ -1317,7 +1316,7 @@ export const translations: Translations = {
     "activity.event.watchStarted": "Schaut jetzt:",
 
     // engine.* — new namespace, EnginePanel (Overview)
-    "engine.header": "engine",
+    "engine.header": "Engine",
 
     "drops.title": "Drops",
     "drops.count.one": "{count} Drop",

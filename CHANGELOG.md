@@ -12,6 +12,13 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+### Changed
+
+- DropPilot now opens on the Overview instead of the drops list.
+- The light/dark theme switch is only in Settings now, no longer in the title bar.
+- Game names show as Twitch spells them, and tab and panel titles use normal capitalization.
+- The German texts now say "einlösen" everywhere for claiming a drop, and a few mixed German and English labels are plain German.
+
 ### Fixed
 
 - Importing settings applies the theme, accent color and font right away.
