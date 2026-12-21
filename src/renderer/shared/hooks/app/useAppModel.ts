@@ -274,7 +274,7 @@ export function useAppModel() {
     stallTracker,
   });
 
-  // --- Autopilot (nav chip + hero pause/resume) -------------------------
+  // --- Autopilot (nav chip: the one pause/resume) ------------------------
   const autopilotState = resolveAutopilotState({
     allowWatching,
     watching: Boolean(watching),
@@ -461,6 +461,7 @@ export function useAppModel() {
   const overviewProps = {
     hero: {
       state: heroState,
+      recovering: Boolean(watching && stallTracker && stallTracker.recoveryCount > 0),
       activeGame: displayTargetGame,
       campaignName: activeDropItem?.campaignName,
       campaignEndsAt: activeDropItem?.endsAt,
@@ -475,7 +476,6 @@ export function useAppModel() {
       isManualPick,
       lastWatchOk: watchStats.lastOk,
       claimStatus,
-      onToggleAutopilot: toggleAutopilot,
       onOpenStream: openStream,
       signingIn,
       signInError: auth.status === "error" ? auth.message : null,

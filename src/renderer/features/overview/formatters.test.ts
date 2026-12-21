@@ -5,6 +5,7 @@ import {
   formatRelative,
   formatUptime,
   formatReadyAt,
+  heroMinutesLeft,
   resolveHeroProgress,
 } from "./formatters";
 
@@ -106,5 +107,23 @@ describe("formatClockSince", () => {
   it("puts the day in front for an older time", () => {
     const now = new Date(2026, 11, 18, 0, 10).getTime();
     expect(formatClockSince(new Date(2026, 11, 17, 23, 5).getTime(), now)).toBe("17.12. 23:05");
+  });
+});
+
+describe("heroMinutesLeft", () => {
+  const now = Date.UTC(2026, 0, 1, 12, 0, 0);
+
+  it("counts down to the ETA when there is one", () => {
+    expect(heroMinutesLeft({ eta: now + 39.5 * 60_000, earned: 10, required: 60, now })).toBe(40);
+  });
+
+  it("uses the drop's minutes without an ETA (paused, stalled)", () => {
+    expect(heroMinutesLeft({ eta: null, earned: 20.4, required: 60, now })).toBe(40);
+    expect(heroMinutesLeft({ eta: null, earned: 70, required: 60, now })).toBe(0);
+  });
+
+  it("is null when nothing is known", () => {
+    expect(heroMinutesLeft({ eta: null, earned: null, required: null, now })).toBeNull();
+    expect(heroMinutesLeft({ eta: null, earned: 0, required: 0, now })).toBeNull();
   });
 });
