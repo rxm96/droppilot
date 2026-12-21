@@ -7,13 +7,22 @@ import { useI18n } from "@renderer/shared/i18n";
 import { TimeText } from "@renderer/shared/components/TimeText";
 import type { ClaimStatus, WatchingState } from "@renderer/shared/types";
 import { resolveErrorMessage } from "@renderer/shared/utils/errors";
-import { formatEndsIn, formatReadyAt, formatRelative, resolveHeroProgress } from "./formatters";
+import {
+  formatEndsIn,
+  formatReadyAt,
+  formatRelative,
+  heroMinutesLeft,
+  resolveHeroProgress,
+} from "./formatters";
 import { narrateClaim } from "./claimNarration";
-import { channelInitials, type HeroState } from "./overviewModel";
+import { channelInitials, resolveHeroHeadline, type HeroState } from "./overviewModel";
+import type { WatchEngineDecision } from "./engineVoice";
 import { ChannelPicker, type ChannelPickerProps } from "./ChannelPicker";
 
 export type HeroPanelProps = {
   state: HeroState;
+  /** The engine's decision; "watching-recover" means minutes stopped counting. */
+  decision: WatchEngineDecision;
   activeGame: string;
   campaignName?: string;
   campaignEndsAt?: string;
@@ -30,7 +39,6 @@ export type HeroPanelProps = {
   isManualPick: boolean;
   lastWatchOk: number;
   claimStatus: ClaimStatus | null;
-  onToggleAutopilot: () => void;
   onOpenStream: (login: string) => void;
   /** A sign-in window is open. */
   signingIn: boolean;
@@ -118,9 +126,6 @@ function HeroLoading({ picker }: { picker: ChannelPickerProps }) {
           <Skeleton className="h-7 w-7 rounded-full" />
           <Skeleton className="h-3 w-[110px]" />
         </div>
-        <Button variant="dp-outline" size="dp-lg" disabled>
-          {t("overview.hero.pause")}
-        </Button>
         <ChannelPicker {...picker} disabled />
       </div>
     </section>
@@ -183,6 +188,7 @@ export function HeroPanel(props: HeroPanelProps) {
 
 function HeroActive({
   state,
+  decision,
   activeGame,
   campaignName,
   campaignEndsAt,
@@ -197,7 +203,6 @@ function HeroActive({
   isManualPick,
   lastWatchOk,
   claimStatus,
-  onToggleAutopilot,
   onOpenStream,
   picker,
 }: HeroPanelProps & { state: Exclude<HeroState, "loading" | "off"> }) {
@@ -207,11 +212,44 @@ function HeroActive({
   const progressPct = resolveHeroProgress(dropProgress);
   const hasDrop = dropRequired !== null && dropEarned !== null && dropRequired > 0;
   const hasEta = typeof dropEta === "number" && Number.isFinite(dropEta);
-  const title = dropTitle?.trim() || activeGame || t("overview.hero.title.nothing");
+  const drop = dropTitle?.trim() ?? "";
+  const title = drop || activeGame || t("overview.hero.title.nothing");
+  const headline = resolveHeroHeadline({ state, decision, hasEta, hasDrop: drop.length > 0 });
+  const recovering = headline === "recovering";
+
+  // The clock sits inside a translated sentence whose word order differs per
+  // language: translate with a sentinel, split on it, render the clock in mono.
+  const headlineText = (() => {
+    switch (headline) {
+      case "ready-around": {
+        const clock = formatReadyAt(dropEta, Date.now())?.clock ?? "";
+        const [before, after = ""] = t("overview.hero.headline.readyAround", {
+          drop,
+          clock: "\u0000",
+        }).split("\u0000");
+        return (
+          <>
+            {before}
+            <span className="font-mono font-medium tabular-nums">{clock}</span>
+            {after}
+          </>
+        );
+      }
+      case "being-earned":
+        return t("overview.hero.headline.beingEarned", { drop });
+      case "recovering":
+        return t("overview.hero.headline.recovering", { drop });
+      case "paused":
+        return t("overview.hero.headline.paused", { drop });
+      case "title":
+        return title;
+    }
+  })();
 
   const sentence = (() => {
     switch (state) {
       case "earning":
+        if (recovering) return t("overview.hero.sub.recovering");
         return autoClaim
           ? t("overview.hero.sub.earningAutoClaim", { channel: channelName })
           : t("overview.hero.sub.earningManualClaim", { channel: channelName });
@@ -245,7 +283,9 @@ function HeroActive({
       )}
     >
       <div className="flex justify-between gap-4 font-mono text-[11px]">
-        <span className={KICKER_TONE[state]}>{t(KICKER_KEY[state])}</span>
+        <span className={recovering ? KICKER_TONE.paused : KICKER_TONE[state]}>
+          {recovering ? t("overview.hero.kicker.recovering") : t(KICKER_KEY[state])}
+        </span>
         {meta && (
           <span className="truncate text-[color:var(--dp-text-dimmer)]">
             {meta}
@@ -261,30 +301,36 @@ function HeroActive({
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-6">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h1
             id="hero-title"
-            className="m-0 text-[28px] font-semibold leading-tight tracking-[-0.01em] text-[color:var(--dp-text)]"
+            className="m-0 line-clamp-2 text-[28px] font-semibold leading-tight tracking-[-0.01em] text-[color:var(--dp-text)]"
           >
-            {title}
+            {headlineText}
           </h1>
           <p className="mt-1.5 mb-0 text-[14px] text-[color:var(--dp-text-dim)]">{sentence}</p>
         </div>
         <div className="text-right">
-          <div className="font-mono text-[30px] font-medium leading-none tabular-nums text-[color:var(--dp-text)]">
-            {formatReadyAt(dropEta, Date.now())?.clock ?? "—"}
-          </div>
-          <div className="mt-1.5 font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
+          <div className="whitespace-nowrap font-mono text-[30px] font-medium leading-none tabular-nums text-[color:var(--dp-text)]">
             <TimeText
-              active={hasEta}
+              active={headline === "ready-around"}
               render={(now) => {
-                const readyAt = formatReadyAt(dropEta, now);
-                if (readyAt) return t("overview.hero.readyIn", { min: readyAt.minutesLeft });
-                if (paused) return t("overview.hero.readyPaused");
-                return t("overview.hero.readyUnknown");
+                const min = heroMinutesLeft({
+                  // Only a shown clock counts down; otherwise the drop's minutes.
+                  eta: headline === "ready-around" ? dropEta : null,
+                  earned: dropEarned,
+                  required: dropRequired,
+                  now,
+                });
+                return min === null ? "—" : t("overview.hero.minLeft", { min });
               }}
             />
           </div>
+          {headline !== "ready-around" && (
+            <div className="mt-1.5 font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
+              {paused ? t("overview.hero.readyPaused") : t("overview.hero.readyUnknown")}
+            </div>
+          )}
         </div>
       </div>
 
@@ -359,9 +405,6 @@ function HeroActive({
             {t("overview.hero.noChannel")}
           </div>
         )}
-        <Button variant="dp-outline" size="dp-lg" onClick={onToggleAutopilot}>
-          {paused ? t("overview.hero.resume") : t("overview.hero.pause")}
-        </Button>
         <ChannelPicker {...picker} />
         {watching?.login && (
           <Button

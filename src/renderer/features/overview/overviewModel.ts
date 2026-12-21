@@ -3,6 +3,7 @@
 
 import type { CampaignSummary, InventoryItem } from "@renderer/shared/types";
 import { sameGameName } from "@renderer/shared/domain/gameName";
+import type { WatchEngineDecision } from "./engineVoice";
 
 /** The autopilot chip's three states. */
 export type AutopilotState = "running" | "paused" | "off";
@@ -63,6 +64,29 @@ export function resolveHeroState(input: {
   if (input.channelsFailed) return "idle-channels-error";
   if (!input.channelsLoading && input.channelsCount === 0) return "idle-no-channels";
   return "idle-starting";
+}
+
+/**
+ * Which sentence the hero headline says. The clock ("ready around 06:13") is a
+ * best case, so it shows only while minutes are being earned with a known ETA.
+ * A stall recovery means minutes stopped counting: no clock then. Paused and
+ * idle show durations only.
+ */
+export type HeroHeadline = "ready-around" | "being-earned" | "recovering" | "paused" | "title";
+
+export function resolveHeroHeadline(input: {
+  state: HeroState;
+  decision: WatchEngineDecision;
+  /** The active drop has a live ETA. */
+  hasEta: boolean;
+  /** There is an active drop to name. */
+  hasDrop: boolean;
+}): HeroHeadline {
+  if (!input.hasDrop) return "title";
+  if (input.state === "paused") return "paused";
+  if (input.state !== "earning") return "title";
+  if (input.decision === "watching-recover") return "recovering";
+  return input.hasEta ? "ready-around" : "being-earned";
 }
 
 export type NeedsYouItem =
