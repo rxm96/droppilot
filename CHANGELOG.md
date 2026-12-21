@@ -14,6 +14,7 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Changed
 
+- The plan table now says what really happens: drops of the watched campaign are tagged "at the same time", the first drop of the following game is tagged "after that", and game switches name their time. Times for other games and other campaigns read "earliest", and a game on a stall cooldown moves behind the others. While paused or without a live estimate, the plan shows how long to watch instead of clock times and hides the done time.
 - DropPilot now opens on the Overview instead of the drops list.
 - The light/dark theme switch is only in Settings now, no longer in the title bar.
 - Game names show as Twitch spells them, and tab and panel titles use normal capitalization.

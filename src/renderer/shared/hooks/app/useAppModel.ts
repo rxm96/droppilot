@@ -330,6 +330,19 @@ export function useAppModel() {
   // like the hero clock, so both show the same minute.
   const planActiveEtaMinute =
     watching && activeDropInfo?.eta != null ? Math.floor(activeDropInfo.eta / 60_000) : null;
+  // Games the engine skips when it picks the next one: stall cooldowns and the
+  // stall-stopped game.
+  const stallStoppedGame =
+    watchEngineState.suppressionReason === "stall-stop"
+      ? watchEngineState.suppressedTargetGame
+      : "";
+  const planHolds = useMemo(
+    () =>
+      stallStoppedGame
+        ? { ...stalledGameCooldownUntil, [stallStoppedGame]: Infinity }
+        : stalledGameCooldownUntil,
+    [stallStoppedGame, stalledGameCooldownUntil],
+  );
   const farmPlan = useMemo(
     () =>
       buildFarmPlan({
@@ -346,9 +359,11 @@ export function useAppModel() {
           : null,
         allowUpcoming: allowUnlinkedGames,
         now: nowMinute * 60_000,
+        holds: planHolds,
       }),
     [
       allowUnlinkedGames,
+      planHolds,
       displayTargetGame,
       fallbackOrder,
       nowMinute,
@@ -366,9 +381,13 @@ export function useAppModel() {
   const planActiveDrop = useMemo(
     () =>
       planActiveDropId !== null && planActiveEarnedMinute !== null
-        ? { id: planActiveDropId, earnedMinutes: planActiveEarnedMinute }
+        ? {
+            id: planActiveDropId,
+            earnedMinutes: planActiveEarnedMinute,
+            hasEta: planActiveEtaMinute !== null,
+          }
         : null,
-    [planActiveDropId, planActiveEarnedMinute],
+    [planActiveDropId, planActiveEarnedMinute, planActiveEtaMinute],
   );
   const planTable = buildPlanTable(farmPlan, {
     items: inventoryItems,

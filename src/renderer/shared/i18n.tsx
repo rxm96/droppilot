@@ -97,7 +97,7 @@ export const translations: Translations = {
     "overview.engine.lastError": "last error",
     "overview.engine.why": "why",
     "overview.plan.header": "Plan · today",
-    "overview.plan.doneBy": "all done by",
+    "overview.plan.doneBy": "all done at the earliest by",
     "overview.plan.reorder": "reorder games",
     "overview.plan.empty": "Nothing to plan. Add games with drops to your games list.",
     "overview.plan.signedOut": "Sign in to see your plan here.",
@@ -109,9 +109,12 @@ export const translations: Translations = {
     "overview.plan.note.endsSoon": "campaign ends in {time}, fits",
     "overview.plan.switchRanked": "→ switch to {game} · next in your games list",
     "overview.plan.switchUnranked": "→ switch to {game} · has drops, not in your list",
+    "overview.plan.earliest": "earliest",
+    "overview.plan.in": "after {time} of watching",
     "overview.plan.more": "+{count} more drops in the drops view",
     "dropStatus.watching": "● watching",
-    "dropStatus.next": "next",
+    "dropStatus.together": "at the same time",
+    "dropStatus.next": "after that",
     "dropStatus.queued": "queued",
     "dropStatus.needsLink": "needs link",
     "dropStatus.claim": "ready to claim",
@@ -650,7 +653,9 @@ export const translations: Translations = {
     "drops.details.why.endsFirst":
       "The campaign ends before this drop can finish, so DropPilot will probably not get it.",
     "drops.details.why.shared":
-      "Twitch counts watched minutes for every drop of a game at once, so this one fills up while {game} is farmed.",
+      "Twitch counts watched minutes for the open drops of one campaign at once, so this one fills up while {game} is farmed.",
+    "drops.details.why.notCredited":
+      "Twitch counts the minutes only for the open drops of the watched campaign, so this one does not fill up yet.",
     "drops.details.why.later":
       "DropPilot gets to {game} later in the plan and farms this drop then. It should be ready around {clock}.",
     "drops.details.why.waitingClaim":
@@ -822,7 +827,7 @@ export const translations: Translations = {
     "overview.engine.lastError": "letzter Fehler",
     "overview.engine.why": "warum",
     "overview.plan.header": "Plan · heute",
-    "overview.plan.doneBy": "alles fertig um",
+    "overview.plan.doneBy": "frühestens fertig um",
     "overview.plan.reorder": "Games sortieren",
     "overview.plan.empty": "Nichts zu planen. Füge Games mit Drops zu deiner Liste hinzu.",
     "overview.plan.signedOut": "Melde dich an, dann siehst du hier deinen Plan.",
@@ -834,9 +839,12 @@ export const translations: Translations = {
     "overview.plan.note.endsSoon": "Kampagne endet in {time}, passt",
     "overview.plan.switchRanked": "→ Wechsel zu {game} · nächstes in deiner Liste",
     "overview.plan.switchUnranked": "→ Wechsel zu {game} · hat Drops, nicht in deiner Liste",
+    "overview.plan.earliest": "frühestens",
+    "overview.plan.in": "nach {time} Schauen",
     "overview.plan.more": "+{count} weitere Drops in der Drops-Ansicht",
     "dropStatus.watching": "● schaut",
-    "dropStatus.next": "als Nächstes",
+    "dropStatus.together": "gleichzeitig",
+    "dropStatus.next": "danach",
     "dropStatus.queued": "wartet",
     "dropStatus.needsLink": "Verknüpfung nötig",
     "dropStatus.claim": "bereit zum Einlösen",
@@ -1373,7 +1381,9 @@ export const translations: Translations = {
     "drops.details.why.endsFirst":
       "Die Kampagne endet, bevor dieser Drop fertig wird. DropPilot bekommt ihn also wahrscheinlich nicht.",
     "drops.details.why.shared":
-      "Twitch zählt geschaute Minuten für alle Drops eines Games gleichzeitig. Dieser füllt sich also, während {game} gefarmt wird.",
+      "Twitch zählt geschaute Minuten für die offenen Drops einer Kampagne gleichzeitig. Dieser füllt sich also, während {game} gefarmt wird.",
+    "drops.details.why.notCredited":
+      "Twitch zählt die Minuten nur für die offenen Drops der geschauten Kampagne. Dieser füllt sich also noch nicht.",
     "drops.details.why.later":
       "DropPilot kommt später im Plan zu {game} und farmt diesen Drop dann. Er sollte gegen {clock} fertig sein.",
     "drops.details.why.waitingClaim":
