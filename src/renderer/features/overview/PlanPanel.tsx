@@ -87,7 +87,7 @@ function DropRow({ row }: { row: PlanTableDropRow }) {
           {row.title}
         </div>
         <div className="font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
-          {row.game.toLowerCase()}
+          {row.game}
           {note && (
             <span
               className={
@@ -177,7 +177,7 @@ export function PlanPanel({ table, loading, signedOut, onOpenGames }: PlanPanelP
                       {t(
                         row.ranked ? "overview.plan.switchRanked" : "overview.plan.switchUnranked",
                         {
-                          game: row.game.toLowerCase(),
+                          game: row.game,
                         },
                       )}
                     </td>

@@ -125,7 +125,7 @@ fn text(alert: &Alert, de: bool) -> (&'static str, String) {
     let pick = |german: &'static str, english: &'static str| if de { german } else { english };
     match alert {
         Alert::DropClaimed { title, game } => (
-            pick("Drop eingesammelt", "Drop claimed"),
+            pick("Drop eingelöst", "Drop claimed"),
             format!("{title} ({game})"),
         ),
         Alert::DropEndingSoon {

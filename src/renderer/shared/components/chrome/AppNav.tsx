@@ -38,7 +38,7 @@ export function AppNav({ view, onChange, items, right, className }: AppNavProps)
             onClick={() => onChange(item.key)}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative flex items-center gap-2 px-4 font-mono text-[12px] lowercase transition-colors",
+              "relative flex items-center gap-2 px-4 font-mono text-[12px] transition-colors",
               active
                 ? "text-[color:var(--dp-text)]"
                 : "text-[color:var(--dp-text-dimmer)] hover:text-[color:var(--dp-text)] hover:bg-[color:var(--dp-bg-elevated)]",
