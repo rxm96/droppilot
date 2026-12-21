@@ -64,18 +64,26 @@ async fn activate_after_sign_in(app: AppHandle, window: WebviewWindow, activate:
 }
 
 /// The code the UI translates for a failed login (`error.auth.*`). The detail
-/// goes to stderr only: it is English and technical.
+/// goes to `logs/engine.log` only: it is English and technical.
 fn login_error_code(err: &TwitchError) -> &'static str {
-    err.code()
-        .filter(|code| code.starts_with("auth."))
-        .unwrap_or(codes::AUTH_LOGIN_FAILED)
+    match err.code() {
+        Some(code @ (codes::AUTH_LOGIN_CANCELLED | codes::AUTH_LOGIN_TIMED_OUT)) => code,
+        _ => codes::AUTH_LOGIN_FAILED,
+    }
 }
 
 /// Rejects with an `auth.login_*` code, never with free text.
 pub async fn login(app: &AppHandle) -> Result<Value, String> {
     run_login(app).await.map_err(|err| {
-        eprintln!("[auth] login failed: {err}");
-        login_error_code(&err).to_string()
+        let code = login_error_code(&err);
+        // A closed window is not an error. The release build has no console.
+        if code != codes::AUTH_LOGIN_CANCELLED {
+            let dir = super::logs::log_dir(&app.state::<AppState>().dir);
+            let at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
+            let line = format!("{at} [auth] login failed: {err}\n");
+            let _ = super::logs::append(&dir, &line, super::logs::MAX_BYTES);
+        }
+        code.to_string()
     })
 }
 
@@ -119,8 +127,9 @@ async fn run_login(app: &AppHandle) -> Result<Value, TwitchError> {
         }
     };
 
-    let pairs = web_cookies(&window).await.map_err(TwitchError::Other)?;
+    let pairs = web_cookies(&window).await;
     let _ = window.close();
+    let pairs = pairs.map_err(TwitchError::Other)?;
 
     device.save_session(&state.sessions, &grant, &pairs).await?;
     // The new token may belong to another account than the cached identity.
