@@ -1,8 +1,20 @@
+/** The code of a running login, as Rust sends it (`auth/login-code`). */
+export type LoginCode = {
+  userCode: string;
+  verificationUri: string;
+  /** Unix ms. */
+  expiresAt: number;
+};
+
 export type AuthState =
   /** At start, until the stored session is checked. */
   | { status: "checking" }
   | { status: "idle" }
-  | { status: "pending" }
+  /**
+   * A login runs. `attempt` tells this window's logins apart (0: one this
+   * window found running); `code` arrives once the Twitch window is open.
+   */
+  | { status: "pending"; attempt: number; code: LoginCode | null }
   | { status: "ok" }
   | { status: "expired" }
   | { status: "error"; message: string };

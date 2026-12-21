@@ -51,6 +51,8 @@ pub struct AppState {
     pub pubsub: Arc<UserPubSub>,
     pub engine: EngineHandle,
     pub snapshot: Arc<Mutex<Value>>,
+    /// The code of a running login (`login::PendingCode`), for a window opened meanwhile.
+    pub login_code: Mutex<Option<login::LoginCode>>,
 }
 
 pub fn now_ms() -> i64 {
@@ -131,6 +133,7 @@ pub fn start(app: AppHandle, dir: &Path) -> AppState {
         pubsub,
         engine,
         snapshot: snapshot.clone(),
+        login_code: Mutex::new(None),
     };
 
     let handle = app.clone();

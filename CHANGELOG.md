@@ -12,6 +12,11 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+### Added
+
+- While you sign in, the main window shows the code Twitch asks for, with a copy button, short
+  steps, a button that brings the Twitch window to the front and a button to cancel.
+
 ### Fixed
 
 - The message after a drop is claimed and the messages after a failed, cancelled or expired login
