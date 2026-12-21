@@ -14,14 +14,7 @@
  */
 
 export type FontPairId =
-  | "pro-console"
-  | "modern"
-  | "geist"
-  | "space"
-  | "dm"
-  | "figtree"
-  | "nunito"
-  | "system";
+  "pro-console" | "modern" | "geist" | "space" | "dm" | "figtree" | "nunito" | "system";
 
 export type FontPair = {
   id: FontPairId;

@@ -1,11 +1,6 @@
 /** The sections of the one-page settings view, in index order. */
 export type SettingsSectionKey =
-  | "autopilot"
-  | "notifications"
-  | "appearance"
-  | "app"
-  | "account"
-  | "advanced";
+  "autopilot" | "notifications" | "appearance" | "app" | "account" | "advanced";
 
 export type SettingsSection = { key: SettingsSectionKey; id: string };
 

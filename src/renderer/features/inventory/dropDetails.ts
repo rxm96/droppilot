@@ -15,10 +15,7 @@ export const campaignUrl = (campaignId: string): string =>
 
 /** A value in a "why" sentence: plain, a date to format, or a blocking hint to translate. */
 export type WhyVar =
-  | string
-  | number
-  | { kind: "date"; at: number }
-  | { kind: "reason"; hint: string };
+  string | number | { kind: "date"; at: number } | { kind: "reason"; hint: string };
 
 export type WhyKey =
   | "drops.details.why.watching"
@@ -44,13 +41,7 @@ export type WhyPart = { key: WhyKey; vars?: Record<string, WhyVar> };
 
 /** Why a drop has no ready time (the `ready` fact's sub-line). */
 export type ReadyReason =
-  | "watched"
-  | "claim"
-  | "link"
-  | "blocked"
-  | "not-farmed"
-  | "claimed"
-  | "expired";
+  "watched" | "claim" | "link" | "blocked" | "not-farmed" | "claimed" | "expired";
 
 export type DropFacts = {
   watched: { watched: number; required: number; percent: number | null };
