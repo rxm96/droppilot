@@ -1,21 +1,17 @@
 import { useEffect, useState } from "react";
 import type { AuthState } from "@renderer/shared/types";
 import { onEngineNotice, type EngineNotice } from "@renderer/shared/platform/engineStore";
+import { AUTH_ERROR_CODES, toErrorKey } from "../../../../shared/errorCodes";
 
-const AUTH_LOGIN_CANCELLED_KEY = "error.auth.login_cancelled";
-const AUTH_LOGIN_FAILED_KEY = "error.auth.login_failed";
+const AUTH_CODES: readonly string[] = Object.values(AUTH_ERROR_CODES);
 
-function toAuthErrorMessage(err: unknown): string {
-  if (err instanceof Error) {
-    const message = err.message?.trim();
-    if (!message) return AUTH_LOGIN_FAILED_KEY;
-    const normalized = message.toLowerCase();
-    if (normalized === "login was cancelled" || normalized === "login was canceled") {
-      return AUTH_LOGIN_CANCELLED_KEY;
-    }
-    return message;
-  }
-  return AUTH_LOGIN_CANCELLED_KEY;
+/**
+ * The i18n key for a rejected login. Rust rejects with an `auth.login_*` code;
+ * anything else (an unknown value, a JS error) reads as "login failed".
+ */
+export function toAuthErrorMessage(err: unknown): string {
+  const code = typeof err === "string" ? err.trim() : "";
+  return toErrorKey(AUTH_CODES.includes(code) ? code : AUTH_ERROR_CODES.LOGIN_FAILED);
 }
 
 /** "expired", unless a re-login is in flight or it is expired already. */

@@ -2,11 +2,14 @@
  * buildFarmPlan — predicts when each drop will be ready, in the order the
  * watch engine will farm them. Feeds the overview's "plan · today" table.
  *
- * Time model: Twitch credits every time-based drop of the watched game at
- * once, so inside one game each drop is ready `required − earned` minutes
- * after that game starts (the active drop uses its live ETA instead). A drop
- * chained behind prerequisites starts when its last prerequisite is ready.
- * The next game starts when the previous game's last drop is ready.
+ * Time model: Twitch credits the open drops of the watched campaign at once
+ * (tagged "together"). Other campaigns of the same game are assumed to run in
+ * parallel too, so inside one game each drop is ready `required − earned`
+ * minutes after that game starts at the earliest (the active drop uses its
+ * live ETA instead). A drop chained behind prerequisites starts when its last
+ * prerequisite is ready. The next game starts when the previous game's last
+ * drop is ready, skipping a game the engine still holds then (stall cooldown
+ * or stall-stop).
  *
  * The output is an estimate that assumes continuous watching. It reuses the
  * engine's own eligibility rules (canEarnDrop, sameGameName) so it lists the
@@ -16,7 +19,11 @@ import type { InventoryItem } from "@renderer/shared/types";
 import { canEarnDrop } from "@renderer/shared/domain/inventory";
 import { sameGameName } from "@renderer/shared/domain/gameName";
 
-export type FarmPlanStatus = "watching" | "next" | "queued" | "blocked";
+/**
+ * together: progresses at the same time as the watched drop (same campaign)
+ * next: the first drop of the game that follows the watched one
+ */
+export type FarmPlanStatus = "watching" | "together" | "next" | "queued" | "blocked";
 export type FarmPlanDropRow = {
   kind: "drop";
   dropId: string;
@@ -53,6 +60,11 @@ export type FarmPlanInput = {
   activeDrop: { id: string; eta: number | null } | null;
   allowUpcoming: boolean;
   now: number;
+  /**
+   * Games the engine will not pick until the given time: stall cooldowns, and
+   * the stall-stopped game (Infinity).
+   */
+  holds?: Record<string, number>;
 };
 
 const MINUTE_MS = 60_000;
@@ -125,7 +137,13 @@ export function buildFarmPlan(input: FarmPlanInput): FarmPlan {
   let hadTimedGame = false;
   let doneAt: number | null = null;
 
-  for (const game of games) {
+  const holdUntil = (game: string): number =>
+    Object.entries(input.holds ?? {}).find(([g]) => sameGameName(g, game))?.[1] ?? 0;
+  const queue = [...games];
+  while (queue.length > 0) {
+    // Like the engine: a game still held at the cursor waits behind free ones.
+    const free = queue.findIndex((g) => holdUntil(g) <= cursor);
+    const [game] = queue.splice(Math.max(0, free), 1);
     const entries: Entry[] = input.withCategories.filter(
       ({ item }) =>
         sameGameName(item.game, game) &&
@@ -139,8 +157,8 @@ export function buildFarmPlan(input: FarmPlanInput): FarmPlan {
     const readyAt = new Map<string, number>();
     const earnable = entries.filter(canEarn);
     // The inventory snapshot can be up to an hour old. The active drop's live
-    // eta already includes the minutes watched since then; those minutes also
-    // counted for every other drop of the same game.
+    // eta already includes the minutes watched since then; at best those
+    // minutes also counted for every other drop of the same game.
     const activeEntry = earnable.find(({ item }) => item.id === input.activeDrop?.id);
     const liveEta = activeEntry ? (input.activeDrop?.eta ?? null) : null;
     const liveDeltaMs =
@@ -187,9 +205,23 @@ export function buildFarmPlan(input: FarmPlanInput): FarmPlan {
     if (readyAt.size === 0 && blocked.length === 0) continue;
 
     const itemById = new Map(entries.map(({ item }) => [item.id, item]));
+    // The engine credits the open (progress) drops of the watched drop's
+    // campaign at once; without a campaign id only the drop itself. A drop
+    // still chained behind a prerequisite is not credited yet.
+    const campaignId = activeEntry?.item.campaignId;
+    const together = (e: Entry): boolean =>
+      Boolean(campaignId) &&
+      e !== activeEntry &&
+      e.item.campaignId === campaignId &&
+      e.item.status === "progress" &&
+      earnable.includes(e);
     const timed = entries
       .filter(({ item }) => readyAt.has(item.id))
-      .map(({ item }) => dropRow(item, readyAt.get(item.id) as number))
+      .map((e) => {
+        const row = dropRow(e.item, readyAt.get(e.item.id) as number);
+        if (together(e)) row.status = "together";
+        return row;
+      })
       .sort((a, b) => (a.readyAt as number) - (b.readyAt as number));
 
     if (timed.length > 0) {
@@ -211,11 +243,15 @@ export function buildFarmPlan(input: FarmPlanInput): FarmPlan {
     }
   }
 
+  // Only while something is watched: otherwise there is no "after that".
+  const active = rows.find(
+    (r): r is FarmPlanDropRow => r.kind === "drop" && r.dropId === input.activeDrop?.id,
+  );
   let nextAssigned = false;
   for (const row of rows) {
     if (row.kind !== "drop" || row.status === "blocked") continue;
-    if (input.activeDrop?.id === row.dropId) row.status = "watching";
-    else if (!nextAssigned) {
+    if (row === active) row.status = "watching";
+    else if (active && !nextAssigned && !sameGameName(row.game, active.game)) {
       row.status = "next";
       nextAssigned = true;
     }
