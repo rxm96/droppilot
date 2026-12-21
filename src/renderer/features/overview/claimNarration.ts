@@ -15,7 +15,7 @@ const formatRetryRemaining = (ms: number): string => {
  * Turn a ClaimStatus into a single narrated line + tone. Pure: pass `now` so the
  * caller (a TimeText leaf) can re-evaluate the countdown each tick.
  *
- * - success            → ok   (its message; null when there is nothing to show)
+ * - success            → ok   ("Claimed: {title}"; null without a title)
  * - error + future retry → warn (localized message + "· retry in 4m") — not scary red
  * - error otherwise    → err  (terminal)
  */
@@ -27,8 +27,8 @@ export function narrateClaim(
   if (!status) return null;
 
   if (status.kind === "success") {
-    const message = status.message?.trim();
-    return message ? { tone: "ok", text: message } : null;
+    const title = status.title?.trim();
+    return title ? { tone: "ok", text: t("hero.claim.claimed", { title }) } : null;
   }
 
   const base = resolveErrorMessage(t, { code: status.code, message: status.message });

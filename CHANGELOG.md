@@ -14,6 +14,8 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Fixed
 
+- The message after a drop is claimed and the messages after a failed, cancelled or expired login
+  now show in the app's language.
 - Importing settings applies the theme, accent color and font right away.
 - One broken drop campaign on Twitch no longer stops the whole inventory from loading. The other
   campaigns load and farming goes on.

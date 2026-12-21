@@ -5,6 +5,7 @@ import type { ClaimStatus } from "@renderer/shared/types";
 const DICT: Record<string, string> = {
   "error.claim.failed": "Claim failed",
   "hero.claim.retryIn": "retry in {time}",
+  "hero.claim.claimed": "Claimed: {title}",
   "error.unknown": "Something went wrong",
 };
 
@@ -21,12 +22,12 @@ describe("narrateClaim", () => {
     expect(narrateClaim(undefined, NOW, t)).toBeNull();
   });
 
-  it("renders a success as the ok tone with its message", () => {
-    const status: ClaimStatus = { kind: "success", message: "Auto-claimed: Cap", at: NOW };
-    expect(narrateClaim(status, NOW, t)).toEqual({ tone: "ok", text: "Auto-claimed: Cap" });
+  it("renders a success as the ok tone in the UI language, built from the title", () => {
+    const status: ClaimStatus = { kind: "success", title: "Cap", at: NOW };
+    expect(narrateClaim(status, NOW, t)).toEqual({ tone: "ok", text: "Claimed: Cap" });
   });
 
-  it("renders a success with no message as null (nothing to say)", () => {
+  it("renders a success with no title as null (nothing to say)", () => {
     const status: ClaimStatus = { kind: "success", at: NOW };
     expect(narrateClaim(status, NOW, t)).toBeNull();
   });

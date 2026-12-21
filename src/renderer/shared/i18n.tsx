@@ -545,6 +545,7 @@ export const translations: Translations = {
     "error.unknown": "Unexpected error",
     "error.auth.login_cancelled": "Login was cancelled",
     "error.auth.login_failed": "Login failed",
+    "error.auth.login_timed_out": "The login code expired. Please sign in again.",
     "error.gql.failed": "Twitch API error",
     "error.spade.fetch_failed": "Failed to load stream page",
     "error.spade.url_missing": "Watch tracking endpoint not found",
@@ -580,6 +581,7 @@ export const translations: Translations = {
     "hero.stat.noActiveDrop": "no active drop",
     "hero.button.claiming": "claiming…",
     "hero.claim.retryIn": "retry in {time}",
+    "hero.claim.claimed": "Claimed: {title}",
 
     // activity.* — Overview activity feed (Phase 18)
     "activity.header": "activity",
@@ -1265,6 +1267,7 @@ export const translations: Translations = {
     "error.unknown": "Unerwarteter Fehler",
     "error.auth.login_cancelled": "Login wurde abgebrochen",
     "error.auth.login_failed": "Login fehlgeschlagen",
+    "error.auth.login_timed_out": "Der Login-Code ist abgelaufen. Bitte melde dich erneut an.",
     "error.gql.failed": "Twitch-API-Fehler",
     "error.spade.fetch_failed": "Streamer-Seite konnte nicht geladen werden",
     "error.spade.url_missing": "Watch-Tracking-Endpunkt nicht gefunden",
@@ -1301,6 +1304,7 @@ export const translations: Translations = {
     "hero.stat.noActiveDrop": "kein aktiver Drop",
     "hero.button.claiming": "claime…",
     "hero.claim.retryIn": "neuer Versuch in {time}",
+    "hero.claim.claimed": "Eingelöst: {title}",
 
     // activity.* — Overview activity feed (Phase 18)
     "activity.header": "Aktivität",
