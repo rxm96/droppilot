@@ -23,6 +23,7 @@ export type WhyKey =
   | "drops.details.why.afterSwitch"
   | "drops.details.why.endsFirst"
   | "drops.details.why.shared"
+  | "drops.details.why.notCredited"
   | "drops.details.why.later"
   | "drops.details.why.waitingClaim"
   | "drops.details.why.claim"
@@ -117,6 +118,7 @@ function whyParts(
             },
           ]
         : [{ key: "drops.details.why.farming" }];
+    case "together":
     case "next":
     case "queued":
       if (note?.kind === "after-switch") {
@@ -125,12 +127,14 @@ function whyParts(
         ];
       }
       if (note?.kind === "ends-first") return [{ key: "drops.details.why.endsFirst" }];
+      if (row.status === "together") return [{ key: "drops.details.why.shared", vars: { game } }];
       // Minutes only count for the game being watched; a drop of another game
       // waits until the plan gets there.
       if (row.ready && !(ctx.farmingGame && sameGameName(ctx.farmingGame, game))) {
         return [{ key: "drops.details.why.later", vars: { game, clock: clockText(row.ready) } }];
       }
-      return [{ key: "drops.details.why.shared", vars: { game } }];
+      // The watched game, but not the watched campaign (or not open yet).
+      return [{ key: "drops.details.why.notCredited" }];
     case "claim":
       return [{ key: "drops.details.why.claim" }];
     case "needs-link":

@@ -186,6 +186,7 @@ export function formatRank(n: number, language: string): string {
 // Row order inside a game for rows without a ready time.
 const STATUS_ORDER: Record<DropStatus, number> = {
   watching: 0,
+  together: 0,
   next: 0,
   queued: 3,
   claim: 1,

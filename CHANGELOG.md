@@ -16,11 +16,22 @@ GitHub Release (which the app's update history shows) is built from that section
 
 - While you sign in, the main window shows the code Twitch asks for, with a copy button, short
   steps, a button that brings the Twitch window to the front and a button to cancel.
+### Changed
+
+- The plan table now says what really happens: drops of the watched campaign are tagged "at the same time", the first drop of the following game is tagged "after that", and game switches name their time. Times for other games and other campaigns read "earliest", and a game on a stall cooldown moves behind the others. While paused or without a live estimate, the plan shows how long to watch instead of clock times and hides the done time.
+- DropPilot now opens on the Overview instead of the drops list.
+- The light/dark theme switch is only in Settings now, no longer in the title bar.
+- Game names show as Twitch spells them, and tab and panel titles use normal capitalization.
+- The German texts now say "einlösen" everywhere for claiming a drop, and a few mixed German and English labels are plain German.
+- The Overview says in one sentence when the current drop is ready, for example "Prime Vandal is ready around 06:44", with the minutes left beside it. It shows a time only while minutes are counting; when paused or when no progress is coming in, it says so instead.
+- Pause and resume now live in one place, the autopilot button at the top right, which shows a pause or play icon.
 
 ### Fixed
 
 - The message after a drop is claimed and the messages after a failed, cancelled or expired login
   now show in the app's language.
+- Opening the window no longer adds a false "Started watching" line to the activity feed.
+- Light theme: dim text, green, red and amber status text and violet accent text are darker and easier to read, and the faint dot pattern behind the app is gone.
 - Importing settings applies the theme, accent color and font right away.
 - One broken drop campaign on Twitch no longer stops the whole inventory from loading. The other
   campaigns load and farming goes on.

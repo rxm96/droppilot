@@ -111,12 +111,15 @@ describe("buildDropDetails: why", () => {
     ]);
   });
 
-  it("other next/queued drops fill up while the game is farmed", () => {
-    expect(buildDropDetails(row({ status: "next" }), ctx()).why).toEqual([
+  it("drops of the watched campaign fill up while the game is farmed", () => {
+    expect(buildDropDetails(row({ status: "together" }), ctx()).why).toEqual([
       { key: "drops.details.why.shared", vars: { game: "Valorant" } },
     ]);
+  });
+
+  it("other queued drops of the watched game do not fill up yet", () => {
     expect(keys(row({ status: "queued", note: { kind: "ends-soon", endsIn: "5h" } }))).toEqual([
-      "drops.details.why.shared",
+      "drops.details.why.notCredited",
     ]);
   });
 
@@ -127,8 +130,8 @@ describe("buildDropDetails: why", () => {
     ]);
     // Nothing farmed right now (paused): still the later sentence, not "fills up".
     expect(keys(r, ctx({ farmingGame: null }))).toEqual(["drops.details.why.later"]);
-    // Same game as the one farmed: the shared-minutes sentence.
-    expect(keys(r, ctx({ farmingGame: "valorant" }))).toEqual(["drops.details.why.shared"]);
+    // Same game as the one farmed, but not credited by this watch.
+    expect(keys(r, ctx({ farmingGame: "valorant" }))).toEqual(["drops.details.why.notCredited"]);
   });
 
   it("fully watched drops wait for the claim", () => {

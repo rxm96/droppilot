@@ -4,7 +4,8 @@ import { DropStatusPill } from "@renderer/shared/components/DropStatusPill";
 import { Skeleton } from "@renderer/shared/components/ui/skeleton";
 import { formatBlockingReason } from "./engineVoice";
 import { PlanClockText } from "./PlanClockText";
-import type { PlanTable, PlanTableDropRow } from "./planTable";
+import type { PlanClock, PlanTable, PlanTableDropRow } from "./planTable";
+import { formatMinutesLeft } from "@renderer/features/inventory/dropDetails";
 
 export type PlanPanelProps = {
   table: PlanTable;
@@ -46,7 +47,25 @@ function SkeletonRows() {
   );
 }
 
-function DropRow({ row }: { row: PlanTableDropRow }) {
+/** A plan time: the clock, or "in 40m" while nothing is being earned. */
+function PlanWhen({
+  clock,
+  minutes,
+  durations,
+}: {
+  clock: PlanClock;
+  minutes: number;
+  durations: boolean;
+}) {
+  const { t } = useI18n();
+  return durations ? (
+    <>{t("overview.plan.in", { time: formatMinutesLeft(minutes) })}</>
+  ) : (
+    <PlanClockText value={clock} />
+  );
+}
+
+function DropRow({ row, durations }: { row: PlanTableDropRow; durations: boolean }) {
   const { t } = useI18n();
   const active = row.status === "watching";
   const blocked = row.ready === null;
@@ -75,7 +94,18 @@ function DropRow({ row }: { row: PlanTableDropRow }) {
               : "text-[color:var(--dp-text-dim)]",
         )}
       >
-        {row.ready ? <PlanClockText value={row.ready} /> : "—"}
+        {row.ready ? (
+          <>
+            {row.earliest && (
+              <span className="text-[color:var(--dp-text-dimmer)]">
+                {t("overview.plan.earliest")}{" "}
+              </span>
+            )}
+            <PlanWhen clock={row.ready} minutes={row.readyIn ?? 0} durations={durations} />
+          </>
+        ) : (
+          "—"
+        )}
       </td>
       <td className="py-3 pr-3">
         <div
@@ -87,7 +117,7 @@ function DropRow({ row }: { row: PlanTableDropRow }) {
           {row.title}
         </div>
         <div className="font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
-          {row.game.toLowerCase()}
+          {row.game}
           {note && (
             <span
               className={
@@ -177,13 +207,16 @@ export function PlanPanel({ table, loading, signedOut, onOpenGames }: PlanPanelP
                       {t(
                         row.ranked ? "overview.plan.switchRanked" : "overview.plan.switchUnranked",
                         {
-                          game: row.game.toLowerCase(),
+                          game: row.game,
                         },
                       )}
+                      {" · "}
+                      {t("overview.plan.earliest")}{" "}
+                      <PlanWhen clock={row.at} minutes={row.atIn} durations={table.durations} />
                     </td>
                   </tr>
                 ) : (
-                  <DropRow key={row.key} row={row} />
+                  <DropRow key={row.key} row={row} durations={table.durations} />
                 ),
               )
             )}

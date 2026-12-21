@@ -76,16 +76,7 @@ function AppShell({ model }: { model: Model }) {
   );
   const reopenUpdate = React.useCallback(() => setDismissedUpdate(null), []);
 
-  const {
-    theme: titleBarTheme,
-    setTheme: titleBarSetTheme,
-    version: titleBarVersion,
-  } = titleBarProps;
-
-  // Resolve theme: titleBarProps.theme may be "system" — coerce to the rendered light/dark.
-  const toggleTheme = React.useCallback(() => {
-    titleBarSetTheme(titleBarTheme === "dark" ? "light" : "dark");
-  }, [titleBarTheme, titleBarSetTheme]);
+  const { version: titleBarVersion } = titleBarProps;
 
   const { setView, dropsNeedingYou } = navProps;
   const openSettings = React.useCallback(() => setView("settings"), [setView]);
@@ -181,8 +172,6 @@ function AppShell({ model }: { model: Model }) {
       style={{ background: "var(--dp-bg-app)", color: "var(--dp-text)" }}
     >
       <Titlebar
-        theme={titleBarTheme}
-        onThemeToggle={toggleTheme}
         updateStatus={titleBarProps.updateStatus}
         onDownloadUpdate={titleBarProps.onDownloadUpdate}
         onShowUpdate={reopenUpdate}

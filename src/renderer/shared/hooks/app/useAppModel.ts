@@ -42,7 +42,7 @@ import type { ChannelEntry, FilterKey, View } from "@renderer/shared/types";
 export function useAppModel() {
   const { auth, startLogin, cancelLogin, showLoginWindow, logout, markExpired } = useAuth();
   const [filter, setFilter] = useState<FilterKey>("all");
-  const [view, setViewState] = useState<View>("inventory");
+  const [view, setViewState] = useState<View>("overview");
   const {
     settings,
     saveSetting,
@@ -223,6 +223,7 @@ export function useAppModel() {
     inventoryItems,
     lastWatchError: watchStats.lastError,
     watching,
+    ready: snapshotReceived,
   });
 
   const debugSnapshot = useDebugSnapshot({
@@ -273,7 +274,7 @@ export function useAppModel() {
     stallTracker,
   });
 
-  // --- Autopilot (nav chip + hero pause/resume) -------------------------
+  // --- Autopilot (nav chip: the one pause/resume) ------------------------
   const autopilotState = resolveAutopilotState({
     allowWatching,
     watching: Boolean(watching),
@@ -329,6 +330,19 @@ export function useAppModel() {
   // like the hero clock, so both show the same minute.
   const planActiveEtaMinute =
     watching && activeDropInfo?.eta != null ? Math.floor(activeDropInfo.eta / 60_000) : null;
+  // Games the engine skips when it picks the next one: stall cooldowns and the
+  // stall-stopped game.
+  const stallStoppedGame =
+    watchEngineState.suppressionReason === "stall-stop"
+      ? watchEngineState.suppressedTargetGame
+      : "";
+  const planHolds = useMemo(
+    () =>
+      stallStoppedGame
+        ? { ...stalledGameCooldownUntil, [stallStoppedGame]: Infinity }
+        : stalledGameCooldownUntil,
+    [stallStoppedGame, stalledGameCooldownUntil],
+  );
   const farmPlan = useMemo(
     () =>
       buildFarmPlan({
@@ -345,9 +359,11 @@ export function useAppModel() {
           : null,
         allowUpcoming: allowUnlinkedGames,
         now: nowMinute * 60_000,
+        holds: planHolds,
       }),
     [
       allowUnlinkedGames,
+      planHolds,
       displayTargetGame,
       fallbackOrder,
       nowMinute,
@@ -365,9 +381,13 @@ export function useAppModel() {
   const planActiveDrop = useMemo(
     () =>
       planActiveDropId !== null && planActiveEarnedMinute !== null
-        ? { id: planActiveDropId, earnedMinutes: planActiveEarnedMinute }
+        ? {
+            id: planActiveDropId,
+            earnedMinutes: planActiveEarnedMinute,
+            hasEta: planActiveEtaMinute !== null,
+          }
         : null,
-    [planActiveDropId, planActiveEarnedMinute],
+    [planActiveDropId, planActiveEarnedMinute, planActiveEtaMinute],
   );
   const planTable = buildPlanTable(farmPlan, {
     items: inventoryItems,
@@ -443,6 +463,7 @@ export function useAppModel() {
   const overviewProps = {
     hero: {
       state: heroState,
+      recovering: Boolean(watching && stallTracker && stallTracker.recoveryCount > 0),
       activeGame: displayTargetGame,
       campaignName: activeDropItem?.campaignName,
       campaignEndsAt: activeDropItem?.endsAt,
@@ -457,7 +478,6 @@ export function useAppModel() {
       isManualPick,
       lastWatchOk: watchStats.lastOk,
       claimStatus,
-      onToggleAutopilot: toggleAutopilot,
       onOpenStream: openStream,
       signingIn,
       signInError: auth.status === "error" ? auth.message : null,
@@ -623,8 +643,6 @@ export function useAppModel() {
   };
   const titleBarProps = {
     version: appVersion,
-    theme,
-    setTheme: setter("theme"),
     updateStatus,
     onDownloadUpdate: actions.handleDownloadUpdate,
   };
