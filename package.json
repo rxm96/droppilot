@@ -1,6 +1,6 @@
 {
   "name": "droppilot",
-  "version": "5.0.1-rc.0",
+  "version": "5.0.1-rc.1",
   "type": "commonjs",
   "description": "DropPilot - Twitch drops automation with Tauri, Rust and React",
   "author": "",
