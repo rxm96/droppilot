@@ -152,6 +152,10 @@ export function createAppApi(invoke: InvokeFn, listen: ListenFn): AppApi {
       get: call("stats/get"),
       reset: call("stats/reset"),
     },
+    activity: {
+      list: call("activity/list"),
+      onEntry: on("activity/entry"),
+    },
     app: {
       windowControl: (action) => call("app/windowControl")({ action }),
       isMaximized: call("app/isMaximized"),

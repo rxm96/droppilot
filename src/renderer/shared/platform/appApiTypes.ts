@@ -1,4 +1,5 @@
 import type { SettingsSaveData } from "../../../shared/settingsSchema";
+import type { ActivityEntry } from "../utils/activityFeed";
 
 /** Answers are checked where they are used (see `shared/utils/ipc.ts`). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -57,6 +58,11 @@ export type AppApi = {
   stats: {
     get: () => Reply;
     reset: () => Reply;
+  };
+  /** The activity history (`src-tauri/src/app/activity.rs`). */
+  activity: {
+    list: () => Reply;
+    onEntry: (handler: (entry: ActivityEntry) => void) => Unsubscribe;
   };
   app: {
     windowControl: (

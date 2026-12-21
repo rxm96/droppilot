@@ -203,6 +203,7 @@ fn main() {
             app::commands::settings_write,
             app::commands::stats_get,
             app::commands::stats_reset,
+            app::commands::activity_list,
             app::commands::auth_session,
             app::commands::auth_login,
             app::commands::auth_cancel_login,

@@ -14,10 +14,15 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Added
 
+- The activity list keeps the last 50 events, also those from while the window was closed: claimed
+  drops, stream switches with their reason, new drops and watch errors. The overview shows the
+  newest 5, the Stats page all of them. Signing out clears the list.
 - While you sign in, the main window shows the code Twitch asks for, with a copy button, short
   steps, a button that brings the Twitch window to the front and a button to cancel.
+
 ### Changed
 
+- The stream switch alert now also fires when DropPilot leaves a stream that earns no minutes.
 - The plan table now says what really happens: drops of the watched campaign are tagged "at the same time", the first drop of the following game is tagged "after that", and game switches name their time. Times for other games and other campaigns read "earliest", and a game on a stall cooldown moves behind the others. While paused or without a live estimate, the plan shows how long to watch instead of clock times and hides the done time.
 - DropPilot now opens on the Overview instead of the drops list.
 - The light/dark theme switch is only in Settings now, no longer in the title bar.

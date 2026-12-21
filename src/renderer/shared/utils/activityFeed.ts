@@ -1,100 +1,79 @@
 /**
- * Module-level activity feed store. Captures user-relevant lifecycle events
- * (drop claimed, channel auto-switched, new drops, watch errors, watch start)
- * and exposes them to the Overview ActivityPanel.
- *
- * Singleton pattern (similar to logStore): module-level state + subscriber
- * Set. Consumers use `useActivityFeed()` for React integration.
- *
- * The buffer is a fixed ring (MAX_EVENTS). Newest events come first, so the
- * panel can render a chronological "most recent first" view.
+ * The activity history (`src-tauri/src/app/activity.rs`): what the autopilot did,
+ * also while the window was closed. Rust keeps the last 50 entries on disk and
+ * sends each new one; this store holds them for the panels. In demo mode it holds
+ * sample entries (`demoEngine.ts`).
  */
 
 import { useSyncExternalStore } from "react";
 
-export type ActivityEvent =
+export const MAX_ACTIVITY = 50;
+
+/** Entries carry raw fields; the UI writes the text. */
+export type ActivityEntry = { id: number; at: number } & (
+  | { kind: "drop-claimed"; title: string; game: string }
   | {
-      id: string;
-      kind: "drop-claimed";
-      at: number;
-      title: string;
-      game: string;
-    }
-  | {
-      id: string;
       kind: "auto-switch";
-      at: number;
-      fromName: string;
-      toName: string;
-      reason: string;
+      reason: "priority" | "offline" | "recovery";
+      from: string | null;
+      to: string;
     }
-  | {
-      id: string;
-      kind: "new-drops";
-      at: number;
-      count: number;
-      sampleTitle?: string;
-    }
-  | {
-      id: string;
-      kind: "watch-error";
-      at: number;
-      message?: string;
-      code?: string;
-    }
-  | {
-      id: string;
-      kind: "watch-started";
-      at: number;
-      channelName: string;
-      game?: string;
-    };
+  | { kind: "new-drops"; count: number; games: string[] }
+  | { kind: "watch-error"; code: string | null; message: string }
+);
 
-const MAX_EVENTS = 30;
-
-let events: ActivityEvent[] = [];
-let nextId = 0;
-const subscribers = new Set<() => void>();
-
-function notify() {
-  // Notify in a microtask so subscribers can safely call into React state
-  // setters without re-entering the same render cycle.
-  for (const cb of subscribers) {
-    try {
-      cb();
-    } catch (err) {
-      // Swallow subscriber errors so a misbehaving one can't block others.
-      console.warn("activityFeed: subscriber error", err);
-    }
-  }
+/** Adds `incoming` to `list`: one entry per id, newest first, capped. */
+export function mergeActivity(list: ActivityEntry[], incoming: ActivityEntry[]): ActivityEntry[] {
+  const byId = new Map(list.map((e) => [e.id, e]));
+  for (const e of incoming) byId.set(e.id, e);
+  return [...byId.values()].sort((a, b) => b.id - a.id).slice(0, MAX_ACTIVITY);
 }
 
-/**
- * Push a new event onto the feed. The caller supplies everything except `id`
- * (auto-generated) — `at` is required so the caller controls the timestamp
- * (allows back-dating from incoming PubSub events with their own timestamps).
- */
-export function recordActivity(event: Omit<ActivityEvent, "id">): void {
-  const next: ActivityEvent = { ...event, id: `${++nextId}` } as ActivityEvent;
-  events = [next, ...events].slice(0, MAX_EVENTS);
-  notify();
+let entries: ActivityEntry[] = [];
+const listeners = new Set<() => void>();
+let reload: () => void = () => {};
+
+function set(next: ActivityEntry[]) {
+  entries = next;
+  for (const l of listeners) l();
 }
 
-export function getActivityEvents(): ActivityEvent[] {
-  return events;
+type ActivityApi = {
+  list: () => Promise<unknown>;
+  onEntry: (handler: (entry: ActivityEntry) => void) => () => void;
+};
+
+/** Connects the store to Rust: listens first, then loads, so nothing is lost in between. */
+export function startActivityFeed(api: ActivityApi): void {
+  api.onEntry((entry) => set(mergeActivity(entries, [entry])));
+  // Loads replace the list: after a sign-out Rust has cleared it.
+  reload = () =>
+    void api
+      .list()
+      .then((list) => set(Array.isArray(list) ? mergeActivity([], list as ActivityEntry[]) : []))
+      .catch(() => {});
+  reload();
 }
 
-export function subscribeActivity(cb: () => void): () => void {
-  subscribers.add(cb);
+/** Demo mode: shows the sample entries, without Rust. */
+export function startLocalActivityFeed(sample: ActivityEntry[]): void {
+  set(mergeActivity([], sample));
+}
+
+/** Loads the list again (sign-in, sign-out). */
+export function reloadActivity(): void {
+  reload();
+}
+
+const subscribe = (l: () => void) => {
+  listeners.add(l);
   return () => {
-    subscribers.delete(cb);
+    listeners.delete(l);
   };
-}
+};
+const get = () => entries;
 
-/**
- * React hook that subscribes to the activity feed and re-renders on every
- * push. Returns the current event list (newest first, capped at MAX_EVENTS).
- */
-export function useActivityFeed(): ActivityEvent[] {
-  return useSyncExternalStore(subscribeActivity, getActivityEvents, getActivityEvents);
+/** The history, newest first. */
+export function useActivityFeed(): ActivityEntry[] {
+  return useSyncExternalStore(subscribe, get, get);
 }
