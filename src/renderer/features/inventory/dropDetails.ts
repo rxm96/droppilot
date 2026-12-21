@@ -117,6 +117,7 @@ function whyParts(
             },
           ]
         : [{ key: "drops.details.why.farming" }];
+    case "together":
     case "next":
     case "queued":
       if (note?.kind === "after-switch") {

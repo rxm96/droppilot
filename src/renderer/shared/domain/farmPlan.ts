@@ -4,7 +4,9 @@
  *
  * Time model: Twitch credits every time-based drop of the watched game at
  * once, so inside one game each drop is ready `required − earned` minutes
- * after that game starts (the active drop uses its live ETA instead). A drop
+ * after that game starts (the active drop uses its live ETA instead; the engine
+ * credits per campaign, so only the active campaign's drops are tagged
+ * "together"). A drop
  * chained behind prerequisites starts when its last prerequisite is ready.
  * The next game starts when the previous game's last drop is ready.
  *
@@ -16,7 +18,11 @@ import type { InventoryItem } from "@renderer/shared/types";
 import { canEarnDrop } from "@renderer/shared/domain/inventory";
 import { sameGameName } from "@renderer/shared/domain/gameName";
 
-export type FarmPlanStatus = "watching" | "next" | "queued" | "blocked";
+/**
+ * together: progresses at the same time as the watched drop (same campaign)
+ * next: the first drop of the game that follows the watched one
+ */
+export type FarmPlanStatus = "watching" | "together" | "next" | "queued" | "blocked";
 export type FarmPlanDropRow = {
   kind: "drop";
   dropId: string;
@@ -191,6 +197,19 @@ export function buildFarmPlan(input: FarmPlanInput): FarmPlan {
       .filter(({ item }) => readyAt.has(item.id))
       .map(({ item }) => dropRow(item, readyAt.get(item.id) as number))
       .sort((a, b) => (a.readyAt as number) - (b.readyAt as number));
+    // The engine credits every open drop of the watched drop's campaign at
+    // once. A drop still chained behind a prerequisite is not credited yet.
+    if (activeEntry) {
+      for (const r of timed) {
+        if (
+          r.dropId !== activeEntry.item.id &&
+          r.campaignId === activeEntry.item.campaignId &&
+          earnable.some(({ item }) => item.id === r.dropId)
+        ) {
+          r.status = "together";
+        }
+      }
+    }
 
     if (timed.length > 0) {
       if (hadTimedGame) rows.push({ kind: "switch", game, at: cursor });
@@ -211,11 +230,15 @@ export function buildFarmPlan(input: FarmPlanInput): FarmPlan {
     }
   }
 
+  // Only while something is watched: otherwise there is no "after that".
+  const active = rows.find(
+    (r): r is FarmPlanDropRow => r.kind === "drop" && r.dropId === input.activeDrop?.id,
+  );
   let nextAssigned = false;
   for (const row of rows) {
     if (row.kind !== "drop" || row.status === "blocked") continue;
-    if (input.activeDrop?.id === row.dropId) row.status = "watching";
-    else if (!nextAssigned) {
+    if (row === active) row.status = "watching";
+    else if (active && !nextAssigned && !sameGameName(row.game, active.game)) {
       row.status = "next";
       nextAssigned = true;
     }

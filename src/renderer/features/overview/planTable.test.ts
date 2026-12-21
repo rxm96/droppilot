@@ -107,6 +107,17 @@ describe("buildPlanTable", () => {
     expect(sw).toMatchObject({ kind: "switch", game: "Apex Legends", ranked: true });
   });
 
+  it("shows durations, no 'all done by' and 'earliest' for other games while paused", () => {
+    const table = buildPlanTable(plan, { ...base, activeDrop: null });
+    expect(table.durations).toBe(true);
+    expect(table.doneAt).toBeNull();
+    const dropRows = table.rows.filter((r) => r.kind === "drop");
+    expect(dropRows[0]).toMatchObject({ readyIn: 20, earliest: false });
+    expect(dropRows[2]).toMatchObject({ game: "Apex Legends", readyIn: 170, earliest: true });
+    expect(table.rows[2]).toMatchObject({ kind: "switch", atIn: 140 });
+    expect(buildPlanTable(plan, base).durations).toBe(false);
+  });
+
   it("labels blocked rows, and account links as needs-link", () => {
     const rows = buildPlanTable(plan, base).rows.filter((r) => r.kind === "drop");
     expect(rows.slice(-2).map((r) => (r.kind === "drop" ? r.status : null))).toEqual([
@@ -155,6 +166,7 @@ describe("buildPlanTable", () => {
       rows: [],
       hiddenCount: 0,
       doneAt: null,
+      durations: false,
     });
   });
 });

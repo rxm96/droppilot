@@ -11,7 +11,7 @@ export type PlanClock = { clock: string; dayOffset: number };
 
 export type PlanTableStatus = Extract<
   DropStatus,
-  "watching" | "next" | "queued" | "needs-link" | "blocked"
+  "watching" | "together" | "next" | "queued" | "needs-link" | "blocked"
 >;
 
 export type PlanDropNote = { kind: "ends-first" } | { kind: "ends-soon"; endsIn: string } | null;
@@ -23,6 +23,10 @@ export type PlanTableDropRow = {
   kind: "drop";
   key: string;
   ready: PlanClock | null;
+  /** Whole minutes until `ready`; shown instead of the clock while durations are shown. */
+  readyIn: number | null;
+  /** A game other than the current one: its time is a best case. */
+  earliest: boolean;
   title: string;
   game: string;
   watched: number;
@@ -38,12 +42,27 @@ export type PlanTableSwitchRow = {
   /** The game is in the user's own list (else it is farmed meanwhile). */
   ranked: boolean;
   at: PlanClock;
+  /** Whole minutes until `at`. */
+  atIn: number;
 };
 
 export type PlanTableRow = PlanTableDropRow | PlanTableSwitchRow;
-export type PlanTable = { rows: PlanTableRow[]; hiddenCount: number; doneAt: PlanClock | null };
+export type PlanTable = {
+  rows: PlanTableRow[];
+  hiddenCount: number;
+  /** Null while durations are shown. */
+  doneAt: PlanClock | null;
+  /**
+   * Nothing is being earned (paused or idle), so there is no honest clock:
+   * the panel shows durations instead of clock times.
+   */
+  durations: boolean;
+};
 
 const DAY_MS = 86_400_000;
+
+const minutesUntil = (ts: number, now: number): number =>
+  Math.max(0, Math.ceil((ts - now) / 60_000));
 
 const startOfDay = (ts: number): number => {
   const d = new Date(ts);
@@ -99,8 +118,11 @@ export function buildPlanTable(
     limit: number;
   },
 ): PlanTable {
+  const durations = input.activeDrop === null;
   const itemById = new Map(input.items.map((i) => [i.id, i]));
   const rows: PlanTableRow[] = [];
+  // The plan starts with the current game; every other game starts later.
+  const currentGame = plan.rows.find((r) => r.kind === "drop" && r.readyAt !== null)?.game ?? "";
   let shownDrops = 0;
   let hiddenCount = 0;
 
@@ -113,6 +135,7 @@ export function buildPlanTable(
         game: row.game,
         ranked: input.gameOrder.some((g) => sameGameName(g, row.game)),
         at: formatPlanClock(row.at, input.now),
+        atIn: minutesUntil(row.at, input.now),
       });
       continue;
     }
@@ -128,6 +151,8 @@ export function buildPlanTable(
       kind: "drop",
       key: row.dropId,
       ready: row.readyAt === null ? null : formatPlanClock(row.readyAt, input.now),
+      readyIn: row.readyAt === null ? null : minutesUntil(row.readyAt, input.now),
+      earliest: row.readyAt !== null && !sameGameName(row.game, currentGame),
       title: row.title,
       game: row.game,
       watched: Math.max(0, Math.floor(live ?? row.earnedMinutes)),
@@ -146,6 +171,7 @@ export function buildPlanTable(
   return {
     rows,
     hiddenCount,
-    doneAt: plan.doneAt === null ? null : formatPlanClock(plan.doneAt, input.now),
+    doneAt: plan.doneAt === null || durations ? null : formatPlanClock(plan.doneAt, input.now),
+    durations,
   };
 }
