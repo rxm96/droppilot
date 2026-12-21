@@ -621,8 +621,6 @@ export function useAppModel() {
   };
   const titleBarProps = {
     version: appVersion,
-    theme,
-    setTheme: setter("theme"),
     updateStatus,
     onDownloadUpdate: actions.handleDownloadUpdate,
   };
