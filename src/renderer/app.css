@@ -90,7 +90,6 @@
   --input: #e5e2de;
   --ring: #1c1b1a;
   --radius: 0.75rem;
-  --bg-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='1' cy='1' r='1' fill='%23b8b2aa' fill-opacity='0.2'/%3E%3C/svg%3E");
   font-family: var(--font-sans);
   color: var(--foreground);
 }
@@ -116,7 +115,6 @@
   --border: #313138;
   --input: #2a2a2e;
   --ring: #f4f3ef;
-  --bg-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Ccircle cx='1' cy='1' r='1' fill='%23665f59' fill-opacity='0.12'/%3E%3C/svg%3E");
 }
 
 /* The design tokens: use these for new UI. The shadcn variables above only serve
@@ -174,21 +172,21 @@
   --dp-border-soft: #ededea;
   --dp-text: #1a1c1f;
   --dp-text-dim: #555a62;
-  /* 4.8:1 on the app background, 5:1 on panels. */
-  --dp-text-dimmer: #6b7079;
-  --dp-accent: #7c5fe6;
-  --dp-accent-soft: rgba(124, 95, 230, 0.1);
-  --dp-accent-glow: rgba(124, 95, 230, 0.25);
+  /* Text colours below reach 4.5:1 on all four surfaces, also on their own tint. */
+  --dp-text-dimmer: #62666f;
+  --dp-accent: #6a4bd8;
+  --dp-accent-soft: rgba(106, 75, 216, 0.1);
+  --dp-accent-glow: rgba(106, 75, 216, 0.25);
   --dp-accent-hover: #9170db;
   /* A touch lighter than the accent, so --dp-ink on it reaches 4.6:1 (the
      accent itself stays dark enough for accent text on white). */
   --dp-accent-fill: #8164e9;
-  --dp-signal-ok: #16a34a;
-  /* Darker than the dark theme's amber so amber text reaches 4.7:1. */
-  --dp-signal-warn: #a16207;
-  --dp-signal-err: #dc2626;
+  --dp-signal-ok: #157033;
+  /* Darker than the dark theme's amber so amber text reaches 4.5:1. */
+  --dp-signal-warn: #92560a;
+  --dp-signal-err: #bd1e1e;
   --dp-signal-info: #2563eb;
-  --dp-warn-soft: rgba(161, 98, 7, 0.08);
+  --dp-warn-soft: rgba(146, 86, 10, 0.08);
 }
 
 /* Skeleton placeholder: the shape of content that is still loading. It shows
@@ -242,10 +240,7 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background-color: var(--background);
-  background-image: var(--bg-pattern);
-  background-repeat: repeat;
-  background-size: 24px 24px;
+  background-color: var(--dp-bg-app);
   color: var(--foreground);
   font-family: var(--font-sans);
 }

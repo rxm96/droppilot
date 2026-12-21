@@ -1,5 +1,5 @@
 export { Titlebar } from "./Titlebar";
-export type { TitlebarProps, TitlebarTheme } from "./Titlebar";
+export type { TitlebarProps } from "./Titlebar";
 
 export { AppNav } from "./AppNav";
 export type { AppNavProps, AppNavItem, AppNavView } from "./AppNav";

@@ -13,8 +13,6 @@ export {
   Bug,
 
   // Window chrome
-  Sun,
-  Moon,
   Monitor,
   Minus,
   Square,
