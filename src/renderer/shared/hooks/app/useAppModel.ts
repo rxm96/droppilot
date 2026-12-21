@@ -223,6 +223,7 @@ export function useAppModel() {
     inventoryItems,
     lastWatchError: watchStats.lastError,
     watching,
+    ready: snapshotReceived,
   });
 
   const debugSnapshot = useDebugSnapshot({
