@@ -1,7 +1,6 @@
 /** The code of a running login, as Rust sends it (`auth/login-code`). */
 export type LoginCode = {
   userCode: string;
-  verificationUri: string;
   /** Unix ms. */
   expiresAt: number;
 };

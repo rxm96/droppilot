@@ -15,7 +15,6 @@ import {
 
 const code: LoginCode = {
   userCode: "WDJBMJHT",
-  verificationUri: "https://www.twitch.tv/activate",
   expiresAt: 1_800_000,
 };
 
@@ -76,7 +75,6 @@ describe("parseLoginCode", () => {
     expect(parseLoginCode({ ...code })).toEqual(code);
     expect(parseLoginCode({ userCode: "ABCD" })).toEqual({
       userCode: "ABCD",
-      verificationUri: "",
       expiresAt: 0,
     });
   });

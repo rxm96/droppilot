@@ -5,6 +5,7 @@
 //! login, then for the code again.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -16,7 +17,7 @@ use crate::engine::commands::Command;
 use crate::engine::state::AuthStatus;
 use crate::twitch::auth::{DeviceCode, DeviceLogin};
 use crate::twitch::errors::{codes, TwitchError};
-use crate::twitch::profile::{ProfileEnv, ACTIVATE_URL};
+use crate::twitch::profile::ProfileEnv;
 
 const LOGIN_LABEL: &str = "login";
 const WEB_URL: &str = "https://www.twitch.tv";
@@ -33,7 +34,6 @@ pub const LOGIN_CODE_EVENT: &str = "auth/login-code";
 #[serde(rename_all = "camelCase")]
 pub struct LoginCode {
     pub user_code: String,
-    pub verification_uri: String,
     /// Unix ms; the code is no good after this.
     pub expires_at: i64,
 }
@@ -41,11 +41,6 @@ pub struct LoginCode {
 fn login_code(code: &DeviceCode, now: i64) -> LoginCode {
     LoginCode {
         user_code: code.user_code.clone(),
-        verification_uri: code
-            .verification_uri
-            .clone()
-            .filter(|uri| !uri.is_empty())
-            .unwrap_or_else(|| ACTIVATE_URL.to_string()),
         expires_at: now.saturating_add(code.expires_in.max(0).saturating_mul(1000)),
     }
 }
@@ -60,6 +55,16 @@ fn take_code(slot: &mut Option<LoginCode>, user_code: Option<&str>) -> bool {
         *slot = None;
     }
     current
+}
+
+/// Puts the code of login `mine` into `slot`, unless a cancel or a newer login
+/// bumped the generation to `now` while it waited for Twitch.
+fn put_code(slot: &mut Option<LoginCode>, now: u64, mine: u64, code: LoginCode) -> bool {
+    if now != mine {
+        return false;
+    }
+    *slot = Some(code);
+    true
 }
 
 /// `auth_session`'s answer: the stored session plus `pendingLogin` while a
@@ -91,10 +96,15 @@ pub fn pending_code(app: &AppHandle) -> Option<LoginCode> {
     slot(app).clone()
 }
 
-/// Drops the pending code and tells the UI the login is over.
+fn generation(app: &AppHandle) -> &AtomicU64 {
+    &app.state::<AppState>().inner().login_generation
+}
+
+/// Drops the pending code and tells the UI the login is over. The lock is held
+/// across the emit, so this "over" cannot land after a newer login's code.
 fn clear_code(app: &AppHandle, user_code: Option<&str>) {
-    let cleared = take_code(&mut slot(app), user_code);
-    if cleared {
+    let mut slot = slot(app);
+    if take_code(&mut slot, user_code) {
         let _ = app.emit(LOGIN_CODE_EVENT, Value::Null);
     }
 }
@@ -106,14 +116,20 @@ struct PendingCode {
 }
 
 impl PendingCode {
-    fn publish(app: &AppHandle, code: LoginCode) -> Self {
+    /// None if login `mine` was cancelled or replaced meanwhile. Checked and
+    /// emitted under the slot lock, which `cancel` takes too.
+    fn publish(app: &AppHandle, mine: u64, code: LoginCode) -> Option<Self> {
         let user_code = code.user_code.clone();
-        *slot(app) = Some(code.clone());
+        let mut slot = slot(app);
+        let now = generation(app).load(Ordering::SeqCst);
+        if !put_code(&mut slot, now, mine, code.clone()) {
+            return None;
+        }
         let _ = app.emit(LOGIN_CODE_EVENT, code);
-        Self {
+        Some(Self {
             app: app.clone(),
             user_code,
-        }
+        })
     }
 
     /// False once the user cancelled or a newer login took over.
@@ -129,9 +145,15 @@ impl Drop for PendingCode {
 }
 
 /// Cancel from the main window: the UI goes idle at once; `login()` rejects
-/// with "cancelled" at its next poll.
+/// with "cancelled" at its next poll, or before its window opens.
 pub fn cancel(app: &AppHandle) {
-    clear_code(app, None);
+    {
+        let mut slot = slot(app);
+        generation(app).fetch_add(1, Ordering::SeqCst);
+        if take_code(&mut slot, None) {
+            let _ = app.emit(LOGIN_CODE_EVENT, Value::Null);
+        }
+    }
     if let Some(win) = app.get_webview_window(LOGIN_LABEL) {
         let _ = win.close();
     }
@@ -218,8 +240,14 @@ async fn run_login(app: &AppHandle) -> Result<Value, TwitchError> {
         let _ = win.close();
     }
     let state = app.state::<AppState>();
+    let mine = state.login_generation.fetch_add(1, Ordering::SeqCst) + 1;
+    let cancelled =
+        || TwitchError::service(codes::AUTH_LOGIN_CANCELLED, "cancelled before the code");
     let device = DeviceLogin::new(reqwest::Client::new(), &ProfileEnv::from_env());
     let (code, activate) = device.request_code().await?;
+    if state.login_generation.load(Ordering::SeqCst) != mine {
+        return Err(cancelled());
+    }
     let activate = Url::parse(&activate).map_err(other)?;
     let sign_in = Url::parse(WEB_LOGIN_URL).map_err(other)?;
     let window = WebviewWindowBuilder::new(app, LOGIN_LABEL, WebviewUrl::External(sign_in))
@@ -228,7 +256,10 @@ async fn run_login(app: &AppHandle) -> Result<Value, TwitchError> {
         .data_directory(login_webview_dir(&state))
         .build()
         .map_err(other)?;
-    let pending = PendingCode::publish(app, login_code(&code, now_ms()));
+    let Some(pending) = PendingCode::publish(app, mine, login_code(&code, now_ms())) else {
+        let _ = window.close();
+        return Err(cancelled());
+    };
 
     let mover = tauri::async_runtime::spawn(activate_after_sign_in(
         app.clone(),
@@ -297,11 +328,11 @@ mod tests {
         assert!(!of(&[]));
     }
 
-    fn device_code(uri: Option<&str>, expires_in: i64) -> DeviceCode {
+    fn device_code(expires_in: i64) -> DeviceCode {
         DeviceCode {
             device_code: "secret".into(),
             user_code: "WDJBMJHT".into(),
-            verification_uri: uri.map(str::to_string),
+            verification_uri: None,
             expires_in,
             interval: 5,
         }
@@ -309,15 +340,11 @@ mod tests {
 
     #[test]
     fn the_ui_gets_the_user_code_but_never_the_device_code() {
-        let code = login_code(
-            &device_code(Some("https://www.twitch.tv/activate"), 1800),
-            1_000,
-        );
+        let code = login_code(&device_code(1800), 1_000);
         assert_eq!(
             code,
             LoginCode {
                 user_code: "WDJBMJHT".into(),
-                verification_uri: "https://www.twitch.tv/activate".into(),
                 expires_at: 1_801_000,
             }
         );
@@ -328,18 +355,26 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_uri_or_odd_expiry_from_twitch_stays_safe() {
-        let code = login_code(&device_code(Some(""), -5), 1_000);
-        assert_eq!(code.verification_uri, ACTIVATE_URL);
-        assert_eq!(code.expires_at, 1_000);
-        let code = login_code(&device_code(None, i64::MAX), i64::MAX - 1);
-        assert_eq!(code.verification_uri, ACTIVATE_URL);
+    fn an_odd_expiry_from_twitch_stays_safe() {
+        assert_eq!(login_code(&device_code(-5), 1_000).expires_at, 1_000);
+        let code = login_code(&device_code(i64::MAX), i64::MAX - 1);
         assert_eq!(code.expires_at, i64::MAX);
     }
 
     #[test]
+    fn a_login_cancelled_or_replaced_while_waiting_for_twitch_shows_no_code() {
+        let code = login_code(&device_code(60), 0);
+        let mut slot = None;
+        // Cancel (or a newer login) bumped the generation from 3 to 4.
+        assert!(!put_code(&mut slot, 4, 3, code.clone()));
+        assert_eq!(slot, None);
+        assert!(put_code(&mut slot, 4, 4, code.clone()));
+        assert_eq!(slot, Some(code));
+    }
+
+    #[test]
     fn an_old_login_does_not_clear_the_code_of_a_newer_one() {
-        let code = login_code(&device_code(None, 60), 0);
+        let code = login_code(&device_code(60), 0);
         let mut slot = Some(code.clone());
         assert!(!take_code(&mut slot, Some("OLDCODE1")));
         assert_eq!(slot, Some(code.clone()));
@@ -354,7 +389,7 @@ mod tests {
 
     #[test]
     fn the_session_answer_carries_a_running_login() {
-        let code = login_code(&device_code(None, 60), 0);
+        let code = login_code(&device_code(60), 0);
         assert_eq!(with_pending_login(Value::Null, None), Value::Null);
         let session = json!({ "accessToken": "tok" });
         assert_eq!(with_pending_login(session.clone(), None), session);

@@ -24,11 +24,10 @@ export const FOUND_LOGIN = 0;
 /** The code Rust sends (`auth/login-code`, `pendingLogin`); null for anything else. */
 export function parseLoginCode(raw: unknown): LoginCode | null {
   if (!raw || typeof raw !== "object") return null;
-  const { userCode, verificationUri, expiresAt } = raw as Record<string, unknown>;
+  const { userCode, expiresAt } = raw as Record<string, unknown>;
   if (typeof userCode !== "string" || !userCode.trim()) return null;
   return {
     userCode,
-    verificationUri: typeof verificationUri === "string" ? verificationUri : "",
     expiresAt: typeof expiresAt === "number" ? expiresAt : 0,
   };
 }

@@ -13,6 +13,7 @@ pub mod updates;
 pub mod webhook;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
@@ -53,6 +54,9 @@ pub struct AppState {
     pub snapshot: Arc<Mutex<Value>>,
     /// The code of a running login (`login::PendingCode`), for a window opened meanwhile.
     pub login_code: Mutex<Option<login::LoginCode>>,
+    /// Bumped by every login start and every cancel; a login whose number is
+    /// stale by the time its code arrives gives up.
+    pub login_generation: AtomicU64,
 }
 
 pub fn now_ms() -> i64 {
@@ -134,6 +138,7 @@ pub fn start(app: AppHandle, dir: &Path) -> AppState {
         engine,
         snapshot: snapshot.clone(),
         login_code: Mutex::new(None),
+        login_generation: AtomicU64::new(0),
     };
 
     let handle = app.clone();
