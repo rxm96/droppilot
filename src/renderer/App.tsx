@@ -5,6 +5,7 @@ import { Titlebar } from "@renderer/shared/components/chrome/Titlebar";
 import { AppNav, type AppNavItem } from "@renderer/shared/components/chrome/AppNav";
 import { AutopilotChip } from "@renderer/shared/components/chrome/AutopilotChip";
 import { SessionExpiredBanner } from "@renderer/shared/components/chrome/SessionExpiredBanner";
+import { LoginCodePanel } from "@renderer/shared/components/chrome/LoginCodePanel";
 import { Statusbar } from "@renderer/shared/components/chrome/Statusbar";
 import {
   resolveStatusbarEngine,
@@ -75,16 +76,7 @@ function AppShell({ model }: { model: Model }) {
   );
   const reopenUpdate = React.useCallback(() => setDismissedUpdate(null), []);
 
-  const {
-    theme: titleBarTheme,
-    setTheme: titleBarSetTheme,
-    version: titleBarVersion,
-  } = titleBarProps;
-
-  // Resolve theme: titleBarProps.theme may be "system" — coerce to the rendered light/dark.
-  const toggleTheme = React.useCallback(() => {
-    titleBarSetTheme(titleBarTheme === "dark" ? "light" : "dark");
-  }, [titleBarTheme, titleBarSetTheme]);
+  const { version: titleBarVersion } = titleBarProps;
 
   const { setView, dropsNeedingYou } = navProps;
   const openSettings = React.useCallback(() => setView("settings"), [setView]);
@@ -180,8 +172,6 @@ function AppShell({ model }: { model: Model }) {
       style={{ background: "var(--dp-bg-app)", color: "var(--dp-text)" }}
     >
       <Titlebar
-        theme={titleBarTheme}
-        onThemeToggle={toggleTheme}
         updateStatus={titleBarProps.updateStatus}
         onDownloadUpdate={titleBarProps.onDownloadUpdate}
         onShowUpdate={reopenUpdate}
@@ -193,6 +183,11 @@ function AppShell({ model }: { model: Model }) {
         topInset={TITLEBAR_HEIGHT}
       />
       <AppNav view={navProps.view} onChange={setView} items={navItems} right={navRight} />
+      <LoginCodePanel
+        auth={navProps.auth}
+        onShowWindow={navProps.showLoginWindow}
+        onCancel={navProps.cancelLogin}
+      />
       {/* On overview the needs-you panel carries the re-login prompt. */}
       {navProps.view !== "overview" && (
         <SessionExpiredBanner auth={navProps.auth} onRelogin={navProps.startLogin} />

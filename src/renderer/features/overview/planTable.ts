@@ -11,7 +11,7 @@ export type PlanClock = { clock: string; dayOffset: number };
 
 export type PlanTableStatus = Extract<
   DropStatus,
-  "watching" | "next" | "queued" | "needs-link" | "blocked"
+  "watching" | "together" | "next" | "queued" | "needs-link" | "blocked"
 >;
 
 export type PlanDropNote = { kind: "ends-first" } | { kind: "ends-soon"; endsIn: string } | null;
@@ -23,6 +23,10 @@ export type PlanTableDropRow = {
   kind: "drop";
   key: string;
   ready: PlanClock | null;
+  /** Whole minutes until `ready`; shown instead of the clock while durations are shown. */
+  readyIn: number | null;
+  /** Not credited by the current watch (later game or other campaign): a best case. */
+  earliest: boolean;
   title: string;
   game: string;
   watched: number;
@@ -38,12 +42,27 @@ export type PlanTableSwitchRow = {
   /** The game is in the user's own list (else it is farmed meanwhile). */
   ranked: boolean;
   at: PlanClock;
+  /** Whole minutes until `at`. */
+  atIn: number;
 };
 
 export type PlanTableRow = PlanTableDropRow | PlanTableSwitchRow;
-export type PlanTable = { rows: PlanTableRow[]; hiddenCount: number; doneAt: PlanClock | null };
+export type PlanTable = {
+  rows: PlanTableRow[];
+  hiddenCount: number;
+  /** Null while durations are shown. */
+  doneAt: PlanClock | null;
+  /**
+   * No live ETA (paused, idle, or the watched drop cannot be predicted), so
+   * there is no honest clock: the panel shows durations instead of clock times.
+   */
+  durations: boolean;
+};
 
 const DAY_MS = 86_400_000;
+
+const minutesUntil = (ts: number, now: number): number =>
+  Math.max(0, Math.ceil((ts - now) / 60_000));
 
 const startOfDay = (ts: number): number => {
   const d = new Date(ts);
@@ -92,20 +111,26 @@ export function buildPlanTable(
     items: InventoryItem[];
     /** The user's ranked games (resolvePriorityGameNames). */
     gameOrder: string[];
-    /** The watched drop with its live minutes; null while paused or idle. */
-    activeDrop: { id: string; earnedMinutes: number } | null;
+    /** The watched drop with its live minutes and whether it has a live ETA; null while paused or idle. */
+    activeDrop: { id: string; earnedMinutes: number; hasEta: boolean } | null;
     now: number;
     /** Max drop rows to show; the rest is counted in hiddenCount. */
     limit: number;
   },
 ): PlanTable {
+  const durations = !input.activeDrop?.hasEta;
   const itemById = new Map(input.items.map((i) => [i.id, i]));
   const rows: PlanTableRow[] = [];
+  // Only the watched drop and its "together" drops are credited now; every
+  // other time (a later game, another campaign) is a best case.
+  const watching = plan.rows.some((r) => r.kind === "drop" && r.status === "watching");
+  let afterSwitch = false;
   let shownDrops = 0;
   let hiddenCount = 0;
 
   for (const row of plan.rows) {
     if (row.kind === "switch") {
+      afterSwitch = true;
       if (shownDrops >= input.limit) continue;
       rows.push({
         kind: "switch",
@@ -113,6 +138,7 @@ export function buildPlanTable(
         game: row.game,
         ranked: input.gameOrder.some((g) => sameGameName(g, row.game)),
         at: formatPlanClock(row.at, input.now),
+        atIn: minutesUntil(row.at, input.now),
       });
       continue;
     }
@@ -128,6 +154,10 @@ export function buildPlanTable(
       kind: "drop",
       key: row.dropId,
       ready: row.readyAt === null ? null : formatPlanClock(row.readyAt, input.now),
+      readyIn: row.readyAt === null ? null : minutesUntil(row.readyAt, input.now),
+      earliest:
+        row.readyAt !== null &&
+        (afterSwitch || (watching && row.status !== "watching" && row.status !== "together")),
       title: row.title,
       game: row.game,
       watched: Math.max(0, Math.floor(live ?? row.earnedMinutes)),
@@ -146,6 +176,7 @@ export function buildPlanTable(
   return {
     rows,
     hiddenCount,
-    doneAt: plan.doneAt === null ? null : formatPlanClock(plan.doneAt, input.now),
+    doneAt: plan.doneAt === null || durations ? null : formatPlanClock(plan.doneAt, input.now),
+    durations,
   };
 }

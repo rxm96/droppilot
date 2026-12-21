@@ -50,8 +50,15 @@ export const translations: Translations = {
     "overview.hero.sub.starting": "Looking for a channel for {game}…",
     "overview.hero.sub.channelsError":
       "Couldn't load the channels for {game}. The autopilot tries again in a few minutes.",
-    "overview.hero.readyIn": "ready in {min} min",
-    "overview.hero.readyPaused": "paused",
+    "overview.hero.headline.readyAround": "{drop} is ready around {clock}",
+    "overview.hero.headline.beingEarned": "{drop} is being earned",
+    "overview.hero.headline.recovering": "{drop} is not making progress",
+    "overview.hero.headline.paused": "{drop} is paused",
+    "overview.hero.minLeft": "{min} min left",
+    "overview.hero.kicker.recovering": "● live · no progress",
+    "overview.hero.sub.recovering":
+      "No minutes were counted for a while. DropPilot is checking other channels.",
+    "overview.hero.readyPaused": "continues when you resume",
     "overview.hero.readyUnknown": "no ready time yet",
     "overview.hero.progressAria": "{title} progress",
     "overview.hero.watched": "{watched} / {required} min watched",
@@ -59,12 +66,10 @@ export const translations: Translations = {
     "overview.hero.viewers": "{count} viewers",
     "overview.hero.lastPing": "last ping {time}",
     "overview.hero.noChannel": "Not watching a channel.",
-    "overview.hero.pause": "pause",
-    "overview.hero.resume": "resume",
     "overview.hero.openStream": "Open stream on Twitch",
     "overview.picker.trigger": "switch channel",
     "overview.picker.aria": "Switch channel",
-    "overview.picker.header": "live · {game} · drops on",
+    "overview.picker.header": "Live · {game} · drops on",
     "overview.picker.sorted": "by viewers",
     "overview.picker.filterLabel": "Filter channels",
     "overview.picker.filterPlaceholder": "filter channels",
@@ -96,8 +101,8 @@ export const translations: Translations = {
     "overview.engine.runningFor": "running for",
     "overview.engine.lastError": "last error",
     "overview.engine.why": "why",
-    "overview.plan.header": "plan · today",
-    "overview.plan.doneBy": "all done by",
+    "overview.plan.header": "Plan · today",
+    "overview.plan.doneBy": "all done at the earliest by",
     "overview.plan.reorder": "reorder games",
     "overview.plan.empty": "Nothing to plan. Add games with drops to your games list.",
     "overview.plan.signedOut": "Sign in to see your plan here.",
@@ -109,9 +114,12 @@ export const translations: Translations = {
     "overview.plan.note.endsSoon": "campaign ends in {time}, fits",
     "overview.plan.switchRanked": "→ switch to {game} · next in your games list",
     "overview.plan.switchUnranked": "→ switch to {game} · has drops, not in your list",
+    "overview.plan.earliest": "earliest",
+    "overview.plan.in": "after {time} of watching",
     "overview.plan.more": "+{count} more drops in the drops view",
     "dropStatus.watching": "● watching",
-    "dropStatus.next": "next",
+    "dropStatus.together": "at the same time",
+    "dropStatus.next": "after that",
     "dropStatus.queued": "queued",
     "dropStatus.needsLink": "needs link",
     "dropStatus.claim": "ready to claim",
@@ -128,7 +136,6 @@ export const translations: Translations = {
     "chrome.window.maximize": "Maximize",
     "chrome.window.restore": "Restore",
     "chrome.window.close": "Close",
-    "chrome.window.themeToggle": "Toggle theme",
     "chrome.window.openSettings": "Open settings",
 
     "session.ready": "Ready to watch & claim",
@@ -136,6 +143,17 @@ export const translations: Translations = {
     "session.login": "signing in…",
     "session.expired.title": "Session expired — engine paused.",
     "session.expired.relogin": "sign in again",
+    "login.kicker": "● signing in",
+    "login.title": "Sign in to Twitch",
+    "login.opening": "opening the Twitch window…",
+    "login.copy": "copy code",
+    "login.copied": "copied",
+    "login.validUntil": "valid until {clock}",
+    "login.step1": "Sign in to Twitch in the window that opened.",
+    "login.step2": "Twitch then shows this code. Check it and confirm.",
+    "login.step3": "DropPilot carries on by itself.",
+    "login.show": "show Twitch window",
+    "login.cancel": "cancel",
 
     "settings.language": "Language",
 
@@ -545,6 +563,7 @@ export const translations: Translations = {
     "error.unknown": "Unexpected error",
     "error.auth.login_cancelled": "Login was cancelled",
     "error.auth.login_failed": "Login failed",
+    "error.auth.login_timed_out": "The login code expired. Please sign in again.",
     "error.gql.failed": "Twitch API error",
     "error.spade.fetch_failed": "Failed to load stream page",
     "error.spade.url_missing": "Watch tracking endpoint not found",
@@ -580,9 +599,10 @@ export const translations: Translations = {
     "hero.stat.noActiveDrop": "no active drop",
     "hero.button.claiming": "claiming…",
     "hero.claim.retryIn": "retry in {time}",
+    "hero.claim.claimed": "Claimed: {title}",
 
     // activity.* — Overview activity feed (Phase 18)
-    "activity.header": "activity",
+    "activity.header": "Activity",
     "activity.empty": "Nothing has happened yet.",
     "activity.emptyHint":
       "Claims, switches, new drops and errors show up here, also those from while the window was closed.",
@@ -596,7 +616,7 @@ export const translations: Translations = {
     "activity.event.watchErrorWithMessage": "Watch error: {message}",
 
     // engine.* — new namespace, EnginePanel (Overview)
-    "engine.header": "engine",
+    "engine.header": "Engine",
 
     "drops.title": "Drops",
     "drops.count.one": "{count} drop",
@@ -649,7 +669,9 @@ export const translations: Translations = {
     "drops.details.why.endsFirst":
       "The campaign ends before this drop can finish, so DropPilot will probably not get it.",
     "drops.details.why.shared":
-      "Twitch counts watched minutes for every drop of a game at once, so this one fills up while {game} is farmed.",
+      "Twitch counts watched minutes for the open drops of one campaign at once, so this one fills up while {game} is farmed.",
+    "drops.details.why.notCredited":
+      "Twitch counts the minutes only for the open drops of the watched campaign, so this one does not fill up yet.",
     "drops.details.why.later":
       "DropPilot gets to {game} later in the plan and farms this drop then. It should be ready around {clock}.",
     "drops.details.why.waitingClaim":
@@ -771,21 +793,26 @@ export const translations: Translations = {
     "overview.hero.sub.starting": "Sucht einen Kanal für {game}…",
     "overview.hero.sub.channelsError":
       "Die Kanäle für {game} konnten nicht geladen werden. Der Autopilot versucht es in ein paar Minuten erneut.",
-    "overview.hero.readyIn": "fertig in {min} Min.",
-    "overview.hero.readyPaused": "pausiert",
+    "overview.hero.headline.readyAround": "{drop} ist gegen {clock} Uhr fertig",
+    "overview.hero.headline.beingEarned": "{drop} wird gerade gesammelt",
+    "overview.hero.headline.recovering": "{drop} kommt gerade nicht voran",
+    "overview.hero.headline.paused": "{drop} ist pausiert",
+    "overview.hero.minLeft": "noch {min} Min.",
+    "overview.hero.kicker.recovering": "● live · kein Fortschritt",
+    "overview.hero.sub.recovering":
+      "Seit einer Weile wurden keine Minuten gezählt. DropPilot prüft andere Kanäle.",
+    "overview.hero.readyPaused": "läuft weiter, wenn du fortsetzt",
     "overview.hero.readyUnknown": "noch keine Zeit",
     "overview.hero.progressAria": "Fortschritt: {title}",
     "overview.hero.watched": "{watched} / {required} Min. geschaut",
     "overview.hero.yourPick": "deine Wahl",
     "overview.hero.viewers": "{count} Zuschauer",
-    "overview.hero.lastPing": "letzter Ping {time}",
+    "overview.hero.lastPing": "zuletzt aktiv {time}",
     "overview.hero.noChannel": "Gerade wird kein Kanal geschaut.",
-    "overview.hero.pause": "pausieren",
-    "overview.hero.resume": "fortsetzen",
     "overview.hero.openStream": "Stream auf Twitch öffnen",
     "overview.picker.trigger": "Kanal wechseln",
     "overview.picker.aria": "Kanal wechseln",
-    "overview.picker.header": "live · {game} · Drops an",
+    "overview.picker.header": "Live · {game} · Drops an",
     "overview.picker.sorted": "nach Zuschauern",
     "overview.picker.filterLabel": "Kanäle filtern",
     "overview.picker.filterPlaceholder": "Kanäle filtern",
@@ -821,7 +848,7 @@ export const translations: Translations = {
     "overview.engine.lastError": "letzter Fehler",
     "overview.engine.why": "warum",
     "overview.plan.header": "Plan · heute",
-    "overview.plan.doneBy": "alles fertig um",
+    "overview.plan.doneBy": "frühestens fertig um",
     "overview.plan.reorder": "Games sortieren",
     "overview.plan.empty": "Nichts zu planen. Füge Games mit Drops zu deiner Liste hinzu.",
     "overview.plan.signedOut": "Melde dich an, dann siehst du hier deinen Plan.",
@@ -833,9 +860,12 @@ export const translations: Translations = {
     "overview.plan.note.endsSoon": "Kampagne endet in {time}, passt",
     "overview.plan.switchRanked": "→ Wechsel zu {game} · nächstes in deiner Liste",
     "overview.plan.switchUnranked": "→ Wechsel zu {game} · hat Drops, nicht in deiner Liste",
+    "overview.plan.earliest": "frühestens",
+    "overview.plan.in": "nach {time} Schauen",
     "overview.plan.more": "+{count} weitere Drops in der Drops-Ansicht",
     "dropStatus.watching": "● schaut",
-    "dropStatus.next": "als Nächstes",
+    "dropStatus.together": "gleichzeitig",
+    "dropStatus.next": "danach",
     "dropStatus.queued": "wartet",
     "dropStatus.needsLink": "Verknüpfung nötig",
     "dropStatus.claim": "bereit zum Einlösen",
@@ -852,14 +882,24 @@ export const translations: Translations = {
     "chrome.window.maximize": "Maximieren",
     "chrome.window.restore": "Wiederherstellen",
     "chrome.window.close": "Schließen",
-    "chrome.window.themeToggle": "Theme umschalten",
     "chrome.window.openSettings": "Einstellungen öffnen",
 
-    "session.ready": "Bereit zum Schauen & Claim",
+    "session.ready": "Bereit zum Schauen & Einlösen",
     "session.loginBrowser": "anmelden",
     "session.login": "melde an…",
     "session.expired.title": "Sitzung abgelaufen — Engine pausiert.",
     "session.expired.relogin": "neu anmelden",
+    "login.kicker": "● Anmeldung läuft",
+    "login.title": "Bei Twitch anmelden",
+    "login.opening": "Twitch-Fenster öffnet sich…",
+    "login.copy": "Code kopieren",
+    "login.copied": "kopiert",
+    "login.validUntil": "gültig bis {clock} Uhr",
+    "login.step1": "Melde dich im geöffneten Fenster bei Twitch an.",
+    "login.step2": "Danach zeigt Twitch diesen Code. Prüfe ihn und bestätige.",
+    "login.step3": "DropPilot macht dann von selbst weiter.",
+    "login.show": "Twitch-Fenster zeigen",
+    "login.cancel": "abbrechen",
 
     "settings.language": "Sprache",
 
@@ -875,8 +915,8 @@ export const translations: Translations = {
     "inventory.blockReason.preconditionsNotMet": "Drop-Voraussetzungen sind noch nicht erfüllt",
     "inventory.blockReason.subscriptionRequired":
       "Erfordert ein Abo; Zuschauen allein schaltet den Drop nicht frei",
-    "inventory.blockReason.missingDropInstance": "Claim-Instanz fehlt (Inventory neu laden)",
-    "inventory.blockReason.claimWindowClosed": "Claim-Fenster ist geschlossen",
+    "inventory.blockReason.missingDropInstance": "Einlöse-Instanz fehlt (Inventar neu laden)",
+    "inventory.blockReason.claimWindowClosed": "Einlösefenster ist geschlossen",
     "inventory.blockReason.missingPrerequisites": "Pflicht-Drops fehlen: {ids}",
     "inventory.blockReason.unknown": "Aus unbekanntem Grund blockiert",
 
@@ -893,12 +933,13 @@ export const translations: Translations = {
     "control.watchEngineDecision.suppressed": "Game wird temporär übersprungen",
     "control.watchEngineDecision.suppressedManualStop": "Auto-Watch ist pausiert",
     "control.watchEngineDecision.cooldown": "Warte auf Cooldown",
-    "control.watchEngineDecision.watchingProgress": "Watching läuft mit Drop-Fortschritt",
-    "control.watchEngineDecision.watchingRecover": "Recovery laeuft wegen No-Progress-Stall",
+    "control.watchEngineDecision.watchingProgress": "Schaut und sammelt Drop-Fortschritt",
+    "control.watchEngineDecision.watchingRecover":
+      "Erholung läuft, weil kein Fortschritt mehr kommt",
     "control.watchEngineDecision.watchingNoFarmable":
-      "Watching läuft, aber hier ist kein farmbarer Drop",
+      "Schaut, aber hier gibt es keinen Drop zum Farmen",
     "control.watchEngineDecision.watchingNoWatchable":
-      "Watching läuft, Ziel ist aktuell nicht watchable",
+      "Schaut, aber das Ziel ist gerade nicht schaubar",
     "control.watchEngineDecision.idleLoadingChannels": "Streamliste wird aktualisiert",
     "control.watchEngineDecision.idleNoChannels": "Kein berechtigter Stream ist live",
     "control.watchEngineDecision.idleReady": "Bereit für Auto-Auswahl",
@@ -917,7 +958,7 @@ export const translations: Translations = {
     "control.watchEngineWhy.watchingNoFarmable":
       "Der aktuelle Stream ist live, aber keiner deiner offenen Drops kann hier Fortschritt machen.",
     "control.watchEngineWhy.watchingNoWatchable":
-      "Offene Drops für dieses Ziel sind aktuell blockiert, claimable oder sonst nicht watchbar.",
+      "Offene Drops für dieses Ziel sind aktuell blockiert, einlösbar oder sonst nicht schaubar.",
     "control.watchEngineWhy.idleLoadingChannels":
       "Vor der nächsten Aktion aktualisiert die App gerade die Stream-Daten.",
     "control.watchEngineWhy.idleNoChannels":
@@ -953,11 +994,11 @@ export const translations: Translations = {
     "control.watchEngineNext.idleNoWatchableDrops":
       "Die Engine wartet auf Inventory/Channel-Aenderungen oder wechselt auf ein anderes Ziel.",
 
-    "statusbar.engine.running": "engine: läuft",
-    "statusbar.engine.paused": "engine: pausiert",
-    "statusbar.engine.idle": "engine: leerlauf",
-    "statusbar.engine.standby": "engine: standby",
-    "statusbar.engine.starting": "engine: startet",
+    "statusbar.engine.running": "Engine: läuft",
+    "statusbar.engine.paused": "Engine: pausiert",
+    "statusbar.engine.idle": "Engine: bereit",
+    "statusbar.engine.standby": "Engine: Standby",
+    "statusbar.engine.starting": "Engine: startet",
     "statusbar.drops": "Drops · {claimed}/{total}",
     "statusbar.dropsLoading": "Drops · –",
     "statusbar.sync": "letzter Sync · {time}",
@@ -1028,11 +1069,11 @@ export const translations: Translations = {
     "debug.advanced.title": "Erweitert",
     "debug.advanced.subtitle": "Events simulieren, Rohdaten",
     "debug.sim.help":
-      "Schickt ein simuliertes PubSub-Event, um Progress- und Claim-Handling zu testen, ohne auf Twitch zu warten.",
+      "Schickt ein simuliertes PubSub-Event, um Fortschritt und das Einlösen zu testen, ohne auf Twitch zu warten.",
     "debug.sim.dropId": "Drop-ID",
     "debug.sim.progress": "Minuten",
     "debug.sim.progressBtn": "progress senden",
-    "debug.sim.claimBtn": "claim senden",
+    "debug.sim.claimBtn": "Einlösen senden",
     "debug.sim.notificationBtn": "notification senden",
     "debug.sim.sent": "Debug-Event gesendet",
     "debug.sim.failed": "Debug-Event fehlgeschlagen",
@@ -1045,7 +1086,7 @@ export const translations: Translations = {
     "stats.countingSince": "seit {date} · {days} Tage",
     "stats.resetConfirmTitle": "Statistik zurücksetzen?",
     "stats.resetConfirmDesc":
-      "Damit werden alle Stats und die Game-Claim-Historie gelöscht. Das kann nicht rückgängig gemacht werden.",
+      "Damit werden alle Stats und die Einlöse-Historie je Game gelöscht. Das kann nicht rückgängig gemacht werden.",
     "stats.resetCancel": "abbrechen",
     "stats.resetConfirmAction": "stats zurücksetzen",
     "stats.loading": "Lade Stats…",
@@ -1054,11 +1095,11 @@ export const translations: Translations = {
     "stats.empty.hint":
       "Die Diagramme füllen sich ab der ersten Minute, die DropPilot für dich schaut.",
     "stats.kpi.watchTime": "für dich geschaut",
-    "stats.kpi.claims": "Drops geclaimt",
+    "stats.kpi.claims": "Drops eingelöst",
     "stats.kpi.games": "Games",
     "stats.kpi.streak": "Streak",
     "stats.kpi.streakBest": "d · Rekord {best} d",
-    "stats.unit.claims": "Claims",
+    "stats.unit.claims": "Einlösungen",
     "stats.trend.title": "Watch-Time / Tag",
     "stats.trend.summary": "{total} in {days} Tagen · Ø {avg}/Tag",
     "stats.trend.rangeAria": "Zeitraum",
@@ -1069,8 +1110,8 @@ export const translations: Translations = {
     "stats.range.7": "7d",
     "stats.range.30": "30d",
     "stats.range.90": "90d",
-    "stats.topGames.title": "Top-Games · geclaimte Drops",
-    "stats.topGames.empty": "Noch keine Drops geclaimt.",
+    "stats.topGames.title": "Top-Games · eingelöste Drops",
+    "stats.topGames.empty": "Noch keine Drops eingelöst.",
     "stats.heatmap.title": "Aktivität · letzte {weeks} Wochen",
     "stats.heatmap.less": "weniger",
     "stats.heatmap.more": "mehr",
@@ -1105,8 +1146,8 @@ export const translations: Translations = {
     "settings.section.autopilot": "autopilot",
     "settings.section.notifications": "benachrichtigungen",
     "settings.section.app": "app",
-    "settings.row.autoClaim.label": "Drops automatisch claimen",
-    "settings.row.autoClaim.description": "Holt einen Drop ab, sobald Twitch das Claimen erlaubt.",
+    "settings.row.autoClaim.label": "Drops automatisch einlösen",
+    "settings.row.autoClaim.description": "Löst einen Drop ein, sobald Twitch es erlaubt.",
     "settings.row.autoSelect.label": "Stream automatisch wählen",
     "settings.row.autoSelect.description":
       "Startet einen Live-Kanal mit Drops, wenn gerade nichts läuft.",
@@ -1189,7 +1230,7 @@ export const translations: Translations = {
     "settings.row.alertsNotifyWhileFocused.label": "Auch wenn DropPilot im Vordergrund ist",
     "settings.row.alertsNotifyWhileFocused.description":
       "Sonst erscheinen Benachrichtigungen nur, wenn das Fenster im Hintergrund ist.",
-    "settings.row.alertsDropClaimed.label": "Ein Drop wurde geclaimt",
+    "settings.row.alertsDropClaimed.label": "Ein Drop wurde eingelöst",
     "settings.row.alertsDropClaimed.description": "Mit Drop und Game.",
     "settings.row.alertsDropEndingSoon.label": "Ein Drop ist fast fertig",
     "settings.row.alertsDropEndingSoon.description":
@@ -1265,6 +1306,7 @@ export const translations: Translations = {
     "error.unknown": "Unerwarteter Fehler",
     "error.auth.login_cancelled": "Login wurde abgebrochen",
     "error.auth.login_failed": "Login fehlgeschlagen",
+    "error.auth.login_timed_out": "Der Login-Code ist abgelaufen. Bitte melde dich erneut an.",
     "error.gql.failed": "Twitch-API-Fehler",
     "error.spade.fetch_failed": "Streamer-Seite konnte nicht geladen werden",
     "error.spade.url_missing": "Watch-Tracking-Endpunkt nicht gefunden",
@@ -1276,8 +1318,8 @@ export const translations: Translations = {
     "error.inventory.empty": "Keine Drops gefunden",
     "error.inventory.fetch_failed": "Inventory konnte nicht geladen werden",
     "error.inventory.invalid_response": "Ungültige Inventory-Antwort",
-    "error.claim.missing_id": "Claim-ID fehlt",
-    "error.claim.failed": "Claim fehlgeschlagen",
+    "error.claim.missing_id": "Einlöse-ID fehlt",
+    "error.claim.failed": "Einlösen fehlgeschlagen",
     "error.profile.fetch_failed": "Profil konnte nicht geladen werden",
     "error.profile.invalid_response": "Ungültige Profil-Antwort",
     "error.channels.fetch_failed": "Streams konnten nicht geladen werden",
@@ -1299,15 +1341,16 @@ export const translations: Translations = {
 
     // hero.* additions — HeroPanel labels/buttons/titles
     "hero.stat.noActiveDrop": "kein aktiver Drop",
-    "hero.button.claiming": "claime…",
+    "hero.button.claiming": "löst ein…",
     "hero.claim.retryIn": "neuer Versuch in {time}",
+    "hero.claim.claimed": "Eingelöst: {title}",
 
     // activity.* — Overview activity feed (Phase 18)
     "activity.header": "Aktivität",
     "activity.empty": "Noch nichts passiert.",
     "activity.emptyHint":
       "Hier stehen Einlösungen, Wechsel, neue Drops und Fehler, auch die aus der Zeit, in der das Fenster zu war.",
-    "activity.event.dropClaimed": "Eingesammelt:",
+    "activity.event.dropClaimed": "Eingelöst:",
     "activity.event.autoSwitch": "Gewechselt: {from} → {to}",
     "activity.event.autoSwitch.reason.offline": "Vorheriger Stream offline",
     "activity.event.autoSwitch.reason.priority": "Höher priorisiertes Spiel live",
@@ -1317,7 +1360,7 @@ export const translations: Translations = {
     "activity.event.watchErrorWithMessage": "Watch-Fehler: {message}",
 
     // engine.* — new namespace, EnginePanel (Overview)
-    "engine.header": "engine",
+    "engine.header": "Engine",
 
     "drops.title": "Drops",
     "drops.count.one": "{count} Drop",
@@ -1370,7 +1413,9 @@ export const translations: Translations = {
     "drops.details.why.endsFirst":
       "Die Kampagne endet, bevor dieser Drop fertig wird. DropPilot bekommt ihn also wahrscheinlich nicht.",
     "drops.details.why.shared":
-      "Twitch zählt geschaute Minuten für alle Drops eines Games gleichzeitig. Dieser füllt sich also, während {game} gefarmt wird.",
+      "Twitch zählt geschaute Minuten für die offenen Drops einer Kampagne gleichzeitig. Dieser füllt sich also, während {game} gefarmt wird.",
+    "drops.details.why.notCredited":
+      "Twitch zählt die Minuten nur für die offenen Drops der geschauten Kampagne. Dieser füllt sich also noch nicht.",
     "drops.details.why.later":
       "DropPilot kommt später im Plan zu {game} und farmt diesen Drop dann. Er sollte gegen {clock} fertig sein.",
     "drops.details.why.waitingClaim":

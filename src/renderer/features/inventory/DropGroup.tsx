@@ -30,6 +30,7 @@ export type DropGroupProps = {
 
 const BAR_COLOR: Record<DropStatus, string> = {
   watching: "var(--dp-accent)",
+  together: "var(--dp-text-dimmer)",
   next: "var(--dp-text-dimmer)",
   queued: "var(--dp-text-dimmer)",
   "needs-link": "var(--dp-signal-warn)",

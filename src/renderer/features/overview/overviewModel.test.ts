@@ -4,6 +4,7 @@ import {
   buildNeedsYouItems,
   channelInitials,
   resolveAutopilotState,
+  resolveHeroHeadline,
   resolveHeroState,
 } from "./overviewModel";
 
@@ -194,5 +195,39 @@ describe("channelInitials", () => {
     expect(channelInitials("shroud")).toBe("SH");
     expect(channelInitials("x")).toBe("X");
     expect(channelInitials("")).toBe("?");
+  });
+});
+
+describe("resolveHeroHeadline", () => {
+  const base = {
+    state: "earning" as const,
+    recovering: false,
+    hasEta: true,
+    hasDrop: true,
+  };
+
+  it("names the clock only while earning with a known ETA", () => {
+    expect(resolveHeroHeadline(base)).toBe("ready-around");
+  });
+
+  it("says the drop is being earned when there is no ETA", () => {
+    expect(resolveHeroHeadline({ ...base, hasEta: false })).toBe("being-earned");
+  });
+
+  it("drops the clock while the engine recovers from a stall, even with an ETA", () => {
+    expect(resolveHeroHeadline({ ...base, recovering: true })).toBe("recovering");
+  });
+
+  it("shows no clock while paused", () => {
+    expect(resolveHeroHeadline({ ...base, state: "paused", hasEta: false })).toBe("paused");
+    // A stale ETA never brings the clock back while paused.
+    expect(resolveHeroHeadline({ ...base, state: "paused" })).toBe("paused");
+  });
+
+  it("falls back to the plain title when idle or without a drop", () => {
+    expect(resolveHeroHeadline({ ...base, state: "idle-starting" })).toBe("title");
+    expect(resolveHeroHeadline({ ...base, state: "watching-no-drop" })).toBe("title");
+    expect(resolveHeroHeadline({ ...base, hasDrop: false })).toBe("title");
+    expect(resolveHeroHeadline({ ...base, state: "paused", hasDrop: false })).toBe("title");
   });
 });

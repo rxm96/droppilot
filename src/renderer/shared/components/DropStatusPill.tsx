@@ -6,6 +6,7 @@ const OUTLINE = "border border-[color:var(--dp-border)] text-[color:var(--dp-tex
 
 const PILL_CLASS: Record<DropStatus, string> = {
   watching: "bg-[color:var(--dp-accent-soft)] text-[color:var(--dp-accent)]",
+  together: OUTLINE,
   next: OUTLINE,
   queued: OUTLINE,
   "needs-link": "bg-[color:var(--dp-warn-soft)] text-[color:var(--dp-signal-warn)]",
@@ -19,6 +20,7 @@ const PILL_CLASS: Record<DropStatus, string> = {
 
 const PILL_KEY: Record<DropStatus, string> = {
   watching: "dropStatus.watching",
+  together: "dropStatus.together",
   next: "dropStatus.next",
   queued: "dropStatus.queued",
   "needs-link": "dropStatus.needsLink",

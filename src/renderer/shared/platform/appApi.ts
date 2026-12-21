@@ -134,6 +134,9 @@ export function createAppApi(invoke: InvokeFn, listen: ListenFn): AppApi {
     openExternal: (url: string) => invoke("open_external", { url }),
     auth: {
       login: call("auth/login"),
+      cancelLogin: call("auth/cancelLogin"),
+      showLoginWindow: call("auth/showLoginWindow"),
+      onLoginCode: on("auth/login-code"),
       revalidate: call("auth/revalidate"),
       session: call("auth/session"),
       logout: call("auth/logout"),

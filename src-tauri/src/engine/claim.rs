@@ -270,9 +270,9 @@ where
                 });
                 events.push(ClaimEvent::Status(ClaimStatus {
                     kind: ClaimStatusKind::Success,
-                    message: Some(format!("Auto-claimed: {}", drop.title)),
+                    message: None,
                     code: None,
-                    title: None,
+                    title: Some(drop.title.clone()),
                     at: wall_clock(),
                     next_retry_at: None,
                     attempts: None,
@@ -381,9 +381,9 @@ where
                 ClaimEvent::Claimed(Box::new(item.clone())),
                 ClaimEvent::Status(ClaimStatus {
                     kind: ClaimStatusKind::Success,
-                    message: Some(format!("Auto-claimed: {}", item.title)),
+                    message: None,
                     code: None,
-                    title: None,
+                    title: Some(item.title.clone()),
                     at: wall_clock(),
                     next_retry_at: None,
                     attempts: None,
@@ -491,7 +491,8 @@ mod tests {
         assert_eq!(claimed(&events), 1);
         let s = statuses(&events);
         assert_eq!(s[0].kind, ClaimStatusKind::Success);
-        assert_eq!(s[0].message.as_deref(), Some("Auto-claimed: Drop 1"));
+        assert_eq!(s[0].message, None);
+        assert_eq!(s[0].title.as_deref(), Some("Drop 1"));
     }
 
     #[tokio::test]

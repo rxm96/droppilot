@@ -32,6 +32,23 @@ export function formatReadyAt(
 }
 
 /**
+ * Whole minutes of watching left for the hero's big figure: from the ETA when
+ * the clock is shown, else from the drop's minutes (paused, no ETA, stalled).
+ * Null when nothing is known.
+ */
+export function heroMinutesLeft(input: {
+  eta: number | null;
+  earned: number | null;
+  required: number | null;
+  now: number;
+}): number | null {
+  const fromEta = formatReadyAt(input.eta, input.now);
+  if (fromEta) return fromEta.minutesLeft;
+  if (input.earned === null || input.required === null || input.required <= 0) return null;
+  return Math.max(0, Math.ceil(input.required - input.earned));
+}
+
+/**
  * Time until a campaign ends as one compact unit ("2d", "18h", "40m"),
  * rounded down (at least 1m). Null when unknown or already over.
  */
