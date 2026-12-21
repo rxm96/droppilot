@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { startEngineStore, startLocalEngineStore } from "./engineStore";
-import { applyDemoCommand, buildDemoSnapshot } from "./demoEngine";
+import { applyDemoCommand, buildDemoSnapshot, parseDemoHold } from "./demoEngine";
 import { createAppApi, type InvokeFn, type ListenFn } from "./appApi";
 
 const invokeFn: InvokeFn = (command, args) => invoke(command, args);
@@ -19,8 +19,9 @@ export function installAppApi(): void {
 /** The engine state the window shows: Rust's, or sample data in demo mode. */
 export function connectEngine(demo: boolean): void {
   if (demo) {
-    startLocalEngineStore(buildDemoSnapshot(Date.now()), (snapshot, command) =>
-      applyDemoCommand(snapshot, command, Date.now()),
+    startLocalEngineStore(
+      buildDemoSnapshot(Date.now(), parseDemoHold(window.location.search)),
+      (snapshot, command) => applyDemoCommand(snapshot, command, Date.now()),
     );
   } else {
     startEngineStore(invokeFn, listenFn);

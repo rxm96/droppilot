@@ -28,6 +28,7 @@ export type HeroState =
   | "paused"
   | "off"
   | "watching-no-drop"
+  | "idle-hold"
   | "idle-no-target"
   | "idle-nothing-to-farm"
   | "idle-no-channels"
@@ -51,12 +52,18 @@ export function resolveHeroState(input: {
   canWatchTarget: boolean;
   /** The session or the first drops are still loading (resolveInventoryPhase). */
   loading: boolean;
+  /**
+   * The engine holds a game back (resolveEngineHold). After a stall-stop the
+   * target is empty, so without this the hero would say "no game has drops".
+   */
+  holding: boolean;
 }): HeroState {
   // Nothing is known yet: never claim "nothing to farm" or "signed out".
   if (input.loading && !input.watching && input.autopilot !== "paused") return "loading";
   if (input.autopilot === "off") return "off";
   if (input.autopilot === "paused") return "paused";
   if (input.watching) return input.hasActiveDrop ? "earning" : "watching-no-drop";
+  if (input.holding) return "idle-hold";
   if (!input.activeGame.trim()) return "idle-no-target";
   // Channels are not fetched for a target with nothing watchable.
   if (!input.canWatchTarget) return "idle-nothing-to-farm";

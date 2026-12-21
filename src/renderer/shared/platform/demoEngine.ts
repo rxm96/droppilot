@@ -10,6 +10,19 @@ import { EMPTY_SNAPSHOT, type EngineCommand, type EngineSnapshot } from "./engin
  */
 
 const WATCH_PING_MS = 20_000;
+const MIN = 60_000;
+
+/**
+ * A sample hold, so the overview's hold sentences can be seen in demo mode:
+ * add `?demoHold=stall-stop` or `?demoHold=cooldown` to the demo window's URL.
+ * Without it the demo shows the normal earning state.
+ */
+export type DemoHold = "stall-stop" | "cooldown";
+
+export function parseDemoHold(search: string): DemoHold | null {
+  const value = new URLSearchParams(search).get("demoHold");
+  return value === "stall-stop" || value === "cooldown" ? value : null;
+}
 
 const toWatching = (channel: ChannelEntry): Exclude<WatchingState, null> => ({
   id: channel.id,
@@ -20,7 +33,7 @@ const toWatching = (channel: ChannelEntry): Exclude<WatchingState, null> => ({
   streamId: channel.streamId,
 });
 
-export function buildDemoSnapshot(now: number): EngineSnapshot {
+export function buildDemoSnapshot(now: number, hold: DemoHold | null = null): EngineSnapshot {
   const items = buildDemoInventory(now);
   const target = items.find((i) => i.status === "progress")?.game ?? "";
   const channels = getDemoChannels(target);
@@ -28,7 +41,7 @@ export function buildDemoSnapshot(now: number): EngineSnapshot {
   const progressAnchorByDropId = Object.fromEntries(
     items.filter((i) => i.status === "progress").map((i) => [i.id, now]),
   );
-  return {
+  const earning: EngineSnapshot = {
     ...EMPTY_SNAPSHOT,
     inventory: { status: "ready", items },
     inventoryFetchedAt: now,
@@ -42,6 +55,25 @@ export function buildDemoSnapshot(now: number): EngineSnapshot {
     displayTargetGame: target,
     channels: { ...EMPTY_SNAPSHOT.channels, channels, game: target },
     watchStats: { lastOk: now, lastError: null, nextAt: now + WATCH_PING_MS },
+  };
+  if (!hold) return earning;
+  const stopped = { ...earning, watching: null, watchStartedAt: null, watchingSince: null };
+  if (hold === "cooldown") {
+    // The target game counted no minutes earlier and waits out its cooldown.
+    return { ...stopped, cooldowns: { [target]: now + 18 * MIN } };
+  }
+  // Stall-stop: the engine left the game; it is suppressed (the target reads
+  // empty) and its cooldown says when it is tried again (engine/state.rs).
+  return {
+    ...stopped,
+    targetGame: "",
+    displayTargetGame: "",
+    watchEngine: {
+      suppressedTargetGame: target,
+      suppressionReason: "stall-stop",
+      suppressedAt: now,
+    },
+    cooldowns: { [target]: now + 9 * MIN },
   };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyDemoCommand, buildDemoSnapshot } from "./demoEngine";
+import { applyDemoCommand, buildDemoSnapshot, parseDemoHold } from "./demoEngine";
 
 const NOW = Date.UTC(2026, 11, 18, 12);
 
@@ -13,6 +13,36 @@ describe("buildDemoSnapshot", () => {
     expect(s.channels.channels.length).toBeGreaterThan(0);
     expect(s.campaigns.length).toBeGreaterThan(0);
     expect(s.watchStartedAt).toBe(NOW);
+    expect(s.cooldowns).toEqual({});
+    expect(s.watchEngine.suppressionReason).toBeNull();
+  });
+
+  it("has a stall-stop sample: nothing watched, the game suppressed and in cooldown", () => {
+    const s = buildDemoSnapshot(NOW, "stall-stop");
+    expect(s.watching).toBeNull();
+    expect(s.targetGame).toBe("");
+    expect(s.watchEngine).toEqual({
+      suppressedTargetGame: s.activeTargetGame,
+      suppressionReason: "stall-stop",
+      suppressedAt: NOW,
+    });
+    expect(s.cooldowns[s.activeTargetGame]).toBe(NOW + 9 * 60_000);
+  });
+
+  it("has a cooldown sample: the target waits out its cooldown", () => {
+    const s = buildDemoSnapshot(NOW, "cooldown");
+    expect(s.watching).toBeNull();
+    expect(s.targetGame).toBe(s.activeTargetGame);
+    expect(s.cooldowns[s.targetGame]).toBe(NOW + 18 * 60_000);
+  });
+});
+
+describe("parseDemoHold", () => {
+  it("reads the sample hold from the URL", () => {
+    expect(parseDemoHold("?demoHold=stall-stop")).toBe("stall-stop");
+    expect(parseDemoHold("?demoHold=cooldown")).toBe("cooldown");
+    expect(parseDemoHold("?demoHold=nope")).toBeNull();
+    expect(parseDemoHold("")).toBeNull();
   });
 });
 

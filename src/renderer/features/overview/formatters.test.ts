@@ -3,7 +3,6 @@ import {
   formatClockSince,
   formatEndsIn,
   formatRelative,
-  formatUptime,
   formatReadyAt,
   heroMinutesLeft,
   resolveHeroProgress,
@@ -41,15 +40,6 @@ describe("formatRelative", () => {
 
   it("clamps future timestamps to 0s ago", () => {
     expect(formatRelative(now + 10_000, now)).toBe("0s ago");
-  });
-});
-
-describe("formatUptime", () => {
-  const now = 1_000_000_000_000;
-
-  it("formats elapsed time as Hh MMm", () => {
-    expect(formatUptime(now - (2 * 3_600_000 + 5 * 60_000), now)).toBe("2h 05m");
-    expect(formatUptime(now, now)).toBe("0h 00m");
   });
 });
 

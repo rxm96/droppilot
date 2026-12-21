@@ -1,6 +1,8 @@
 // Engine Voice: the plain-language "why / next" narration of the watch
 // engine decision (moved from the removed Control view, content unchanged).
 
+import { sameGameName } from "@renderer/shared/domain/gameName";
+
 export type WatchEngineDecision =
   | "no-target"
   | "suppressed"
@@ -145,39 +147,79 @@ export const mapWatchEngineDecisionDetails = (
   }
 };
 
-/** Format a millisecond duration as compact "Xh YYm" / "Xm YYs". */
-const formatDurationMs = (ms: number): string => {
-  const totalSeconds = Math.max(0, Math.round(ms / 1000));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  if (hours > 0) {
-    return `${hours}h ${minutes.toString().padStart(2, "0")}m`;
-  }
-  return `${minutes}m ${seconds.toString().padStart(2, "0")}s`;
+/** Why the engine holds a game back, and until when (null: unknown). */
+export type EngineHold = {
+  kind: WatchEngineSuppressionReason | "cooldown";
+  game: string;
+  until: number | null;
 };
 
 /**
- * Live "Next" line for the two time-bounded engine states. Pure: the caller
- * (a TimeText leaf) supplies the freshly-ticked remaining ms. Returns "" when
- * there is no countdown to show, so the caller falls back to the static next.
+ * Which hold, if any, explains what the engine does now. After a stall-stop
+ * the 1 min suppression ends first; the game's cooldown (10 or 30 min, set at
+ * the same time) decides when it is tried again, so the later end counts.
+ * While paused a manual-stop decides nothing, so it is no hold then.
  */
-export const narrateEngineCountdown = (
-  decision: WatchEngineDecision,
-  suppressionReason: WatchEngineSuppressionReason | null,
-  remainingMs: number,
-  t: Translator,
-): string => {
-  if (remainingMs <= 0) return "";
-  const time = formatDurationMs(remainingMs);
-  if (decision === "suppressed" && suppressionReason === "stall-stop") {
-    return t("control.watchEngineNext.suppressedCountdown", { time });
+export const resolveEngineHold = (input: {
+  decision: WatchEngineDecision;
+  suppression: {
+    game: string;
+    reason: WatchEngineSuppressionReason;
+    holdUntil: number | null;
+  } | null;
+  activeCooldowns: Array<{ game: string; until: number }>;
+  targetGame: string;
+  paused: boolean;
+}): EngineHold | null => {
+  const cooldownUntil = (game: string) =>
+    input.activeCooldowns.find((c) => sameGameName(c.game, game))?.until ?? null;
+  const { decision, suppression } = input;
+  if (decision === "suppressed" && suppression) {
+    if (suppression.reason === "manual-stop") {
+      return input.paused
+        ? null
+        : { kind: "manual-stop", game: suppression.game, until: suppression.holdUntil };
+    }
+    const ends = [cooldownUntil(suppression.game), suppression.holdUntil].filter(
+      (v): v is number => v !== null,
+    );
+    return {
+      kind: "stall-stop",
+      game: suppression.game,
+      until: ends.length > 0 ? Math.max(...ends) : null,
+    };
   }
   if (decision === "cooldown") {
-    return t("control.watchEngineNext.cooldownCountdown", { time });
+    const game = input.targetGame.trim();
+    return {
+      kind: "cooldown",
+      game,
+      until: cooldownUntil(game) ?? input.activeCooldowns[0]?.until ?? null,
+    };
   }
-  return "";
+  return null;
 };
+
+const HOLD_KEY: Record<EngineHold["kind"], string> = {
+  "stall-stop": "overview.hold.stallStop",
+  cooldown: "overview.hold.cooldown",
+  "manual-stop": "overview.hold.manualStop",
+};
+
+const holdTime = (hold: EngineHold, now: number, t: Translator): string => {
+  const remainingMs = hold.until === null ? 0 : hold.until - now;
+  return remainingMs > 0
+    ? t("overview.hold.minutes", { min: Math.ceil(remainingMs / 60_000) })
+    : t("overview.hold.soon");
+};
+
+/** The hero's sentence: "DropPilot left X because no minutes counted; it tries again in 9 min." */
+export const narrateHold = (hold: EngineHold, now: number, t: Translator): string =>
+  t(HOLD_KEY[hold.kind], { game: hold.game, time: holdTime(hold, now, t) });
+
+/** The "next" line under the hero, without repeating the cause: "DropPilot tries X again in 9 min." */
+export const narrateHoldNext = (hold: EngineHold, now: number, t: Translator): string =>
+  t("overview.hold.next", { game: hold.game, time: holdTime(hold, now, t) });
 
 /** Plain-language text for a drop blocking hint (plan table tooltips). */
 export const formatBlockingReason = (reason: string | undefined, t: Translator): string => {

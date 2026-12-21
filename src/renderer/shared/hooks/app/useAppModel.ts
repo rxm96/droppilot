@@ -16,6 +16,7 @@ import {
   resolveHeroState,
 } from "@renderer/features/overview/overviewModel";
 import { buildPlanTable } from "@renderer/features/overview/planTable";
+import { resolveEngineHold } from "@renderer/features/overview/engineVoice";
 import { useSettingsStore } from "./useSettingsStore";
 import type { AppSettings, SettingKey } from "../../../../shared/settingsSchema";
 import {
@@ -98,7 +99,6 @@ export function useAppModel() {
     displayTargetGame,
     channelAllowlist,
     watchStartedAt,
-    watchingSince,
     stallTracker,
   } = snap;
   // The overview's "switch channel" popover; the engine keeps channels tracked while open.
@@ -427,6 +427,14 @@ export function useAppModel() {
   const activeDropItem = activeDropInfo
     ? (inventoryItems.find((item) => item.id === activeDropInfo.id) ?? null)
     : null;
+  const engineHold = resolveEngineHold({
+    decision: watchEngineSnapshot.decision,
+    suppression: watchEngineSnapshot.suppression,
+    activeCooldowns: watchEngineSnapshot.activeCooldowns,
+    targetGame,
+    paused: autopilotState === "paused",
+  });
+  const recovering = Boolean(watching && stallTracker && stallTracker.recoveryCount > 0);
   const heroState = resolveHeroState({
     autopilot: autopilotState,
     watching: Boolean(watching),
@@ -437,11 +445,13 @@ export function useAppModel() {
     channelsFailed: channelError !== null,
     canWatchTarget,
     loading: inventoryLoading,
+    holding: engineHold !== null,
   });
   const overviewProps = {
     hero: {
       state: heroState,
-      recovering: Boolean(watching && stallTracker && stallTracker.recoveryCount > 0),
+      recovering,
+      hold: engineHold,
       activeGame: displayTargetGame,
       campaignName: activeDropItem?.campaignName,
       campaignEndsAt: activeDropItem?.endsAt,
@@ -483,14 +493,11 @@ export function useAppModel() {
       onRelogin: startLogin,
       onOpenLink: openAccountLink,
     },
-    engine: {
-      nextDropCheckAt: inventoryRefresh.nextAt || null,
-      channelsWithDrops:
-        inventoryPhase === "ready" ? watchEngineSnapshot.allowlistedLiveChannels : null,
-      watchingSince,
+    why: {
       decision: watchEngineSnapshot.decision,
-      suppression: watchEngineSnapshot.suppression,
-      activeCooldowns: watchEngineSnapshot.activeCooldowns,
+      suppressionReason: watchEngineSnapshot.suppression?.reason ?? null,
+      hold: engineHold,
+      recovering,
       watchError: watchStats.lastError,
       twitchNotice,
       onRetryTwitch: actions.handleFetchInventory,

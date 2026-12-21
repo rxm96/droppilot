@@ -27,6 +27,15 @@ export const translations: Translations = {
     "overview.hero.kicker.channelsError": "○ channels unavailable",
     "overview.hero.kicker.nothingToFarm": "○ nothing to farm",
     "overview.hero.kicker.starting": "○ starting",
+    "overview.hero.kicker.hold": "○ on hold",
+    "overview.hold.stallStop":
+      "DropPilot left {game} because no minutes counted; it tries again in {time}.",
+    "overview.hold.cooldown":
+      "{game} counted no minutes recently; DropPilot tries it again in {time}.",
+    "overview.hold.manualStop": "You stopped watching {game}; DropPilot picks it again in {time}.",
+    "overview.hold.next": "DropPilot tries {game} again in {time}.",
+    "overview.hold.minutes": "{min} min",
+    "overview.hold.soon": "a moment",
     "overview.hero.loadingSr": "Loading your drops from Twitch…",
     "overview.hero.loadingLine": "loading drops…",
     "overview.hero.title.off": "Not signed in",
@@ -95,10 +104,6 @@ export const translations: Translations = {
     "overview.needsYou.link.titleMore": "Link your {game} account to get {drop} and {count} more",
     "overview.needsYou.link.body": "{game} drops only count once your account is linked on Twitch.",
     "overview.needsYou.link.action": "link account",
-    "overview.engine.nextDropCheck": "next drop check",
-    "overview.engine.channelsWithDrops": "channels with drops",
-    "overview.engine.channelsLive": "{count} live",
-    "overview.engine.runningFor": "running for",
     "overview.engine.lastError": "last error",
     "overview.engine.why": "why",
     "overview.plan.header": "Plan · today",
@@ -224,9 +229,6 @@ export const translations: Translations = {
     "control.watchEngineNext.idleNoChannels":
       "The engine will retarget to the next priority game after stall handling.",
     "control.watchEngineNext.idleReady": "Auto-select can pick one of the eligible live channels.",
-    "control.watchEngineNext.suppressedCountdown": "Resuming in {time} after the stall hold.",
-    "control.watchEngineNext.cooldownCountdown":
-      "Cooldown ends in {time}, then auto-select retries.",
     "control.watchEngineNext.idleNoWatchableDrops":
       "The engine waits for inventory/channel changes or moves to another target.",
 
@@ -600,7 +602,6 @@ export const translations: Translations = {
     "activity.event.watchStarted": "Started watching",
 
     // engine.* — new namespace, EnginePanel (Overview)
-    "engine.header": "Engine",
 
     "drops.title": "Drops",
     "drops.count.one": "{count} drop",
@@ -751,6 +752,15 @@ export const translations: Translations = {
     "overview.hero.kicker.channelsError": "○ Kanäle nicht verfügbar",
     "overview.hero.kicker.nothingToFarm": "○ nichts zu farmen",
     "overview.hero.kicker.starting": "○ startet",
+    "overview.hero.kicker.hold": "○ zurückgestellt",
+    "overview.hold.stallStop":
+      "DropPilot hat {game} verlassen, weil keine Minuten gezählt wurden; neuer Versuch in {time}.",
+    "overview.hold.cooldown":
+      "Bei {game} wurden zuletzt keine Minuten gezählt; DropPilot versucht es in {time} erneut.",
+    "overview.hold.manualStop": "Du hast {game} gestoppt; DropPilot nimmt es in {time} wieder auf.",
+    "overview.hold.next": "DropPilot versucht {game} in {time} erneut.",
+    "overview.hold.minutes": "{min} Min.",
+    "overview.hold.soon": "Kürze",
     "overview.hero.loadingSr": "Lade deine Drops von Twitch…",
     "overview.hero.loadingLine": "lade Drops…",
     "overview.hero.title.off": "Nicht angemeldet",
@@ -823,10 +833,6 @@ export const translations: Translations = {
     "overview.needsYou.link.body":
       "{game}-Drops zählen erst, wenn dein Account auf Twitch verknüpft ist.",
     "overview.needsYou.link.action": "Account verknüpfen",
-    "overview.engine.nextDropCheck": "nächste Drop-Prüfung",
-    "overview.engine.channelsWithDrops": "Kanäle mit Drops",
-    "overview.engine.channelsLive": "{count} live",
-    "overview.engine.runningFor": "läuft seit",
     "overview.engine.lastError": "letzter Fehler",
     "overview.engine.why": "warum",
     "overview.plan.header": "Plan · heute",
@@ -956,9 +962,6 @@ export const translations: Translations = {
       "Nach Stall-Handling retargetet die Engine auf das nächste Prioritäts-Game.",
     "control.watchEngineNext.idleReady":
       "Auto-Select kann einen der berechtigten Live-Streams starten.",
-    "control.watchEngineNext.suppressedCountdown": "Fährt in {time} fort, nach dem Stall-Hold.",
-    "control.watchEngineNext.cooldownCountdown":
-      "Cooldown endet in {time}, dann versucht Auto-Select erneut.",
     "control.watchEngineNext.idleNoWatchableDrops":
       "Die Engine wartet auf Inventory/Channel-Aenderungen oder wechselt auf ein anderes Ziel.",
 
@@ -1326,7 +1329,6 @@ export const translations: Translations = {
     "activity.event.watchStarted": "Schaut jetzt:",
 
     // engine.* — new namespace, EnginePanel (Overview)
-    "engine.header": "Engine",
 
     "drops.title": "Drops",
     "drops.count.one": "{count} Drop",

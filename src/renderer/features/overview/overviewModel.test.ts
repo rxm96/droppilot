@@ -50,7 +50,18 @@ describe("resolveHeroState", () => {
     channelsFailed: false,
     canWatchTarget: true,
     loading: false,
+    holding: false,
   };
+  it("names the hold instead of 'no game has drops' after a stall-stop or in a cooldown", () => {
+    // Stall-stop: the target is empty while the game is held.
+    expect(resolveHeroState({ ...base, activeGame: "", holding: true })).toBe("idle-hold");
+    expect(resolveHeroState({ ...base, activeGame: "", holding: false })).toBe("idle-no-target");
+    // A watched channel or a pause still wins.
+    expect(resolveHeroState({ ...base, holding: true, watching: true, hasActiveDrop: true })).toBe(
+      "earning",
+    );
+    expect(resolveHeroState({ ...base, holding: true, autopilot: "paused" })).toBe("paused");
+  });
   it("is loading while the first data comes in, even before the session is known", () => {
     expect(resolveHeroState({ ...base, loading: true })).toBe("loading");
     expect(resolveHeroState({ ...base, autopilot: "off", loading: true })).toBe("loading");
