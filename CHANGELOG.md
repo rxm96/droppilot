@@ -12,10 +12,19 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+### Changed
+
+- DropPilot now opens on the Overview instead of the drops list.
+- The light/dark theme switch is only in Settings now, no longer in the title bar.
+- Game names show as Twitch spells them, and tab and panel titles use normal capitalization.
+- The German texts now say "einlösen" everywhere for claiming a drop, and a few mixed German and English labels are plain German.
+
 ### Fixed
 
 - The message after a drop is claimed and the messages after a failed, cancelled or expired login
   now show in the app's language.
+- Opening the window no longer adds a false "Started watching" line to the activity feed.
+- Light theme: dim text, green, red and amber status text and violet accent text are darker and easier to read, and the faint dot pattern behind the app is gone.
 - Importing settings applies the theme, accent color and font right away.
 - One broken drop campaign on Twitch no longer stops the whole inventory from loading. The other
   campaigns load and farming goes on.

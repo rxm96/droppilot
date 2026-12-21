@@ -21,20 +21,7 @@ import { Logo } from "@renderer/shared/components/Logo";
 import { Check, RotateCw, AlertTriangle, Pause } from "@renderer/shared/lib/icons";
 
 export function DevPrimitivesView() {
-  const [theme, setTheme] = React.useState<"light" | "dark">(
-    typeof document !== "undefined" && document.documentElement.classList.contains("dark")
-      ? "dark"
-      : "light",
-  );
   const [view, setView] = React.useState<AppNavView>("overview");
-
-  const toggleTheme = React.useCallback(() => {
-    setTheme((prev) => {
-      const next = prev === "dark" ? "light" : "dark";
-      document.documentElement.classList.toggle("dark", next === "dark");
-      return next;
-    });
-  }, []);
 
   return (
     <div
@@ -45,12 +32,7 @@ export function DevPrimitivesView() {
       }}
     >
       {/* Chrome stack at the top */}
-      <Titlebar
-        theme={theme}
-        onThemeToggle={toggleTheme}
-        connectionState="connected"
-        apiLatencyMs={124}
-      />
+      <Titlebar connectionState="connected" apiLatencyMs={124} />
       <AppNav
         view={view}
         onChange={setView}
