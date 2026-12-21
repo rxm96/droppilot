@@ -441,7 +441,7 @@ export function useAppModel() {
   const overviewProps = {
     hero: {
       state: heroState,
-      decision: watchEngineSnapshot.decision,
+      recovering: Boolean(watching && stallTracker && stallTracker.recoveryCount > 0),
       activeGame: displayTargetGame,
       campaignName: activeDropItem?.campaignName,
       campaignEndsAt: activeDropItem?.endsAt,

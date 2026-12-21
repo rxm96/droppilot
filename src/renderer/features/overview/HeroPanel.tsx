@@ -16,13 +16,12 @@ import {
 } from "./formatters";
 import { narrateClaim } from "./claimNarration";
 import { channelInitials, resolveHeroHeadline, type HeroState } from "./overviewModel";
-import type { WatchEngineDecision } from "./engineVoice";
 import { ChannelPicker, type ChannelPickerProps } from "./ChannelPicker";
 
 export type HeroPanelProps = {
   state: HeroState;
-  /** The engine's decision; "watching-recover" means minutes stopped counting. */
-  decision: WatchEngineDecision;
+  /** The stall tracker is recovering: minutes stopped counting. */
+  recovering: boolean;
   activeGame: string;
   campaignName?: string;
   campaignEndsAt?: string;
@@ -188,7 +187,7 @@ export function HeroPanel(props: HeroPanelProps) {
 
 function HeroActive({
   state,
-  decision,
+  recovering: stalled,
   activeGame,
   campaignName,
   campaignEndsAt,
@@ -214,8 +213,16 @@ function HeroActive({
   const hasEta = typeof dropEta === "number" && Number.isFinite(dropEta);
   const drop = dropTitle?.trim() ?? "";
   const title = drop || activeGame || t("overview.hero.title.nothing");
-  const headline = resolveHeroHeadline({ state, decision, hasEta, hasDrop: drop.length > 0 });
-  const recovering = headline === "recovering";
+  const headline = resolveHeroHeadline({
+    state,
+    recovering: stalled,
+    hasEta,
+    hasDrop: drop.length > 0,
+  });
+
+  // A finished drop waiting for its claim: "no ready time yet" would be wrong.
+  const noMinutesLeft =
+    heroMinutesLeft({ eta: null, earned: dropEarned, required: dropRequired, now: 0 }) === 0;
 
   // The clock sits inside a translated sentence whose word order differs per
   // language: translate with a sentinel, split on it, render the clock in mono.
@@ -249,7 +256,7 @@ function HeroActive({
   const sentence = (() => {
     switch (state) {
       case "earning":
-        if (recovering) return t("overview.hero.sub.recovering");
+        if (headline === "recovering") return t("overview.hero.sub.recovering");
         return autoClaim
           ? t("overview.hero.sub.earningAutoClaim", { channel: channelName })
           : t("overview.hero.sub.earningManualClaim", { channel: channelName });
@@ -283,8 +290,8 @@ function HeroActive({
       )}
     >
       <div className="flex justify-between gap-4 font-mono text-[11px]">
-        <span className={recovering ? KICKER_TONE.paused : KICKER_TONE[state]}>
-          {recovering ? t("overview.hero.kicker.recovering") : t(KICKER_KEY[state])}
+        <span className={headline === "recovering" ? KICKER_TONE.paused : KICKER_TONE[state]}>
+          {headline === "recovering" ? t("overview.hero.kicker.recovering") : t(KICKER_KEY[state])}
         </span>
         {meta && (
           <span className="truncate text-[color:var(--dp-text-dimmer)]">
@@ -326,7 +333,7 @@ function HeroActive({
               }}
             />
           </div>
-          {headline !== "ready-around" && (
+          {headline !== "ready-around" && (paused || !noMinutesLeft) && (
             <div className="mt-1.5 font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
               {paused ? t("overview.hero.readyPaused") : t("overview.hero.readyUnknown")}
             </div>

@@ -57,7 +57,7 @@ export const translations: Translations = {
     "overview.hero.minLeft": "{min} min left",
     "overview.hero.kicker.recovering": "● live · no progress",
     "overview.hero.sub.recovering":
-      "Twitch counts no minutes on this channel. DropPilot is trying another channel.",
+      "No minutes were counted for a while. DropPilot is checking other channels.",
     "overview.hero.readyPaused": "continues when you resume",
     "overview.hero.readyUnknown": "no ready time yet",
     "overview.hero.progressAria": "{title} progress",
@@ -782,7 +782,7 @@ export const translations: Translations = {
     "overview.hero.minLeft": "noch {min} Min.",
     "overview.hero.kicker.recovering": "● live · kein Fortschritt",
     "overview.hero.sub.recovering":
-      "Twitch zählt auf diesem Kanal keine Minuten. DropPilot probiert einen anderen Kanal.",
+      "Seit einer Weile wurden keine Minuten gezählt. DropPilot prüft andere Kanäle.",
     "overview.hero.readyPaused": "läuft weiter, wenn du fortsetzt",
     "overview.hero.readyUnknown": "noch keine Zeit",
     "overview.hero.progressAria": "Fortschritt: {title}",

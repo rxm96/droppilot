@@ -201,7 +201,7 @@ describe("channelInitials", () => {
 describe("resolveHeroHeadline", () => {
   const base = {
     state: "earning" as const,
-    decision: "watching-progress" as const,
+    recovering: false,
     hasEta: true,
     hasDrop: true,
   };
@@ -215,7 +215,7 @@ describe("resolveHeroHeadline", () => {
   });
 
   it("drops the clock while the engine recovers from a stall, even with an ETA", () => {
-    expect(resolveHeroHeadline({ ...base, decision: "watching-recover" })).toBe("recovering");
+    expect(resolveHeroHeadline({ ...base, recovering: true })).toBe("recovering");
   });
 
   it("shows no clock while paused", () => {

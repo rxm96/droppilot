@@ -3,7 +3,6 @@
 
 import type { CampaignSummary, InventoryItem } from "@renderer/shared/types";
 import { sameGameName } from "@renderer/shared/domain/gameName";
-import type { WatchEngineDecision } from "./engineVoice";
 
 /** The autopilot chip's three states. */
 export type AutopilotState = "running" | "paused" | "off";
@@ -76,7 +75,8 @@ export type HeroHeadline = "ready-around" | "being-earned" | "recovering" | "pau
 
 export function resolveHeroHeadline(input: {
   state: HeroState;
-  decision: WatchEngineDecision;
+  /** The stall tracker has started recovery: minutes stopped counting. */
+  recovering: boolean;
   /** The active drop has a live ETA. */
   hasEta: boolean;
   /** There is an active drop to name. */
@@ -85,7 +85,7 @@ export function resolveHeroHeadline(input: {
   if (!input.hasDrop) return "title";
   if (input.state === "paused") return "paused";
   if (input.state !== "earning") return "title";
-  if (input.decision === "watching-recover") return "recovering";
+  if (input.recovering) return "recovering";
   return input.hasEta ? "ready-around" : "being-earned";
 }
 
