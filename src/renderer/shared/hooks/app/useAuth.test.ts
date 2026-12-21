@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterSessionCheck, isSessionLost, toExpired } from "./useAuth";
+import { afterSessionCheck, isSessionLost, toAuthErrorMessage, toExpired } from "./useAuth";
 
 describe("toExpired", () => {
   it("expires a signed-in or idle session", () => {
@@ -34,5 +34,21 @@ describe("afterSessionCheck", () => {
     const expired = { status: "expired" } as const;
     expect(afterSessionCheck(pending, false)).toBe(pending);
     expect(afterSessionCheck(expired, true)).toBe(expired);
+  });
+});
+
+describe("toAuthErrorMessage", () => {
+  it("turns the code Rust rejects with into its i18n key", () => {
+    expect(toAuthErrorMessage("auth.login_cancelled")).toBe("error.auth.login_cancelled");
+    expect(toAuthErrorMessage("auth.login_timed_out")).toBe("error.auth.login_timed_out");
+    expect(toAuthErrorMessage("auth.login_failed")).toBe("error.auth.login_failed");
+  });
+
+  it("reads anything else as a failed login, never as raw text", () => {
+    expect(toAuthErrorMessage("Login abgebrochen (Fenster geschlossen).")).toBe(
+      "error.auth.login_failed",
+    );
+    expect(toAuthErrorMessage(new Error("boom"))).toBe("error.auth.login_failed");
+    expect(toAuthErrorMessage(undefined)).toBe("error.auth.login_failed");
   });
 });

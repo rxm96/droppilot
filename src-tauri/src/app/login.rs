@@ -14,6 +14,7 @@ use super::AppState;
 use crate::engine::commands::Command;
 use crate::engine::state::AuthStatus;
 use crate::twitch::auth::DeviceLogin;
+use crate::twitch::errors::{codes, TwitchError};
 use crate::twitch::profile::ProfileEnv;
 
 const LOGIN_LABEL: &str = "login";
@@ -62,21 +63,49 @@ async fn activate_after_sign_in(app: AppHandle, window: WebviewWindow, activate:
     }
 }
 
+/// The code the UI translates for a failed login (`error.auth.*`). The detail
+/// goes to `logs/engine.log` only: it is English and technical.
+fn login_error_code(err: &TwitchError) -> &'static str {
+    match err.code() {
+        Some(code @ (codes::AUTH_LOGIN_CANCELLED | codes::AUTH_LOGIN_TIMED_OUT)) => code,
+        _ => codes::AUTH_LOGIN_FAILED,
+    }
+}
+
+/// Rejects with an `auth.login_*` code, never with free text.
 pub async fn login(app: &AppHandle) -> Result<Value, String> {
+    run_login(app).await.map_err(|err| {
+        let code = login_error_code(&err);
+        // A closed window is not an error. The release build has no console.
+        if code != codes::AUTH_LOGIN_CANCELLED {
+            let dir = super::logs::log_dir(&app.state::<AppState>().dir);
+            let at = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
+            let line = format!("{at} [auth] login failed: {err}\n");
+            let _ = super::logs::append(&dir, &line, super::logs::MAX_BYTES);
+        }
+        code.to_string()
+    })
+}
+
+fn other(err: impl ToString) -> TwitchError {
+    TwitchError::Other(err.to_string())
+}
+
+async fn run_login(app: &AppHandle) -> Result<Value, TwitchError> {
     if let Some(win) = app.get_webview_window(LOGIN_LABEL) {
         let _ = win.close();
     }
     let state = app.state::<AppState>();
     let device = DeviceLogin::new(reqwest::Client::new(), &ProfileEnv::from_env());
-    let (code, activate) = device.request_code().await.map_err(|e| e.to_string())?;
-    let activate = Url::parse(&activate).map_err(|e| e.to_string())?;
-    let sign_in = Url::parse(WEB_LOGIN_URL).map_err(|e| e.to_string())?;
+    let (code, activate) = device.request_code().await?;
+    let activate = Url::parse(&activate).map_err(other)?;
+    let sign_in = Url::parse(WEB_LOGIN_URL).map_err(other)?;
     let window = WebviewWindowBuilder::new(app, LOGIN_LABEL, WebviewUrl::External(sign_in))
         .title(format!("Twitch Login · Code: {}", code.user_code))
         .inner_size(520.0, 760.0)
         .data_directory(login_webview_dir(&state))
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(other)?;
 
     let mover = tauri::async_runtime::spawn(activate_after_sign_in(
         app.clone(),
@@ -94,17 +123,15 @@ pub async fn login(app: &AppHandle) -> Result<Value, String> {
         Ok(g) => g,
         Err(e) => {
             let _ = window.close();
-            return Err(e.to_string());
+            return Err(e);
         }
     };
 
-    let pairs = web_cookies(&window).await?;
+    let pairs = web_cookies(&window).await;
     let _ = window.close();
+    let pairs = pairs.map_err(TwitchError::Other)?;
 
-    device
-        .save_session(&state.sessions, &grant, &pairs)
-        .await
-        .map_err(|e| e.to_string())?;
+    device.save_session(&state.sessions, &grant, &pairs).await?;
     // The new token may belong to another account than the cached identity.
     state.service.reset_user_state();
     state.pubsub.notify_session_changed();
@@ -139,5 +166,33 @@ mod tests {
         assert!(!of(&[("auth-token", "")]));
         assert!(!of(&[("api_token", "abc")]));
         assert!(!of(&[]));
+    }
+
+    #[test]
+    fn login_errors_reach_the_ui_as_auth_codes() {
+        let service = |code| TwitchError::service(code, "detail");
+        assert_eq!(
+            login_error_code(&service(codes::AUTH_LOGIN_CANCELLED)),
+            "auth.login_cancelled"
+        );
+        assert_eq!(
+            login_error_code(&service(codes::AUTH_LOGIN_TIMED_OUT)),
+            "auth.login_timed_out"
+        );
+        // Anything without a login code is a plain "login failed".
+        assert_eq!(
+            login_error_code(&service(codes::GQL_FAILED)),
+            "auth.login_failed"
+        );
+        assert_eq!(
+            login_error_code(&TwitchError::Other(
+                "Device code request failed: 503".into()
+            )),
+            "auth.login_failed"
+        );
+        assert_eq!(
+            login_error_code(&TwitchError::unauthorized()),
+            "auth.login_failed"
+        );
     }
 }

@@ -42,7 +42,7 @@ import type { ChannelEntry, FilterKey, View } from "@renderer/shared/types";
 export function useAppModel() {
   const { auth, startLogin, logout, markExpired } = useAuth();
   const [filter, setFilter] = useState<FilterKey>("all");
-  const [view, setViewState] = useState<View>("inventory");
+  const [view, setViewState] = useState<View>("overview");
   const {
     settings,
     saveSetting,
@@ -223,6 +223,7 @@ export function useAppModel() {
     inventoryItems,
     lastWatchError: watchStats.lastError,
     watching,
+    ready: snapshotReceived,
   });
 
   const debugSnapshot = useDebugSnapshot({
@@ -640,8 +641,6 @@ export function useAppModel() {
   };
   const titleBarProps = {
     version: appVersion,
-    theme,
-    setTheme: setter("theme"),
     updateStatus,
     onDownloadUpdate: actions.handleDownloadUpdate,
   };
