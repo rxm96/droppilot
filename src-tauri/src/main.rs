@@ -205,6 +205,8 @@ fn main() {
             app::commands::stats_reset,
             app::commands::auth_session,
             app::commands::auth_login,
+            app::commands::auth_cancel_login,
+            app::commands::auth_show_login_window,
             app::commands::auth_revalidate,
             app::commands::auth_logout,
             app::commands::twitch_profile,

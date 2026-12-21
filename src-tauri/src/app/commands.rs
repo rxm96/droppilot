@@ -108,12 +108,13 @@ pub fn stats_reset(state: State<'_, AppState>) -> Result<Value, String> {
 // --- auth -------------------------------------------------------------------
 
 #[tauri::command]
-pub fn auth_session(state: State<'_, AppState>) -> Value {
-    state
+pub fn auth_session(app: AppHandle, state: State<'_, AppState>) -> Value {
+    let session = state
         .sessions
         .load()
         .map(|s| serde_json::to_value(s).unwrap_or(Value::Null))
-        .unwrap_or(Value::Null)
+        .unwrap_or(Value::Null);
+    super::login::with_pending_login(session, super::login::pending_code(&app).as_ref())
 }
 
 #[tauri::command]
@@ -143,6 +144,16 @@ pub struct LogoutOptions {
 #[tauri::command]
 pub async fn auth_login(app: AppHandle) -> Result<Value, String> {
     super::login::login(&app).await
+}
+
+#[tauri::command]
+pub fn auth_cancel_login(app: AppHandle) {
+    super::login::cancel(&app);
+}
+
+#[tauri::command]
+pub fn auth_show_login_window(app: AppHandle) {
+    super::login::show_window(&app);
 }
 
 #[tauri::command]

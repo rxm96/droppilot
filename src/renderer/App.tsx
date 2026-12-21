@@ -5,6 +5,7 @@ import { Titlebar } from "@renderer/shared/components/chrome/Titlebar";
 import { AppNav, type AppNavItem } from "@renderer/shared/components/chrome/AppNav";
 import { AutopilotChip } from "@renderer/shared/components/chrome/AutopilotChip";
 import { SessionExpiredBanner } from "@renderer/shared/components/chrome/SessionExpiredBanner";
+import { LoginCodePanel } from "@renderer/shared/components/chrome/LoginCodePanel";
 import { Statusbar } from "@renderer/shared/components/chrome/Statusbar";
 import {
   resolveStatusbarEngine,
@@ -182,6 +183,11 @@ function AppShell({ model }: { model: Model }) {
         topInset={TITLEBAR_HEIGHT}
       />
       <AppNav view={navProps.view} onChange={setView} items={navItems} right={navRight} />
+      <LoginCodePanel
+        auth={navProps.auth}
+        onShowWindow={navProps.showLoginWindow}
+        onCancel={navProps.cancelLogin}
+      />
       {/* On overview the needs-you panel carries the re-login prompt. */}
       {navProps.view !== "overview" && (
         <SessionExpiredBanner auth={navProps.auth} onRelogin={navProps.startLogin} />

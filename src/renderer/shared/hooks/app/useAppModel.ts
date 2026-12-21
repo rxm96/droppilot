@@ -40,7 +40,7 @@ import { useInterval } from "@renderer/shared/hooks/useInterval";
 import type { ChannelEntry, FilterKey, View } from "@renderer/shared/types";
 
 export function useAppModel() {
-  const { auth, startLogin, logout, markExpired } = useAuth();
+  const { auth, startLogin, cancelLogin, showLoginWindow, logout, markExpired } = useAuth();
   const [filter, setFilter] = useState<FilterKey>("all");
   const [view, setViewState] = useState<View>("overview");
   const {
@@ -418,6 +418,8 @@ export function useAppModel() {
     auth,
     profile,
     startLogin,
+    cancelLogin,
+    showLoginWindow,
     logout,
     showDebug: debugEnabled,
     demoMode,
