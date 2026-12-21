@@ -24,14 +24,9 @@ type Params = {
 /** Whether this switch was not recorded yet (`lastAt` is the last one seen). */
 export function isNewSwitch(
   autoSwitch: AutoSwitchInfo | null,
-  lastAt: number | null | undefined,
+  lastAt: number | null,
 ): autoSwitch is AutoSwitchInfo {
-  return lastAt !== undefined && autoSwitch !== null && autoSwitch.at !== lastAt;
-}
-
-/** Whether the number of newly added drops rose. */
-export function isNewDropsRise(prevSize: number | undefined, currSize: number): boolean {
-  return prevSize !== undefined && currSize > prevSize && currSize > 0;
+  return autoSwitch !== null && autoSwitch.at !== lastAt;
 }
 
 /** Whether the error is new or changed. */
@@ -44,7 +39,10 @@ export function isNewWatchError(
 }
 
 /** Whether watching just started (nothing before, a channel now). */
-export function isWatchStart(prev: WatchingState | undefined, curr: WatchingState): boolean {
+export function isWatchStart(
+  prev: WatchingState | undefined,
+  curr: WatchingState,
+): curr is NonNullable<WatchingState> {
   return prev === null && Boolean(curr);
 }
 
@@ -65,7 +63,10 @@ export function useActivityFeedWiring({
   useEffect(() => {
     if (!ready) return;
     const lastAt = lastSwitchAtRef.current;
-    if (lastAt === undefined) lastSwitchAtRef.current = autoSwitch?.at ?? null;
+    if (lastAt === undefined) {
+      lastSwitchAtRef.current = autoSwitch?.at ?? null;
+      return;
+    }
     if (!isNewSwitch(autoSwitch, lastAt)) return;
     lastSwitchAtRef.current = autoSwitch.at;
     recordActivity({
@@ -81,10 +82,10 @@ export function useActivityFeedWiring({
   const prevAddedRef = useRef<Set<string> | undefined>(undefined);
   useEffect(() => {
     if (!ready) return;
-    const prevSize = prevAddedRef.current === undefined ? undefined : prevAddedRef.current.size;
+    const prevSize = prevAddedRef.current?.size ?? 0;
     const currSize = inventoryChanges?.added?.size ?? 0;
-    prevAddedRef.current = inventoryChanges?.added ?? new Set();
-    if (isNewDropsRise(prevSize, currSize)) {
+    prevAddedRef.current = inventoryChanges?.added;
+    if (currSize > prevSize && currSize > 0) {
       const firstAddedId = inventoryChanges.added.values().next().value;
       const sample = firstAddedId ? inventoryItems.find((it) => it.id === firstAddedId) : undefined;
       recordActivity({
@@ -118,7 +119,7 @@ export function useActivityFeedWiring({
     if (!ready) return;
     const prev = prevWatchingRef.current;
     prevWatchingRef.current = watching;
-    if (isWatchStart(prev, watching) && watching) {
+    if (isWatchStart(prev, watching)) {
       recordActivity({
         kind: "watch-started",
         at: Date.now(),

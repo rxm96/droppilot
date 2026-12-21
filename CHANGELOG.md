@@ -14,7 +14,7 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Fixed
 
-- Opening the window no longer adds a false "Started watching" line (or other old events) to the activity feed.
+- Opening the window no longer adds a false "Started watching" line to the activity feed.
 - Importing settings applies the theme, accent color and font right away.
 - One broken drop campaign on Twitch no longer stops the whole inventory from loading. The other
   campaigns load and farming goes on.
