@@ -94,7 +94,7 @@ pub fn parse(stored: Option<&Value>) -> Vec<Entry> {
 pub fn push(list: &mut Vec<Entry>, event: Event, now: i64) -> Option<Entry> {
     if let Event::WatchError { code, message } = &event {
         let repeat = list.iter().any(|e| {
-            now - e.at < REPEAT_WINDOW_MS
+            now.saturating_sub(e.at) < REPEAT_WINDOW_MS
                 && matches!(&e.event, Event::WatchError { code: c, message: m }
                     if c == code && (code.is_some() || m == message))
         });
@@ -102,7 +102,12 @@ pub fn push(list: &mut Vec<Entry>, event: Event, now: i64) -> Option<Entry> {
             return None;
         }
     }
-    let id = list.iter().map(|e| e.id).max().unwrap_or(0) + 1;
+    let id = list
+        .iter()
+        .map(|e| e.id)
+        .max()
+        .unwrap_or(0)
+        .saturating_add(1);
     let entry = Entry { id, at: now, event };
     list.insert(0, entry.clone());
     list.truncate(MAX_ENTRIES);

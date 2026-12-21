@@ -262,6 +262,9 @@ fn record_activity(app: &AppHandle, events: Vec<activity::Event>) {
         let state = app.state::<AppState>();
         let mut added = Vec::new();
         let _ = state.activity.mutate(|stored| {
+            // Signed out (sign_out clears the session first): record nothing,
+            // so the next account does not see this one's events.
+            state.sessions.load()?;
             let mut list = activity::parse(stored.as_ref());
             let now = now_ms();
             added = events

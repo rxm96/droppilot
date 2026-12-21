@@ -18,6 +18,10 @@ GitHub Release (which the app's update history shows) is built from that section
   drops, stream switches with their reason, new drops and watch errors. The overview shows the
   newest 5, the Stats page all of them. Signing out clears the list.
 
+### Changed
+
+- The stream switch alert now also fires when DropPilot leaves a stream that earns no minutes.
+
 ### Fixed
 
 - Opening the window no longer adds a false "Started watching" line to the activity feed.

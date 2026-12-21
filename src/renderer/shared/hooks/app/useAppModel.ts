@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppActions } from "./useAppActions";
 import { useAppBootstrap } from "./useAppBootstrap";
 import { useAuth } from "./useAuth";
-import { useDropClaimAlerts, useTargetDrops } from "@renderer/shared/hooks/inventory";
+import { useTargetDrops } from "@renderer/shared/hooks/inventory";
+import { translate } from "@renderer/shared/i18n";
 import { useWatchEngineSnapshot } from "@renderer/shared/hooks/watch";
 import { isGameInCooldown } from "@renderer/shared/hooks/watch/gameCooldowns";
 import { reloadActivity } from "@renderer/shared/utils/activityFeed";
@@ -127,7 +128,13 @@ export function useAppModel() {
   }, []);
 
   const { stats, loadStats, resetStats } = useEngineStats(demoMode);
-  const { handleTestAlert } = useDropClaimAlerts({ language });
+  // The real alerts come from Rust (`src-tauri/src/app/alerts.rs`); only the test one is sent here.
+  const handleTestAlert = useCallback(() => {
+    void window.appApi?.app?.notify?.({
+      title: translate(language, "alerts.title.test"),
+      body: translate(language, "alerts.body.test"),
+    });
+  }, [language]);
 
   const {
     inventory,
