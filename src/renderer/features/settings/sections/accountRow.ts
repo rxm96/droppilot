@@ -3,9 +3,7 @@ import type { ProfileState } from "@renderer/shared/types";
 export type AccountRowState = {
   name: string | null;
   statusKey:
-    | "settings.account.connected"
-    | "settings.account.notConnected"
-    | "settings.account.demo";
+    "settings.account.connected" | "settings.account.notConnected" | "settings.account.demo";
   action: "logout" | "login" | "none";
 };
 
