@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::client::{TOKEN_URL, VALIDATE_URL};
-use super::errors::{TwitchError, TwitchResult};
+use super::errors::{codes, TwitchError, TwitchResult};
 use super::js::{now_ms, str_at};
 use super::profile::{activation_url, login_client_id, ProfileEnv, ACTIVATE_URL};
 use super::session::{SessionData, SessionStore};
@@ -39,7 +39,8 @@ pub enum PollStep {
     Pending,
     /// Wait 2 s more before the next poll.
     SlowDown,
-    Failed(String),
+    /// Carries one of the `auth.login_*` codes.
+    Failed(TwitchError),
 }
 
 /// Interprets one answer of the token endpoint while polling.
@@ -47,7 +48,10 @@ pub fn classify_token_response(status: u16, body: &str) -> PollStep {
     let data: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     if status == 200 {
         let Some(access) = str_at(&data, &["access_token"]).filter(|s| !s.is_empty()) else {
-            return PollStep::Failed("Login failed: missing access token".into());
+            return PollStep::Failed(TwitchError::service(
+                codes::AUTH_LOGIN_FAILED,
+                "Login failed: missing access token",
+            ));
         };
         return PollStep::Done(TokenGrant {
             access_token: access.to_string(),
@@ -76,20 +80,30 @@ pub fn classify_token_response(status: u16, body: &str) -> PollStep {
         return match err {
             "authorization_pending" => PollStep::Pending,
             "slow_down" => PollStep::SlowDown,
-            "expired_token" => {
-                PollStep::Failed("Device code expired. Bitte erneut einloggen.".into())
-            }
-            "access_denied" => PollStep::Failed("Login abgebrochen (access_denied).".into()),
-            other => PollStep::Failed(format!(
-                "Login failed: {other}: {}",
-                str_at(&data, &["message"]).unwrap_or("")
+            "expired_token" => PollStep::Failed(TwitchError::service(
+                codes::AUTH_LOGIN_TIMED_OUT,
+                "Device code expired",
+            )),
+            "access_denied" => PollStep::Failed(TwitchError::service(
+                codes::AUTH_LOGIN_CANCELLED,
+                "Login denied (access_denied)",
+            )),
+            other => PollStep::Failed(TwitchError::service(
+                codes::AUTH_LOGIN_FAILED,
+                format!(
+                    "Login failed: {other}: {}",
+                    str_at(&data, &["message"]).unwrap_or("")
+                ),
             )),
         };
     }
     if (200..300).contains(&status) {
         return PollStep::Pending;
     }
-    PollStep::Failed(format!("Login failed: {status} {body}"))
+    PollStep::Failed(TwitchError::service(
+        codes::AUTH_LOGIN_FAILED,
+        format!("Login failed: {status} {body}"),
+    ))
 }
 
 /// The cookie header saved with a new login: the window's twitch.tv cookies,
@@ -162,8 +176,9 @@ impl DeviceLogin {
         let interval = Duration::from_millis((code.interval * 1000).max(1500) as u64);
         while now_ms() < deadline {
             if cancelled() {
-                return Err(TwitchError::Other(
-                    "Login abgebrochen (Fenster geschlossen).".into(),
+                return Err(TwitchError::service(
+                    codes::AUTH_LOGIN_CANCELLED,
+                    "Login cancelled (window closed)",
                 ));
             }
             tokio::time::sleep(interval).await;
@@ -186,10 +201,13 @@ impl DeviceLogin {
                 PollStep::Done(grant) => return Ok(grant),
                 PollStep::Pending => {}
                 PollStep::SlowDown => tokio::time::sleep(Duration::from_secs(2)).await,
-                PollStep::Failed(message) => return Err(TwitchError::Other(message)),
+                PollStep::Failed(err) => return Err(err),
             }
         }
-        Err(TwitchError::Other("Login timed out.".into()))
+        Err(TwitchError::service(
+            codes::AUTH_LOGIN_TIMED_OUT,
+            "Login timed out",
+        ))
     }
 
     /// Step 3: store the new session (with the client id the token belongs to).
@@ -267,15 +285,22 @@ mod tests {
             classify_token_response(400, r#"{"error":"slow_down"}"#),
             PollStep::SlowDown
         );
-        assert!(
-            matches!(classify_token_response(400, r#"{"error":"expired_token"}"#), PollStep::Failed(m) if m.contains("expired"))
-        );
-        assert!(
-            matches!(classify_token_response(400, r#"{"error":"invalid client"}"#), PollStep::Failed(m) if m.contains("invalid client"))
-        );
-        assert!(
-            matches!(classify_token_response(500, "oops"), PollStep::Failed(m) if m.contains("500"))
-        );
+        let failed = |status, body| match classify_token_response(status, body) {
+            PollStep::Failed(err) => (err.code(), err.to_string()),
+            other => panic!("expected a failure, got {other:?}"),
+        };
+        let (code, _) = failed(400, r#"{"error":"expired_token"}"#);
+        assert_eq!(code, Some(codes::AUTH_LOGIN_TIMED_OUT));
+        let (code, _) = failed(400, r#"{"error":"access_denied"}"#);
+        assert_eq!(code, Some(codes::AUTH_LOGIN_CANCELLED));
+        let (code, message) = failed(400, r#"{"error":"invalid client"}"#);
+        assert_eq!(code, Some(codes::AUTH_LOGIN_FAILED));
+        assert!(message.contains("invalid client"));
+        let (code, message) = failed(500, "oops");
+        assert_eq!(code, Some(codes::AUTH_LOGIN_FAILED));
+        assert!(message.contains("500"));
+        let (code, _) = failed(200, "{}");
+        assert_eq!(code, Some(codes::AUTH_LOGIN_FAILED));
     }
 
     #[test]

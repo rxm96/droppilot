@@ -1,9 +1,10 @@
 import * as React from "react";
 import { FeedItem } from "@renderer/shared/components/ui/feed-item";
-import { Check, RotateCw, Plus, AlertTriangle, Play } from "@renderer/shared/lib/icons";
+import { Check, RotateCw, Plus, AlertTriangle } from "@renderer/shared/lib/icons";
 import { formatRelative } from "./formatters";
 import { useI18n, type Language } from "@renderer/shared/i18n";
-import { useActivityFeed, type ActivityEvent } from "@renderer/shared/utils/activityFeed";
+import { resolveErrorMessage } from "@renderer/shared/utils/errors";
+import { useActivityFeed, type ActivityEntry } from "@renderer/shared/utils/activityFeed";
 
 export type ActivityPanelProps = {
   maxItems?: number;
@@ -15,7 +16,7 @@ type EventVisual = {
 };
 
 /** Icon + tone per event kind. Keeps the render switch concise. */
-function visualFor(kind: ActivityEvent["kind"]): EventVisual {
+function visualFor(kind: ActivityEntry["kind"]): EventVisual {
   switch (kind) {
     case "drop-claimed":
       return { icon: <Check />, tone: "ok" };
@@ -25,17 +26,11 @@ function visualFor(kind: ActivityEvent["kind"]): EventVisual {
       return { icon: <Plus />, tone: "info" };
     case "watch-error":
       return { icon: <AlertTriangle />, tone: "warn" };
-    case "watch-started":
-      return { icon: <Play />, tone: "accent" };
   }
 }
 
-/**
- * Renders the headline message for an event. Pulls translated copy and the
- * variable subsitutions through i18n. Returns a ReactNode so we can mix
- * <strong> emphasis into the message (e.g. the drop title).
- */
-function renderMessage(event: ActivityEvent, t: ReturnType<typeof useI18n>["t"]): React.ReactNode {
+/** The headline of an entry, translated (Rust sends raw fields only). */
+function renderMessage(event: ActivityEntry, t: ReturnType<typeof useI18n>["t"]): React.ReactNode {
   switch (event.kind) {
     case "drop-claimed":
       return (
@@ -44,31 +39,22 @@ function renderMessage(event: ActivityEvent, t: ReturnType<typeof useI18n>["t"])
         </>
       );
     case "auto-switch":
-      return t("activity.event.autoSwitch", {
-        from: event.fromName || "—",
-        to: event.toName || "—",
-      });
+      return t("activity.event.autoSwitch", { from: event.from || "—", to: event.to || "—" });
     case "new-drops": {
       const key =
         event.count === 1 ? "activity.event.newDrops.one" : "activity.event.newDrops.other";
       return t(key, { count: event.count });
     }
     case "watch-error":
-      return event.message
-        ? t("activity.event.watchErrorWithMessage", { message: event.message })
-        : t("activity.event.watchError");
-    case "watch-started":
-      return (
-        <>
-          {t("activity.event.watchStarted")} <strong>{event.channelName}</strong>
-        </>
-      );
+      return t("activity.event.watchErrorWithMessage", {
+        message: resolveErrorMessage(t, { code: event.code ?? undefined, message: event.message }),
+      });
   }
 }
 
 /** Renders the meta line under the headline (subtitle + relative time). */
 function renderMeta(
-  event: ActivityEvent,
+  event: ActivityEntry,
   t: ReturnType<typeof useI18n>["t"],
   language: Language,
 ): React.ReactNode {
@@ -91,9 +77,9 @@ function renderMeta(
         </>
       );
     case "new-drops":
-      return event.sampleTitle ? (
+      return event.games.length > 0 ? (
         <>
-          {event.sampleTitle}
+          {event.games.join(", ")}
           {" · "}
           {time}
         </>
@@ -101,40 +87,23 @@ function renderMeta(
         time
       );
     case "watch-error":
-      return event.code ? (
-        <>
-          <span className="font-mono text-[10px]">{event.code}</span>
-          {" · "}
-          {time}
-        </>
-      ) : (
-        time
-      );
-    case "watch-started":
-      return event.game ? (
-        <>
-          <span style={{ color: "var(--dp-accent)" }}>{event.game}</span>
-          {" · "}
-          {time}
-        </>
-      ) : (
-        time
-      );
+      return time;
   }
 }
 
-export function ActivityPanel({ maxItems = 8 }: ActivityPanelProps) {
+export function ActivityPanel({ maxItems = 5 }: ActivityPanelProps) {
   const { t, language } = useI18n();
+  const titleId = React.useId();
   const events = useActivityFeed();
   const slice = React.useMemo(() => events.slice(0, maxItems), [events, maxItems]);
 
   return (
     <section
-      aria-labelledby="activity-title"
+      aria-labelledby={titleId}
       className="rounded-[var(--dp-radius-xl)] border border-[color:var(--dp-border)] bg-[color:var(--dp-bg-elevated)] px-5 py-[18px]"
     >
       <h2
-        id="activity-title"
+        id={titleId}
         className="m-0 mb-3.5 font-mono text-[11px] font-normal text-[color:var(--dp-text-dimmer)]"
       >
         {t("activity.header")}

@@ -1,4 +1,5 @@
 import type { SettingsSaveData } from "../../../shared/settingsSchema";
+import type { ActivityEntry } from "../utils/activityFeed";
 
 /** Answers are checked where they are used (see `shared/utils/ipc.ts`). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -25,8 +26,15 @@ type DebugUserPubSubEmitPayload = UserPubSubEventFields & {
 export type AppApi = {
   openExternal: (url: string) => Reply;
   auth: {
+    /** Resolves when the login is over; rejects with an `auth.login_*` code. */
     login: () => Reply;
+    /** Closes the Twitch window; `login()` then rejects as cancelled, a few seconds later. */
+    cancelLogin: () => Reply;
+    showLoginWindow: () => Reply;
+    /** The code of a running login, `null` once it is over. */
+    onLoginCode: (handler: (payload: unknown) => void) => Unsubscribe;
     revalidate: () => Reply;
+    /** The stored session, plus `pendingLogin` while a login runs. */
     session: () => Reply;
     /**
      * `forgetWebLogin` also signs the login window out of twitch.tv (explicit
@@ -50,6 +58,11 @@ export type AppApi = {
   stats: {
     get: () => Reply;
     reset: () => Reply;
+  };
+  /** The activity history (`src-tauri/src/app/activity.rs`). */
+  activity: {
+    list: () => Reply;
+    onEntry: (handler: (entry: ActivityEntry) => void) => Unsubscribe;
   };
   app: {
     windowControl: (

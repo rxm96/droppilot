@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppActions } from "./useAppActions";
 import { useAppBootstrap } from "./useAppBootstrap";
 import { useAuth } from "./useAuth";
-import { useDropClaimAlerts, useTargetDrops } from "@renderer/shared/hooks/inventory";
+import { useTargetDrops } from "@renderer/shared/hooks/inventory";
+import { translate } from "@renderer/shared/i18n";
 import { useWatchEngineSnapshot } from "@renderer/shared/hooks/watch";
 import { isGameInCooldown } from "@renderer/shared/hooks/watch/gameCooldowns";
-import { useActivityFeedWiring } from "./useActivityFeedWiring";
+import { reloadActivity } from "@renderer/shared/utils/activityFeed";
 import { useDebugSnapshot } from "./useDebugSnapshot";
 import { computeFallbackOrder, resolvePriorityGameNames } from "@renderer/shared/hooks/priority";
 import { buildFarmPlan } from "@renderer/shared/domain/farmPlan";
@@ -41,7 +42,7 @@ import { useInterval } from "@renderer/shared/hooks/useInterval";
 import type { ChannelEntry, FilterKey, View } from "@renderer/shared/types";
 
 export function useAppModel() {
-  const { auth, startLogin, logout, markExpired } = useAuth();
+  const { auth, startLogin, cancelLogin, showLoginWindow, logout, markExpired } = useAuth();
   const [filter, setFilter] = useState<FilterKey>("all");
   const [view, setViewState] = useState<View>("overview");
   const {
@@ -127,14 +128,19 @@ export function useAppModel() {
   }, []);
 
   const { stats, loadStats, resetStats } = useEngineStats(demoMode);
-  const { handleDropClaimed, handleTestAlert } = useDropClaimAlerts({ language });
+  // The real alerts come from Rust (`src-tauri/src/app/alerts.rs`); only the test one is sent here.
+  const handleTestAlert = useCallback(() => {
+    void window.appApi?.app?.notify?.({
+      title: translate(language, "alerts.title.test"),
+      body: translate(language, "alerts.body.test"),
+    });
+  }, [language]);
 
   const {
     inventory,
     inventoryItems,
     campaigns,
     inventoryRefreshing,
-    inventoryChanges,
     inventoryFetchedAt,
     progressAnchorByDropId,
     fetchInventory,
@@ -146,7 +152,6 @@ export function useAppModel() {
     isLinked: isLinkedOrDemo,
     allowUnlinkedBadgeEmotes: enableBadgesEmotes,
     allowUnlinkedGames,
-    onClaimed: handleDropClaimed,
   });
 
   // "idle" means both "not fetched yet" and "signed out"; the auth state and
@@ -207,23 +212,13 @@ export function useAppModel() {
     watchStartedAt,
   });
 
-  const {
-    channels,
-    channelDiff,
-    channelError,
-    channelsGame,
-    channelsLoading,
-    channelsRefreshing,
-    autoSwitch,
-  } = useEngineChannels();
+  const { channels, channelDiff, channelError, channelsGame, channelsLoading, channelsRefreshing } =
+    useEngineChannels();
 
-  useActivityFeedWiring({
-    autoSwitch,
-    inventoryChanges,
-    inventoryItems,
-    lastWatchError: watchStats.lastError,
-    watching,
-  });
+  // Sign-out clears the history in Rust; a new sign-in starts from what is stored.
+  useEffect(() => {
+    reloadActivity();
+  }, [isLinked]);
 
   const debugSnapshot = useDebugSnapshot({
     appVersion,
@@ -329,6 +324,19 @@ export function useAppModel() {
   // like the hero clock, so both show the same minute.
   const planActiveEtaMinute =
     watching && activeDropInfo?.eta != null ? Math.floor(activeDropInfo.eta / 60_000) : null;
+  // Games the engine skips when it picks the next one: stall cooldowns and the
+  // stall-stopped game.
+  const stallStoppedGame =
+    watchEngineState.suppressionReason === "stall-stop"
+      ? watchEngineState.suppressedTargetGame
+      : "";
+  const planHolds = useMemo(
+    () =>
+      stallStoppedGame
+        ? { ...stalledGameCooldownUntil, [stallStoppedGame]: Infinity }
+        : stalledGameCooldownUntil,
+    [stallStoppedGame, stalledGameCooldownUntil],
+  );
   const farmPlan = useMemo(
     () =>
       buildFarmPlan({
@@ -345,9 +353,11 @@ export function useAppModel() {
           : null,
         allowUpcoming: allowUnlinkedGames,
         now: nowMinute * 60_000,
+        holds: planHolds,
       }),
     [
       allowUnlinkedGames,
+      planHolds,
       displayTargetGame,
       fallbackOrder,
       nowMinute,
@@ -365,9 +375,13 @@ export function useAppModel() {
   const planActiveDrop = useMemo(
     () =>
       planActiveDropId !== null && planActiveEarnedMinute !== null
-        ? { id: planActiveDropId, earnedMinutes: planActiveEarnedMinute }
+        ? {
+            id: planActiveDropId,
+            earnedMinutes: planActiveEarnedMinute,
+            hasEta: planActiveEtaMinute !== null,
+          }
         : null,
-    [planActiveDropId, planActiveEarnedMinute],
+    [planActiveDropId, planActiveEarnedMinute, planActiveEtaMinute],
   );
   const planTable = buildPlanTable(farmPlan, {
     items: inventoryItems,
@@ -398,6 +412,8 @@ export function useAppModel() {
     auth,
     profile,
     startLogin,
+    cancelLogin,
+    showLoginWindow,
     logout,
     showDebug: debugEnabled,
     demoMode,

@@ -1,6 +1,7 @@
 import { buildDemoInventory, getDemoChannels } from "@renderer/shared/demoData";
 import { buildCampaignsFromInventory } from "@renderer/shared/domain/inventory/inventoryCampaigns";
 import type { ChannelEntry, WatchingState } from "@renderer/shared/types";
+import type { ActivityEntry } from "@renderer/shared/utils/activityFeed";
 import { EMPTY_SNAPSHOT, type EngineCommand, type EngineSnapshot } from "./engineStore";
 
 /**
@@ -66,6 +67,41 @@ export function buildDemoSnapshot(now: number, hold = false): EngineSnapshot {
     displayTargetGame: "",
     cooldowns: { [target]: now + 9 * MIN },
   };
+}
+
+const MINUTE_MS = 60_000;
+
+/** Sample activity history: one entry of each kind, the newest first. */
+export function buildDemoActivity(now: number): ActivityEntry[] {
+  const items = buildDemoInventory(now);
+  const game = items.find((i) => i.status === "progress")?.game ?? "Demo";
+  const claimed = items.find((i) => i.status === "claimed");
+  const [first, second] = getDemoChannels(game);
+  return [
+    {
+      id: 4,
+      at: now - 12 * MINUTE_MS,
+      kind: "drop-claimed",
+      title: claimed?.title ?? "Demo Drop",
+      game: claimed?.game ?? game,
+    },
+    {
+      id: 3,
+      at: now - 47 * MINUTE_MS,
+      kind: "auto-switch",
+      reason: "offline",
+      from: second?.displayName ?? null,
+      to: first?.displayName ?? "",
+    },
+    { id: 2, at: now - 95 * MINUTE_MS, kind: "new-drops", count: 3, games: [game] },
+    {
+      id: 1,
+      at: now - 180 * MINUTE_MS,
+      kind: "watch-error",
+      code: "watch.ping_failed",
+      message: "Watch ping failed",
+    },
+  ];
 }
 
 const watch = (s: EngineSnapshot, channel: ChannelEntry, now: number): EngineSnapshot => ({

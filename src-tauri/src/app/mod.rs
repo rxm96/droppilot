@@ -2,6 +2,7 @@
 //! the engine task, and answers the UI's commands (see `commands.rs`). The
 //! engine keeps running while the window is closed (tray).
 
+pub mod activity;
 pub mod alerts;
 pub mod autostart;
 pub mod commands;
@@ -13,6 +14,7 @@ pub mod updates;
 pub mod webhook;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
@@ -25,7 +27,7 @@ use crate::engine::effects::Notice;
 use crate::engine::runtime::{self, EngineHandle, LiveIo};
 use crate::engine::state::{AuthStatus, EngineSettings, EngineState};
 use crate::storage::{
-    JsonStore, SETTINGS_BACKUP_FILE, SETTINGS_FILE, STATS_BACKUP_FILE, STATS_FILE,
+    JsonStore, ACTIVITY_FILE, SETTINGS_BACKUP_FILE, SETTINGS_FILE, STATS_BACKUP_FILE, STATS_FILE,
 };
 use crate::twitch::client::TwitchClient;
 use crate::twitch::profile::ProfileEnv;
@@ -45,12 +47,19 @@ pub struct AppState {
     pub dir: PathBuf,
     pub settings: JsonStore,
     pub stats: JsonStore,
+    /// The activity history (`activity.rs`).
+    pub activity: JsonStore,
     pub sessions: SessionStore,
     pub service: Arc<TwitchService>,
     pub tracker: Arc<ChannelTracker>,
     pub pubsub: Arc<UserPubSub>,
     pub engine: EngineHandle,
     pub snapshot: Arc<Mutex<Value>>,
+    /// The code of a running login (`login::PendingCode`), for a window opened meanwhile.
+    pub login_code: Mutex<Option<login::LoginCode>>,
+    /// Bumped by every login start and every cancel; a login whose number is
+    /// stale by the time its code arrives gives up.
+    pub login_generation: AtomicU64,
 }
 
 pub fn now_ms() -> i64 {
@@ -125,12 +134,15 @@ pub fn start(app: AppHandle, dir: &Path) -> AppState {
         dir: dir.to_path_buf(),
         settings,
         stats,
+        activity: JsonStore::new(dir, ACTIVITY_FILE, None),
         sessions,
         service,
         tracker,
         pubsub,
         engine,
         snapshot: snapshot.clone(),
+        login_code: Mutex::new(None),
+        login_generation: AtomicU64::new(0),
     };
 
     let handle = app.clone();
@@ -161,6 +173,14 @@ pub fn start(app: AppHandle, dir: &Path) -> AppState {
             }
             for notice in &update.notices {
                 handle_notice(&handle, notice).await;
+            }
+            let events: Vec<_> = update
+                .notices
+                .iter()
+                .filter_map(activity::event_of)
+                .collect();
+            if !events.is_empty() {
+                record_activity(&handle, events);
             }
         }
     });
@@ -241,9 +261,37 @@ async fn handle_notice(app: &AppHandle, notice: &Notice) {
     }
 }
 
+/// Adds the events to the history and tells the window about each new entry.
+/// The file write runs off the async workers.
+fn record_activity(app: &AppHandle, events: Vec<activity::Event>) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let state = app.state::<AppState>();
+        let mut added = Vec::new();
+        let _ = state.activity.mutate(|stored| {
+            // Signed out (sign_out clears the session first): record nothing,
+            // so the next account does not see this one's events.
+            state.sessions.load()?;
+            let mut list = activity::parse(stored.as_ref());
+            let now = now_ms();
+            added = events
+                .into_iter()
+                .filter_map(|event| activity::push(&mut list, event, now))
+                .collect();
+            serde_json::to_value(&list).ok()
+        });
+        for entry in &added {
+            let _ = app.emit(activity::ACTIVITY_EVENT, entry);
+        }
+    });
+}
+
 /// Forgets the Twitch session (logout, or a session Twitch no longer accepts).
 pub fn sign_out(state: &AppState) {
     let _ = state.sessions.clear();
+    // Another account must not see this one's history.
+    let _ = state.activity.clear();
     state.service.reset_user_state();
     state.pubsub.notify_session_changed();
     state.engine.send(Command::SetAuth(AuthStatus::Unknown));

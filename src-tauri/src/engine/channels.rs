@@ -387,11 +387,13 @@ pub fn channels_after_fetch_failure(
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SwitchReason {
     Priority,
     Offline,
+    /// Stall recovery moved on: the channel credited no minutes or could not earn the drop.
+    Recovery,
 }
 
 #[derive(Debug, Clone, PartialEq)]

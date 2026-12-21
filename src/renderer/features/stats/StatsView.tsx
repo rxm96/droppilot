@@ -9,6 +9,8 @@ import { KpiCards, KpiCardsSkeleton } from "./KpiCards";
 import { WatchTimeTrend, WatchTimeTrendSkeleton } from "./WatchTimeTrend";
 import { TopGamesPanel } from "./TopGamesPanel";
 import { ActivityHeatmap } from "./ActivityHeatmap";
+import { ActivityPanel } from "@renderer/features/overview/ActivityPanel";
+import { MAX_ACTIVITY } from "@renderer/shared/utils/activityFeed";
 import { computeStreaks, hasNoWatchTime } from "./statsDerive";
 
 export type StatsViewProps = {
@@ -87,6 +89,7 @@ export function StatsView({ stats, onRetry }: StatsViewProps) {
         <WatchTimeTrend daily={data.daily} empty={hasNoWatchTime(data)} />
         <TopGamesPanel claimsByGame={data.claimsByGame} />
         <ActivityHeatmap daily={data.daily} />
+        <ActivityPanel maxItems={MAX_ACTIVITY} />
       </div>
     </div>
   );

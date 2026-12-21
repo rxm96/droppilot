@@ -26,8 +26,16 @@ export const RENDERER_ERROR_CODES = {
   STATS_RESET_FAILED: "stats.reset_failed",
 } as const;
 
+/** Why a login failed; the only values `auth_login` rejects with. */
+export const AUTH_ERROR_CODES = {
+  LOGIN_CANCELLED: "auth.login_cancelled",
+  LOGIN_TIMED_OUT: "auth.login_timed_out",
+  LOGIN_FAILED: "auth.login_failed",
+} as const;
+
 export const APP_ERROR_CODES = {
   ...TWITCH_ERROR_CODES,
+  ...AUTH_ERROR_CODES,
   ...RENDERER_ERROR_CODES,
 } as const;
 

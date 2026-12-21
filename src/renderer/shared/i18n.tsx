@@ -104,7 +104,7 @@ export const translations: Translations = {
     "overview.engine.lastError": "last error",
     "overview.engine.why": "why",
     "overview.plan.header": "Plan · today",
-    "overview.plan.doneBy": "all done by",
+    "overview.plan.doneBy": "all done at the earliest by",
     "overview.plan.reorder": "reorder games",
     "overview.plan.empty": "Nothing to plan. Add games with drops to your games list.",
     "overview.plan.signedOut": "Sign in to see your plan here.",
@@ -116,9 +116,12 @@ export const translations: Translations = {
     "overview.plan.note.endsSoon": "campaign ends in {time}, fits",
     "overview.plan.switchRanked": "→ switch to {game} · next in your games list",
     "overview.plan.switchUnranked": "→ switch to {game} · has drops, not in your list",
+    "overview.plan.earliest": "earliest",
+    "overview.plan.in": "after {time} of watching",
     "overview.plan.more": "+{count} more drops in the drops view",
     "dropStatus.watching": "● watching",
-    "dropStatus.next": "next",
+    "dropStatus.together": "at the same time",
+    "dropStatus.next": "after that",
     "dropStatus.queued": "queued",
     "dropStatus.needsLink": "needs link",
     "dropStatus.claim": "ready to claim",
@@ -142,6 +145,17 @@ export const translations: Translations = {
     "session.login": "signing in…",
     "session.expired.title": "Session expired — engine paused.",
     "session.expired.relogin": "sign in again",
+    "login.kicker": "● signing in",
+    "login.title": "Sign in to Twitch",
+    "login.opening": "opening the Twitch window…",
+    "login.copy": "copy code",
+    "login.copied": "copied",
+    "login.validUntil": "valid until {clock}",
+    "login.step1": "Sign in to Twitch in the window that opened.",
+    "login.step2": "Twitch then shows this code. Check it and confirm.",
+    "login.step3": "DropPilot carries on by itself.",
+    "login.show": "show Twitch window",
+    "login.cancel": "cancel",
 
     "settings.language": "Language",
 
@@ -548,6 +562,7 @@ export const translations: Translations = {
     "error.unknown": "Unexpected error",
     "error.auth.login_cancelled": "Login was cancelled",
     "error.auth.login_failed": "Login failed",
+    "error.auth.login_timed_out": "The login code expired. Please sign in again.",
     "error.gql.failed": "Twitch API error",
     "error.spade.fetch_failed": "Failed to load stream page",
     "error.spade.url_missing": "Watch tracking endpoint not found",
@@ -583,20 +598,21 @@ export const translations: Translations = {
     "hero.stat.noActiveDrop": "no active drop",
     "hero.button.claiming": "claiming…",
     "hero.claim.retryIn": "retry in {time}",
+    "hero.claim.claimed": "Claimed: {title}",
 
     // activity.* — Overview activity feed (Phase 18)
     "activity.header": "Activity",
-    "activity.empty": "No events since this window opened.",
-    "activity.emptyHint": "The autopilot keeps working in the tray while the window is closed.",
+    "activity.empty": "Nothing has happened yet.",
+    "activity.emptyHint":
+      "Claims, switches, new drops and errors show up here, also those from while the window was closed.",
     "activity.event.dropClaimed": "Claimed",
     "activity.event.autoSwitch": "Switched: {from} → {to}",
     "activity.event.autoSwitch.reason.offline": "previous stream went offline",
     "activity.event.autoSwitch.reason.priority": "higher-priority game live",
+    "activity.event.autoSwitch.reason.recovery": "previous stream earned no drop minutes",
     "activity.event.newDrops.one": "{count} new drop available",
     "activity.event.newDrops.other": "{count} new drops available",
-    "activity.event.watchError": "Watch error",
     "activity.event.watchErrorWithMessage": "Watch error: {message}",
-    "activity.event.watchStarted": "Started watching",
 
     "drops.title": "Drops",
     "drops.count.one": "{count} drop",
@@ -649,7 +665,9 @@ export const translations: Translations = {
     "drops.details.why.endsFirst":
       "The campaign ends before this drop can finish, so DropPilot will probably not get it.",
     "drops.details.why.shared":
-      "Twitch counts watched minutes for every drop of a game at once, so this one fills up while {game} is farmed.",
+      "Twitch counts watched minutes for the open drops of one campaign at once, so this one fills up while {game} is farmed.",
+    "drops.details.why.notCredited":
+      "Twitch counts the minutes only for the open drops of the watched campaign, so this one does not fill up yet.",
     "drops.details.why.later":
       "DropPilot gets to {game} later in the plan and farms this drop then. It should be ready around {clock}.",
     "drops.details.why.waitingClaim":
@@ -828,7 +846,7 @@ export const translations: Translations = {
     "overview.engine.lastError": "letzter Fehler",
     "overview.engine.why": "warum",
     "overview.plan.header": "Plan · heute",
-    "overview.plan.doneBy": "alles fertig um",
+    "overview.plan.doneBy": "frühestens fertig um",
     "overview.plan.reorder": "Games sortieren",
     "overview.plan.empty": "Nichts zu planen. Füge Games mit Drops zu deiner Liste hinzu.",
     "overview.plan.signedOut": "Melde dich an, dann siehst du hier deinen Plan.",
@@ -840,9 +858,12 @@ export const translations: Translations = {
     "overview.plan.note.endsSoon": "Kampagne endet in {time}, passt",
     "overview.plan.switchRanked": "→ Wechsel zu {game} · nächstes in deiner Liste",
     "overview.plan.switchUnranked": "→ Wechsel zu {game} · hat Drops, nicht in deiner Liste",
+    "overview.plan.earliest": "frühestens",
+    "overview.plan.in": "nach {time} Schauen",
     "overview.plan.more": "+{count} weitere Drops in der Drops-Ansicht",
     "dropStatus.watching": "● schaut",
-    "dropStatus.next": "als Nächstes",
+    "dropStatus.together": "gleichzeitig",
+    "dropStatus.next": "danach",
     "dropStatus.queued": "wartet",
     "dropStatus.needsLink": "Verknüpfung nötig",
     "dropStatus.claim": "bereit zum Einlösen",
@@ -866,6 +887,17 @@ export const translations: Translations = {
     "session.login": "melde an…",
     "session.expired.title": "Sitzung abgelaufen — Engine pausiert.",
     "session.expired.relogin": "neu anmelden",
+    "login.kicker": "● Anmeldung läuft",
+    "login.title": "Bei Twitch anmelden",
+    "login.opening": "Twitch-Fenster öffnet sich…",
+    "login.copy": "Code kopieren",
+    "login.copied": "kopiert",
+    "login.validUntil": "gültig bis {clock} Uhr",
+    "login.step1": "Melde dich im geöffneten Fenster bei Twitch an.",
+    "login.step2": "Danach zeigt Twitch diesen Code. Prüfe ihn und bestätige.",
+    "login.step3": "DropPilot macht dann von selbst weiter.",
+    "login.show": "Twitch-Fenster zeigen",
+    "login.cancel": "abbrechen",
 
     "settings.language": "Sprache",
 
@@ -1269,6 +1301,7 @@ export const translations: Translations = {
     "error.unknown": "Unerwarteter Fehler",
     "error.auth.login_cancelled": "Login wurde abgebrochen",
     "error.auth.login_failed": "Login fehlgeschlagen",
+    "error.auth.login_timed_out": "Der Login-Code ist abgelaufen. Bitte melde dich erneut an.",
     "error.gql.failed": "Twitch-API-Fehler",
     "error.spade.fetch_failed": "Streamer-Seite konnte nicht geladen werden",
     "error.spade.url_missing": "Watch-Tracking-Endpunkt nicht gefunden",
@@ -1305,20 +1338,21 @@ export const translations: Translations = {
     "hero.stat.noActiveDrop": "kein aktiver Drop",
     "hero.button.claiming": "löst ein…",
     "hero.claim.retryIn": "neuer Versuch in {time}",
+    "hero.claim.claimed": "Eingelöst: {title}",
 
     // activity.* — Overview activity feed (Phase 18)
     "activity.header": "Aktivität",
-    "activity.empty": "Seit dem Öffnen des Fensters keine Ereignisse.",
-    "activity.emptyHint": "Im Tray arbeitet der Autopilot weiter, auch wenn das Fenster zu ist.",
+    "activity.empty": "Noch nichts passiert.",
+    "activity.emptyHint":
+      "Hier stehen Einlösungen, Wechsel, neue Drops und Fehler, auch die aus der Zeit, in der das Fenster zu war.",
     "activity.event.dropClaimed": "Eingelöst:",
     "activity.event.autoSwitch": "Gewechselt: {from} → {to}",
     "activity.event.autoSwitch.reason.offline": "Vorheriger Stream offline",
     "activity.event.autoSwitch.reason.priority": "Höher priorisiertes Spiel live",
+    "activity.event.autoSwitch.reason.recovery": "Vorheriger Stream brachte keine Drop-Minuten",
     "activity.event.newDrops.one": "{count} neuer Drop verfügbar",
     "activity.event.newDrops.other": "{count} neue Drops verfügbar",
-    "activity.event.watchError": "Watch-Fehler",
     "activity.event.watchErrorWithMessage": "Watch-Fehler: {message}",
-    "activity.event.watchStarted": "Schaut jetzt:",
 
     "drops.title": "Drops",
     "drops.count.one": "{count} Drop",
@@ -1371,7 +1405,9 @@ export const translations: Translations = {
     "drops.details.why.endsFirst":
       "Die Kampagne endet, bevor dieser Drop fertig wird. DropPilot bekommt ihn also wahrscheinlich nicht.",
     "drops.details.why.shared":
-      "Twitch zählt geschaute Minuten für alle Drops eines Games gleichzeitig. Dieser füllt sich also, während {game} gefarmt wird.",
+      "Twitch zählt geschaute Minuten für die offenen Drops einer Kampagne gleichzeitig. Dieser füllt sich also, während {game} gefarmt wird.",
+    "drops.details.why.notCredited":
+      "Twitch zählt die Minuten nur für die offenen Drops der geschauten Kampagne. Dieser füllt sich also noch nicht.",
     "drops.details.why.later":
       "DropPilot kommt später im Plan zu {game} und farmt diesen Drop dann. Er sollte gegen {clock} fertig sein.",
     "drops.details.why.waitingClaim":

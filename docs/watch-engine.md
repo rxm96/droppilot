@@ -204,6 +204,9 @@ The engine writes its decisions to `logs/engine.log` in the data folder
 - `channels: auto-switch`
 - `watch-engine: retarget`
 
+A channel switch made by stall recovery is reported as an auto-switch with reason `recovery`
+(alert, activity history and snapshot). That is display only: no rule reads it.
+
 ## Tests
 
 `cargo test` in `src-tauri/`. The rules are tested next to their code; `runtime.rs` runs the

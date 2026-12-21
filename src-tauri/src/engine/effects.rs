@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use super::channels::{
     allowlist_key, build_channel_diff, compute_auto_switch, is_fresh_cache,
     is_manual_priority_override_active, pick_auto_select_channel, prioritize_channels_by_allowlist,
-    should_auto_select_channel, AutoSwitch, MANUAL_PRIORITY_OVERRIDE_MS,
+    should_auto_select_channel, AutoSwitch, SwitchReason, MANUAL_PRIORITY_OVERRIDE_MS,
 };
 use super::policy::{
     is_game_in_cooldown, rotate_to_next_priority_target, upsert_cooldown, GameCooldownMap,
@@ -683,7 +683,25 @@ fn run_stall_actions(s: &mut EngineState, actions: Vec<StallAction>, now: i64, o
     for action in actions {
         match action {
             StallAction::Log { message, data } => out.log(message, data),
-            StallAction::SwitchChannel(c) => set_watching_from_channel(s, &c, now),
+            StallAction::SwitchChannel(c) => {
+                let from = s.watching.as_ref().map(|w| ChannelRef {
+                    id: w.id.clone(),
+                    name: w.name.clone(),
+                });
+                set_watching_from_channel(s, &c, now);
+                // Told like an auto-switch, so the history shows recovery moves too.
+                if from.as_ref().is_some_and(|f| f.id != c.id) {
+                    s.channels.auto_switch = Some(AutoSwitchInfo {
+                        at: now,
+                        reason: SwitchReason::Recovery,
+                        from,
+                        to: ChannelRef {
+                            id: c.id.clone(),
+                            name: c.display_name.clone(),
+                        },
+                    });
+                }
+            }
             StallAction::SetCooldown {
                 game, duration_ms, ..
             } => set_cooldown(s, &game, duration_ms, now),
@@ -735,6 +753,23 @@ mod tests {
             viewers: 10,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_recovery_channel_switch_is_told_like_an_auto_switch() {
+        let mut s = EngineState::new(EngineSettings::default());
+        let switch = |s: &mut EngineState, c: &ChannelInfo, now: i64| {
+            let action = StallAction::SwitchChannel(Box::new(c.clone()));
+            run_stall_actions(s, vec![action], now, &mut Settled::default());
+        };
+        // Not watching before: a start, not a switch.
+        switch(&mut s, &channel("a", "G"), 1);
+        assert_eq!(s.channels.auto_switch, None);
+        switch(&mut s, &channel("b", "G"), 2);
+        let info = s.channels.auto_switch.clone().expect("switch is told");
+        assert_eq!((info.at, info.reason), (2, SwitchReason::Recovery));
+        assert_eq!(info.from.map(|f| f.name), Some("A".to_string()));
+        assert_eq!(info.to.name, "B");
     }
 
     fn engine(items: Vec<InventoryItem>, priority: &[&str]) -> EngineState {
