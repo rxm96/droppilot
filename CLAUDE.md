@@ -21,6 +21,8 @@ npm run format:check   # prettier --check (this DOES gate CI)
 npm run typecheck      # tsc on src/
 ```
 
+`.claude/settings.json` allows the check commands above without a prompt and runs Prettier on every file Claude writes or edits (`.claude/hooks/format.mjs`).
+
 Release notes live in `CHANGELOG.md` (Keep a Changelog, English only). **Every user-facing change adds a short line under `## [Unreleased]` in the same PR**, written for users (what they notice, not how the code changed) and in plain text (no bold, code or links; the app shows the lines as they are), under `### Added` / `### Changed` / `### Fixed` / `### Removed`.
 
 Releases: `npm run release:patch` (also `:minor`, `:major`, and prerelease `:rc:start` / `:rc:major` / `:rc` / `:test`) runs `scripts/changelog/release.mjs`.

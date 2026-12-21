@@ -6,8 +6,8 @@ of the codebase, see [`CLAUDE.md`](CLAUDE.md).
 
 ## Prerequisites
 
-- **Node 24** (what CI uses) and npm (the repo ships a `package-lock.json`).
-- [Rust](https://rustup.rs) (stable) and the
+- **Node 24** (what CI uses, pinned in `.nvmrc`) and npm (the repo ships a `package-lock.json`).
+- [Rust](https://rustup.rs) (stable; `src-tauri/rust-toolchain.toml` adds clippy and rustfmt) and the
   [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ## Setup & dev loop
