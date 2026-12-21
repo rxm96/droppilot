@@ -105,6 +105,13 @@ pub fn stats_reset(state: State<'_, AppState>) -> Result<Value, String> {
     Ok(next)
 }
 
+// --- activity ---------------------------------------------------------------
+
+#[tauri::command]
+pub fn activity_list(state: State<'_, AppState>) -> Vec<super::activity::Entry> {
+    super::activity::parse(state.activity.load().as_ref())
+}
+
 // --- auth -------------------------------------------------------------------
 
 #[tauri::command]

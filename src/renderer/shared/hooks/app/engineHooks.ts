@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { deriveInventoryChanges } from "@renderer/shared/domain/inventory";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getCategory } from "@renderer/shared/utils";
 import {
   onEngineNotice,
@@ -15,8 +14,6 @@ import { useStats } from "./useStats";
  * intents into engine commands.
  */
 
-const EMPTY_CHANGES = { added: new Set<string>(), updated: new Set<string>() };
-
 /** Items of an inventory state (ready, or an error that kept the last items). */
 export function inventoryItemsOf(snapshotInventory: {
   status: string;
@@ -31,14 +28,12 @@ type InventoryOptions = {
   isLinked: boolean;
   allowUnlinkedBadgeEmotes: boolean;
   allowUnlinkedGames: boolean;
-  onClaimed?: (drop: { title: string; game: string }) => void;
 };
 
 export function useEngineInventory({
   isLinked,
   allowUnlinkedBadgeEmotes,
   allowUnlinkedGames,
-  onClaimed,
 }: InventoryOptions) {
   const snap = useEngineSnapshot();
   const inventory = snap.inventory;
@@ -47,27 +42,14 @@ export function useEngineInventory({
     [inventory],
   );
 
-  // New/updated drops flash briefly after a fetch.
-  const prevItemsRef = useRef<InventoryItem[]>(inventoryItems);
-  const [inventoryChanges, setInventoryChanges] = useState(EMPTY_CHANGES);
-  useEffect(() => {
-    const prev = prevItemsRef.current;
-    prevItemsRef.current = inventoryItems;
-    if (prev === inventoryItems || prev.length === 0) return;
-    setInventoryChanges(deriveInventoryChanges(prev, inventoryItems));
-    const timer = window.setTimeout(() => setInventoryChanges(EMPTY_CHANGES), 1400);
-    return () => window.clearTimeout(timer);
-  }, [inventoryItems]);
-
-  // Claims happen in Rust; the window shows the banner and the alert.
+  // Claims happen in Rust; the window shows the banner.
   const [claimStatus, setClaimStatus] = useState<ClaimStatus | null>(null);
   useEffect(
     () =>
       onEngineNotice((notice) => {
         if (notice.kind === "claim-status") setClaimStatus(notice.status);
-        if (notice.kind === "drop-claimed") onClaimed?.({ title: notice.title, game: notice.game });
       }),
-    [onClaimed],
+    [],
   );
 
   const withCategories = useMemo(
@@ -88,7 +70,6 @@ export function useEngineInventory({
     inventoryItems,
     campaigns: snap.campaigns,
     inventoryRefreshing: snap.inventoryRefreshing,
-    inventoryChanges,
     inventoryFetchedAt: snap.inventoryFetchedAt,
     fetchInventory,
     progressAnchorByDropId: snap.progressAnchorByDropId,
@@ -148,7 +129,6 @@ export function useEngineChannels() {
       channelsGame: channels.game,
       channelsLoading: channels.loading,
       channelsRefreshing: channels.refreshing,
-      autoSwitch: channels.autoSwitch,
     }),
     [channels],
   );

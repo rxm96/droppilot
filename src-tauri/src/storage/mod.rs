@@ -23,6 +23,7 @@ pub const SETTINGS_BACKUP_FILE: &str = "settings.bak.json";
 pub const SESSION_FILE: &str = "session.json";
 pub const STATS_FILE: &str = "stats.json";
 pub const STATS_BACKUP_FILE: &str = "stats.bak.json";
+pub const ACTIVITY_FILE: &str = "activity.json";
 
 /// Result of reading one persisted JSON file (port of `RawJsonRead`).
 #[derive(Debug, PartialEq)]

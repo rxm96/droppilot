@@ -583,17 +583,17 @@ export const translations: Translations = {
 
     // activity.* — Overview activity feed (Phase 18)
     "activity.header": "activity",
-    "activity.empty": "No events since this window opened.",
-    "activity.emptyHint": "The autopilot keeps working in the tray while the window is closed.",
+    "activity.empty": "Nothing has happened yet.",
+    "activity.emptyHint":
+      "Claims, switches, new drops and errors show up here, also those from while the window was closed.",
     "activity.event.dropClaimed": "Claimed",
     "activity.event.autoSwitch": "Switched: {from} → {to}",
     "activity.event.autoSwitch.reason.offline": "previous stream went offline",
     "activity.event.autoSwitch.reason.priority": "higher-priority game live",
+    "activity.event.autoSwitch.reason.recovery": "no progress on the previous stream",
     "activity.event.newDrops.one": "{count} new drop available",
     "activity.event.newDrops.other": "{count} new drops available",
-    "activity.event.watchError": "Watch error",
     "activity.event.watchErrorWithMessage": "Watch error: {message}",
-    "activity.event.watchStarted": "Started watching",
 
     // engine.* — new namespace, EnginePanel (Overview)
     "engine.header": "engine",
@@ -1304,17 +1304,17 @@ export const translations: Translations = {
 
     // activity.* — Overview activity feed (Phase 18)
     "activity.header": "Aktivität",
-    "activity.empty": "Seit dem Öffnen des Fensters keine Ereignisse.",
-    "activity.emptyHint": "Im Tray arbeitet der Autopilot weiter, auch wenn das Fenster zu ist.",
+    "activity.empty": "Noch nichts passiert.",
+    "activity.emptyHint":
+      "Hier stehen Einlösungen, Wechsel, neue Drops und Fehler, auch die aus der Zeit, in der das Fenster zu war.",
     "activity.event.dropClaimed": "Eingesammelt:",
     "activity.event.autoSwitch": "Gewechselt: {from} → {to}",
     "activity.event.autoSwitch.reason.offline": "Vorheriger Stream offline",
     "activity.event.autoSwitch.reason.priority": "Höher priorisiertes Spiel live",
+    "activity.event.autoSwitch.reason.recovery": "Kein Fortschritt auf dem vorherigen Stream",
     "activity.event.newDrops.one": "{count} neuer Drop verfügbar",
     "activity.event.newDrops.other": "{count} neue Drops verfügbar",
-    "activity.event.watchError": "Watch-Fehler",
     "activity.event.watchErrorWithMessage": "Watch-Fehler: {message}",
-    "activity.event.watchStarted": "Schaut jetzt:",
 
     // engine.* — new namespace, EnginePanel (Overview)
     "engine.header": "engine",

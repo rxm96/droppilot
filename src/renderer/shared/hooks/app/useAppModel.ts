@@ -5,7 +5,7 @@ import { useAuth } from "./useAuth";
 import { useDropClaimAlerts, useTargetDrops } from "@renderer/shared/hooks/inventory";
 import { useWatchEngineSnapshot } from "@renderer/shared/hooks/watch";
 import { isGameInCooldown } from "@renderer/shared/hooks/watch/gameCooldowns";
-import { useActivityFeedWiring } from "./useActivityFeedWiring";
+import { reloadActivity } from "@renderer/shared/utils/activityFeed";
 import { useDebugSnapshot } from "./useDebugSnapshot";
 import { computeFallbackOrder, resolvePriorityGameNames } from "@renderer/shared/hooks/priority";
 import { buildFarmPlan } from "@renderer/shared/domain/farmPlan";
@@ -127,14 +127,13 @@ export function useAppModel() {
   }, []);
 
   const { stats, loadStats, resetStats } = useEngineStats(demoMode);
-  const { handleDropClaimed, handleTestAlert } = useDropClaimAlerts({ language });
+  const { handleTestAlert } = useDropClaimAlerts({ language });
 
   const {
     inventory,
     inventoryItems,
     campaigns,
     inventoryRefreshing,
-    inventoryChanges,
     inventoryFetchedAt,
     progressAnchorByDropId,
     fetchInventory,
@@ -146,7 +145,6 @@ export function useAppModel() {
     isLinked: isLinkedOrDemo,
     allowUnlinkedBadgeEmotes: enableBadgesEmotes,
     allowUnlinkedGames,
-    onClaimed: handleDropClaimed,
   });
 
   // "idle" means both "not fetched yet" and "signed out"; the auth state and
@@ -207,24 +205,13 @@ export function useAppModel() {
     watchStartedAt,
   });
 
-  const {
-    channels,
-    channelDiff,
-    channelError,
-    channelsGame,
-    channelsLoading,
-    channelsRefreshing,
-    autoSwitch,
-  } = useEngineChannels();
+  const { channels, channelDiff, channelError, channelsGame, channelsLoading, channelsRefreshing } =
+    useEngineChannels();
 
-  useActivityFeedWiring({
-    autoSwitch,
-    inventoryChanges,
-    inventoryItems,
-    lastWatchError: watchStats.lastError,
-    watching,
-    ready: snapshotReceived,
-  });
+  // Sign-out clears the history in Rust; a new sign-in starts from what is stored.
+  useEffect(() => {
+    reloadActivity();
+  }, [isLinked]);
 
   const debugSnapshot = useDebugSnapshot({
     appVersion,

@@ -5,6 +5,7 @@
 
 use std::collections::HashSet;
 
+use super::channels::SwitchReason;
 use super::state::{Derived, EngineState};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -24,6 +25,7 @@ pub enum Alert {
     },
     AutoSwitch {
         at: i64,
+        reason: SwitchReason,
         from: Option<String>,
         to: String,
     },
@@ -107,6 +109,7 @@ impl AlertTracker {
         }
         Some(Alert::AutoSwitch {
             at: info.at,
+            reason: info.reason,
             from: info.from.as_ref().map(|c| c.name.clone()),
             to: info.to.name.clone(),
         })
@@ -135,7 +138,6 @@ impl AlertTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::channels::SwitchReason;
     use crate::engine::inventory::InventoryState;
     use crate::engine::rules::test_support::raw_item;
     use crate::engine::stall::ActiveDropInfo;
@@ -220,6 +222,7 @@ mod tests {
         });
         let expected = Alert::AutoSwitch {
             at: 5,
+            reason: SwitchReason::Offline,
             from: Some("Old".into()),
             to: "New".into(),
         };

@@ -12,6 +12,12 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+### Added
+
+- The activity list keeps the last 50 events, also those from while the window was closed: claimed
+  drops, stream switches with their reason, new drops and watch errors. The overview shows the
+  newest 5, the Stats page all of them. Signing out clears the list.
+
 ### Fixed
 
 - Opening the window no longer adds a false "Started watching" line to the activity feed.

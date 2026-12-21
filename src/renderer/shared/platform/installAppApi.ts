@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { startEngineStore, startLocalEngineStore } from "./engineStore";
-import { applyDemoCommand, buildDemoSnapshot } from "./demoEngine";
+import { applyDemoCommand, buildDemoActivity, buildDemoSnapshot } from "./demoEngine";
+import { startActivityFeed, startLocalActivityFeed } from "../utils/activityFeed";
 import { createAppApi, type InvokeFn, type ListenFn } from "./appApi";
 
 const invokeFn: InvokeFn = (command, args) => invoke(command, args);
@@ -22,7 +23,9 @@ export function connectEngine(demo: boolean): void {
     startLocalEngineStore(buildDemoSnapshot(Date.now()), (snapshot, command) =>
       applyDemoCommand(snapshot, command, Date.now()),
     );
+    startLocalActivityFeed(buildDemoActivity(Date.now()));
   } else {
     startEngineStore(invokeFn, listenFn);
+    startActivityFeed(window.appApi.activity);
   }
 }

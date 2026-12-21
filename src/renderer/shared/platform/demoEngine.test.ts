@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyDemoCommand, buildDemoSnapshot } from "./demoEngine";
+import { applyDemoCommand, buildDemoActivity, buildDemoSnapshot } from "./demoEngine";
 
 const NOW = Date.UTC(2026, 11, 18, 12);
 
@@ -43,5 +43,14 @@ describe("applyDemoCommand", () => {
   it("ignores commands that need Twitch", () => {
     expect(applyDemoCommand(start, { type: "refreshInventory" }, NOW)).toBe(start);
     expect(applyDemoCommand(start, { type: "claimNow" }, NOW)).toBe(start);
+  });
+});
+
+describe("buildDemoActivity", () => {
+  it("has one entry of each kind, newest first, all in the past", () => {
+    const list = buildDemoActivity(NOW);
+    expect(new Set(list.map((e) => e.kind)).size).toBe(4);
+    expect(list.every((e) => e.at < NOW)).toBe(true);
+    expect(list.map((e) => e.id)).toEqual([...list.map((e) => e.id)].sort((a, b) => b - a));
   });
 });
