@@ -28,12 +28,9 @@ export const translations: Translations = {
     "overview.hero.kicker.nothingToFarm": "○ nothing to farm",
     "overview.hero.kicker.starting": "○ starting",
     "overview.hero.kicker.hold": "○ on hold",
-    "overview.hold.stallStop":
-      "DropPilot left {game} because no minutes counted; it tries again in {time}.",
     "overview.hold.cooldown":
-      "{game} counted no minutes recently; DropPilot tries it again in {time}.",
+      "No stream of {game} is earning drop minutes right now; DropPilot tries again in {time}.",
     "overview.hold.manualStop": "You stopped watching {game}; DropPilot picks it again in {time}.",
-    "overview.hold.next": "DropPilot tries {game} again in {time}.",
     "overview.hold.minutes": "{min} min",
     "overview.hold.soon": "a moment",
     "overview.hero.loadingSr": "Loading your drops from Twitch…",
@@ -189,14 +186,14 @@ export const translations: Translations = {
     "control.watchEngineDecision.idleNoWatchableDrops": "Target has no watchable drop right now",
     "control.watchEngineWhy.noTarget": "No game target is currently selected.",
     "control.watchEngineWhy.suppressed":
-      "This game recently stalled and is temporarily hidden to prevent bounce loops.",
+      "No stream of this game is earning drop minutes right now, so DropPilot skips it for a short while.",
     "control.watchEngineWhy.suppressedManualStop": "You manually stopped watching for this target.",
     "control.watchEngineWhy.cooldown":
-      "This game is in cooldown after repeated no-progress checks.",
+      "No stream of this game is earning drop minutes right now, so DropPilot waits before it tries the game again.",
     "control.watchEngineWhy.watchingProgress":
       "The active drop is still receiving confirmed progress minutes.",
     "control.watchEngineWhy.watchingRecover":
-      "No progress was confirmed for too long, so recovery is currently running.",
+      "No progress was confirmed for too long, so DropPilot is trying to fix it.",
     "control.watchEngineWhy.watchingNoFarmable":
       "The current stream is live, but none of your open drops can progress on it.",
     "control.watchEngineWhy.watchingNoWatchable":
@@ -211,23 +208,23 @@ export const translations: Translations = {
       "This target currently has no drop that can make progress by watching.",
     "control.watchEngineNext.noTarget": "Select a target game from the list.",
     "control.watchEngineNext.suppressed":
-      "The engine will use other priority games until suppression/hold expires.",
+      "Meanwhile DropPilot farms the next game on your priority list.",
     "control.watchEngineNext.suppressedManualStop":
       "Press Resume to continue with your last stream.",
     "control.watchEngineNext.cooldown":
-      "After cooldown expires, this game can be selected again automatically.",
+      "When the wait is over, DropPilot picks the game again by itself.",
     "control.watchEngineNext.watchingProgress":
-      "Keep watching; no retarget is needed while progress continues.",
+      "Keep watching; nothing needs to change while minutes are counting.",
     "control.watchEngineNext.watchingRecover":
-      "The engine rotates channels and refreshes state; if recovery budget is exhausted it retargets.",
+      "DropPilot tries other channels; if none helps, it moves on to the next game.",
     "control.watchEngineNext.watchingNoFarmable":
-      "The engine will try another eligible channel, then retarget if needed.",
+      "DropPilot tries another eligible channel, then the next game if needed.",
     "control.watchEngineNext.watchingNoWatchable":
-      "The engine will switch to another priority game when recovery conditions are met.",
+      "When nothing here can progress, DropPilot moves on to the next game on your priority list.",
     "control.watchEngineNext.idleLoadingChannels":
       "Wait for refresh completion; then auto-select can start watching.",
     "control.watchEngineNext.idleNoChannels":
-      "The engine will retarget to the next priority game after stall handling.",
+      "If no channel goes live, DropPilot moves on to the next game on your priority list.",
     "control.watchEngineNext.idleReady": "Auto-select can pick one of the eligible live channels.",
     "control.watchEngineNext.idleNoWatchableDrops":
       "The engine waits for inventory/channel changes or moves to another target.",
@@ -601,8 +598,6 @@ export const translations: Translations = {
     "activity.event.watchErrorWithMessage": "Watch error: {message}",
     "activity.event.watchStarted": "Started watching",
 
-    // engine.* — new namespace, EnginePanel (Overview)
-
     "drops.title": "Drops",
     "drops.count.one": "{count} drop",
     "drops.count.other": "{count} drops",
@@ -753,12 +748,9 @@ export const translations: Translations = {
     "overview.hero.kicker.nothingToFarm": "○ nichts zu farmen",
     "overview.hero.kicker.starting": "○ startet",
     "overview.hero.kicker.hold": "○ zurückgestellt",
-    "overview.hold.stallStop":
-      "DropPilot hat {game} verlassen, weil keine Minuten gezählt wurden; neuer Versuch in {time}.",
     "overview.hold.cooldown":
-      "Bei {game} wurden zuletzt keine Minuten gezählt; DropPilot versucht es in {time} erneut.",
+      "Bei {game} bringt gerade kein Stream Drop-Minuten; DropPilot versucht es in {time} erneut.",
     "overview.hold.manualStop": "Du hast {game} gestoppt; DropPilot nimmt es in {time} wieder auf.",
-    "overview.hold.next": "DropPilot versucht {game} in {time} erneut.",
     "overview.hold.minutes": "{min} Min.",
     "overview.hold.soon": "Kürze",
     "overview.hero.loadingSr": "Lade deine Drops von Twitch…",
@@ -920,15 +912,15 @@ export const translations: Translations = {
     "control.watchEngineDecision.idleNoWatchableDrops": "Im Ziel ist gerade kein watchbarer Drop",
     "control.watchEngineWhy.noTarget": "Aktuell ist kein Ziel-Game ausgewählt.",
     "control.watchEngineWhy.suppressed":
-      "Dieses Game war kürzlich festgefahren und wird kurz ausgeblendet, um Bounce-Loops zu vermeiden.",
+      "Bei diesem Game bringt gerade kein Stream Drop-Minuten, darum überspringt DropPilot es kurz.",
     "control.watchEngineWhy.suppressedManualStop":
       "Du hast das Watching für dieses Ziel manuell gestoppt.",
     "control.watchEngineWhy.cooldown":
-      "Dieses Game ist nach wiederholten No-Progress-Prüfungen im Cooldown.",
+      "Bei diesem Game bringt gerade kein Stream Drop-Minuten, darum wartet DropPilot, bevor es das Game erneut versucht.",
     "control.watchEngineWhy.watchingProgress":
       "Der aktive Drop bekommt bestätigt weitere Fortschritts-Minuten.",
     "control.watchEngineWhy.watchingRecover":
-      "Zu lange ohne bestätigten Fortschritt, daher läuft gerade Recovery.",
+      "Zu lange kam kein bestätigter Fortschritt, darum versucht DropPilot, das zu beheben.",
     "control.watchEngineWhy.watchingNoFarmable":
       "Der aktuelle Stream ist live, aber keiner deiner offenen Drops kann hier Fortschritt machen.",
     "control.watchEngineWhy.watchingNoWatchable":
@@ -943,23 +935,23 @@ export const translations: Translations = {
       "In diesem Ziel gibt es derzeit keinen Drop, der durch Watching Fortschritt bekommt.",
     "control.watchEngineNext.noTarget": "Wähle ein Ziel-Game aus der Liste.",
     "control.watchEngineNext.suppressed":
-      "Die Engine nutzt andere Prioritäts-Games, bis Suppression/Hold ausläuft.",
+      "Solange farmt DropPilot das nächste Game deiner Prioritätsliste.",
     "control.watchEngineNext.suppressedManualStop":
       "Drücke Fortsetzen, um mit deinem letzten Stream weiterzumachen.",
     "control.watchEngineNext.cooldown":
-      "Nach Cooldown-Ende kann das Game wieder automatisch ausgewählt werden.",
+      "Nach der Wartezeit wählt DropPilot das Game von selbst wieder aus.",
     "control.watchEngineNext.watchingProgress":
-      "Weiter schauen; solange Fortschritt kommt, ist kein Retarget nötig.",
+      "Weiter schauen; solange Minuten zählen, muss sich nichts ändern.",
     "control.watchEngineNext.watchingRecover":
-      "Die Engine rotiert Kanäle und refreshed den Status; bei exhausted Recovery-Budget folgt Retarget.",
+      "DropPilot probiert andere Kanäle; hilft keiner, wechselt es zum nächsten Game.",
     "control.watchEngineNext.watchingNoFarmable":
-      "Die Engine prüft erst andere berechtigte Streams, danach ggf. Retarget.",
+      "DropPilot prüft erst andere berechtigte Streams, danach bei Bedarf das nächste Game.",
     "control.watchEngineNext.watchingNoWatchable":
-      "Bei erfüllten Recovery-Bedingungen wechselt die Engine zum nächsten Prioritäts-Game.",
+      "Kann hier nichts Fortschritt machen, wechselt DropPilot zum nächsten Game deiner Prioritätsliste.",
     "control.watchEngineNext.idleLoadingChannels":
       "Nach dem Refresh kann Auto-Select wieder einen Stream starten.",
     "control.watchEngineNext.idleNoChannels":
-      "Nach Stall-Handling retargetet die Engine auf das nächste Prioritäts-Game.",
+      "Geht kein Kanal live, wechselt DropPilot zum nächsten Game deiner Prioritätsliste.",
     "control.watchEngineNext.idleReady":
       "Auto-Select kann einen der berechtigten Live-Streams starten.",
     "control.watchEngineNext.idleNoWatchableDrops":
@@ -1327,8 +1319,6 @@ export const translations: Translations = {
     "activity.event.watchError": "Watch-Fehler",
     "activity.event.watchErrorWithMessage": "Watch-Fehler: {message}",
     "activity.event.watchStarted": "Schaut jetzt:",
-
-    // engine.* — new namespace, EnginePanel (Overview)
 
     "drops.title": "Drops",
     "drops.count.one": "{count} Drop",

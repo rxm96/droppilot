@@ -149,16 +149,16 @@ export const mapWatchEngineDecisionDetails = (
 
 /** Why the engine holds a game back, and until when (null: unknown). */
 export type EngineHold = {
-  kind: WatchEngineSuppressionReason | "cooldown";
+  kind: "cooldown" | "manual-stop";
   game: string;
   until: number | null;
 };
 
 /**
- * Which hold, if any, explains what the engine does now. After a stall-stop
- * the 1 min suppression ends first; the game's cooldown (10 or 30 min, set at
- * the same time) decides when it is tried again, so the later end counts.
- * While paused a manual-stop decides nothing, so it is no hold then.
+ * Which hold, if any, explains what the engine does now. When the engine gives
+ * up on a game it clears the target and the game waits out its cooldown
+ * (10 or 30 min), so the cooldown list names the game. A stall-stop always
+ * comes with a longer cooldown, so only the cooldown is told.
  */
 export const resolveEngineHold = (input: {
   decision: WatchEngineDecision;
@@ -169,57 +169,34 @@ export const resolveEngineHold = (input: {
   } | null;
   activeCooldowns: Array<{ game: string; until: number }>;
   targetGame: string;
-  paused: boolean;
 }): EngineHold | null => {
-  const cooldownUntil = (game: string) =>
-    input.activeCooldowns.find((c) => sameGameName(c.game, game))?.until ?? null;
   const { decision, suppression } = input;
-  if (decision === "suppressed" && suppression) {
-    if (suppression.reason === "manual-stop") {
-      return input.paused
-        ? null
-        : { kind: "manual-stop", game: suppression.game, until: suppression.holdUntil };
-    }
-    const ends = [cooldownUntil(suppression.game), suppression.holdUntil].filter(
-      (v): v is number => v !== null,
-    );
-    return {
-      kind: "stall-stop",
-      game: suppression.game,
-      until: ends.length > 0 ? Math.max(...ends) : null,
-    };
+  if (decision === "suppressed" && suppression?.reason === "manual-stop") {
+    return { kind: "manual-stop", game: suppression.game, until: suppression.holdUntil };
   }
   if (decision === "cooldown") {
-    const game = input.targetGame.trim();
-    return {
-      kind: "cooldown",
-      game,
-      until: cooldownUntil(game) ?? input.activeCooldowns[0]?.until ?? null,
-    };
+    const own = input.targetGame.trim();
+    const cooled =
+      input.activeCooldowns.find((c) => sameGameName(c.game, own)) ?? input.activeCooldowns[0];
+    return { kind: "cooldown", game: cooled?.game ?? own, until: cooled?.until ?? null };
   }
   return null;
 };
 
 const HOLD_KEY: Record<EngineHold["kind"], string> = {
-  "stall-stop": "overview.hold.stallStop",
   cooldown: "overview.hold.cooldown",
   "manual-stop": "overview.hold.manualStop",
 };
 
-const holdTime = (hold: EngineHold, now: number, t: Translator): string => {
+/** The hero's sentence, e.g. "No stream of X is earning drop minutes right now; DropPilot tries again in 9 min." */
+export const narrateHold = (hold: EngineHold, now: number, t: Translator): string => {
   const remainingMs = hold.until === null ? 0 : hold.until - now;
-  return remainingMs > 0
-    ? t("overview.hold.minutes", { min: Math.ceil(remainingMs / 60_000) })
-    : t("overview.hold.soon");
+  const time =
+    remainingMs > 0
+      ? t("overview.hold.minutes", { min: Math.ceil(remainingMs / 60_000) })
+      : t("overview.hold.soon");
+  return t(HOLD_KEY[hold.kind], { game: hold.game, time });
 };
-
-/** The hero's sentence: "DropPilot left X because no minutes counted; it tries again in 9 min." */
-export const narrateHold = (hold: EngineHold, now: number, t: Translator): string =>
-  t(HOLD_KEY[hold.kind], { game: hold.game, time: holdTime(hold, now, t) });
-
-/** The "next" line under the hero, without repeating the cause: "DropPilot tries X again in 9 min." */
-export const narrateHoldNext = (hold: EngineHold, now: number, t: Translator): string =>
-  t("overview.hold.next", { game: hold.game, time: holdTime(hold, now, t) });
 
 /** Plain-language text for a drop blocking hint (plan table tooltips). */
 export const formatBlockingReason = (reason: string | undefined, t: Translator): string => {

@@ -13,15 +13,12 @@ const WATCH_PING_MS = 20_000;
 const MIN = 60_000;
 
 /**
- * A sample hold, so the overview's hold sentences can be seen in demo mode:
- * add `?demoHold=stall-stop` or `?demoHold=cooldown` to the demo window's URL.
- * Without it the demo shows the normal earning state.
+ * A sample hold, so the overview's hold sentence can be seen in demo mode:
+ * add `?demoHold` to the demo window's URL. Without it the demo shows the
+ * normal earning state.
  */
-export type DemoHold = "stall-stop" | "cooldown";
-
-export function parseDemoHold(search: string): DemoHold | null {
-  const value = new URLSearchParams(search).get("demoHold");
-  return value === "stall-stop" || value === "cooldown" ? value : null;
+export function parseDemoHold(search: string): boolean {
+  return new URLSearchParams(search).has("demoHold");
 }
 
 const toWatching = (channel: ChannelEntry): Exclude<WatchingState, null> => ({
@@ -33,7 +30,7 @@ const toWatching = (channel: ChannelEntry): Exclude<WatchingState, null> => ({
   streamId: channel.streamId,
 });
 
-export function buildDemoSnapshot(now: number, hold: DemoHold | null = null): EngineSnapshot {
+export function buildDemoSnapshot(now: number, hold = false): EngineSnapshot {
   const items = buildDemoInventory(now);
   const target = items.find((i) => i.status === "progress")?.game ?? "";
   const channels = getDemoChannels(target);
@@ -57,22 +54,16 @@ export function buildDemoSnapshot(now: number, hold: DemoHold | null = null): En
     watchStats: { lastOk: now, lastError: null, nextAt: now + WATCH_PING_MS },
   };
   if (!hold) return earning;
-  const stopped = { ...earning, watching: null, watchStartedAt: null, watchingSince: null };
-  if (hold === "cooldown") {
-    // The target game counted no minutes earlier and waits out its cooldown.
-    return { ...stopped, cooldowns: { [target]: now + 18 * MIN } };
-  }
-  // Stall-stop: the engine left the game; it is suppressed (the target reads
-  // empty) and its cooldown says when it is tried again (engine/state.rs).
+  // The engine gave up on the target and found no other game: it clears both
+  // targets and the game waits out its cooldown (engine/priority.rs).
   return {
-    ...stopped,
+    ...earning,
+    watching: null,
+    watchStartedAt: null,
+    watchingSince: null,
+    activeTargetGame: "",
     targetGame: "",
     displayTargetGame: "",
-    watchEngine: {
-      suppressedTargetGame: target,
-      suppressionReason: "stall-stop",
-      suppressedAt: now,
-    },
     cooldowns: { [target]: now + 9 * MIN },
   };
 }

@@ -2,7 +2,6 @@ import * as React from "react";
 import { ChevronDown } from "@renderer/shared/lib/icons";
 import { cn } from "@renderer/shared/lib/utils";
 import { useI18n } from "@renderer/shared/i18n";
-import { TimeText } from "@renderer/shared/components/TimeText";
 import { TwitchNotice } from "@renderer/shared/components/TwitchNotice";
 import type { TwitchNotice as TwitchNoticeState } from "@renderer/shared/domain/loadState";
 import type { ErrorInfo } from "@renderer/shared/types";
@@ -10,9 +9,7 @@ import { resolveErrorMessage } from "@renderer/shared/utils/errors";
 import {
   mapWatchEngineDecisionDetails,
   mapWatchEngineDecisionLabel,
-  narrateHoldNext,
   watchEngineTone,
-  type EngineHold,
   type WatchEngineDecision,
   type WatchEngineSuppressionReason,
 } from "./engineVoice";
@@ -20,8 +17,6 @@ import {
 export type EngineWhyProps = {
   decision: WatchEngineDecision;
   suppressionReason: WatchEngineSuppressionReason | null;
-  /** The game the engine holds back, with its countdown (resolveEngineHold). */
-  hold: EngineHold | null;
   /** The stall tracker is recovering: minutes stopped counting. */
   recovering: boolean;
   watchError: ErrorInfo | null;
@@ -40,13 +35,12 @@ const TONE_DOT: Record<ReturnType<typeof watchEngineTone>, string> = {
 
 /**
  * The line under the hero: why the engine does what it does (Engine Voice),
- * open by default while it holds a game back or recovers from a stall, plus
- * the Twitch-unreachable notice with Retry and the last watch error.
+ * closed until opened, plus the Twitch-unreachable notice with Retry and the
+ * last watch error.
  */
 export const EngineWhy = React.memo(function EngineWhy({
   decision,
   suppressionReason,
-  hold,
   recovering,
   watchError,
   twitchNotice,
@@ -54,10 +48,7 @@ export const EngineWhy = React.memo(function EngineWhy({
   retryingTwitch,
 }: EngineWhyProps) {
   const { t } = useI18n();
-  const openByDefault = hold !== null || recovering;
-  // A toggle holds only until the state flips, so a new hold always opens.
-  const [toggled, setToggled] = React.useState<{ when: boolean; open: boolean } | null>(null);
-  const expanded = toggled?.when === openByDefault ? toggled.open : openByDefault;
+  const [expanded, setExpanded] = React.useState(false);
   const detailsId = React.useId();
   const tone = recovering ? "warn" : watchEngineTone(decision);
   const label = recovering
@@ -83,7 +74,7 @@ export const EngineWhy = React.memo(function EngineWhy({
       )}
       <button
         type="button"
-        onClick={() => setToggled({ when: openByDefault, open: !expanded })}
+        onClick={() => setExpanded((open) => !open)}
         aria-expanded={expanded}
         aria-controls={detailsId}
         className="flex w-full items-center gap-2.5 text-left"
@@ -120,13 +111,7 @@ export const EngineWhy = React.memo(function EngineWhy({
             <span className="w-14 flex-none font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
               {t("control.engineStatus.next")}
             </span>
-            <span className="flex-1 text-[color:var(--dp-text-dim)]">
-              {hold ? (
-                <TimeText intervalMs={15_000} render={(now) => narrateHoldNext(hold, now, t)} />
-              ) : (
-                details.next
-              )}
-            </span>
+            <span className="flex-1 text-[color:var(--dp-text-dim)]">{details.next}</span>
           </div>
         </div>
       )}

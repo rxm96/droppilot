@@ -17,32 +17,22 @@ describe("buildDemoSnapshot", () => {
     expect(s.watchEngine.suppressionReason).toBeNull();
   });
 
-  it("has a stall-stop sample: nothing watched, the game suppressed and in cooldown", () => {
-    const s = buildDemoSnapshot(NOW, "stall-stop");
+  it("has a hold sample in the engine's shape: both targets empty, the game in cooldown", () => {
+    const game = buildDemoSnapshot(NOW).activeTargetGame;
+    const s = buildDemoSnapshot(NOW, true);
     expect(s.watching).toBeNull();
+    expect(s.activeTargetGame).toBe("");
     expect(s.targetGame).toBe("");
-    expect(s.watchEngine).toEqual({
-      suppressedTargetGame: s.activeTargetGame,
-      suppressionReason: "stall-stop",
-      suppressedAt: NOW,
-    });
-    expect(s.cooldowns[s.activeTargetGame]).toBe(NOW + 9 * 60_000);
-  });
-
-  it("has a cooldown sample: the target waits out its cooldown", () => {
-    const s = buildDemoSnapshot(NOW, "cooldown");
-    expect(s.watching).toBeNull();
-    expect(s.targetGame).toBe(s.activeTargetGame);
-    expect(s.cooldowns[s.targetGame]).toBe(NOW + 18 * 60_000);
+    expect(s.watchEngine.suppressionReason).toBeNull();
+    expect(s.cooldowns).toEqual({ [game]: NOW + 9 * 60_000 });
   });
 });
 
 describe("parseDemoHold", () => {
   it("reads the sample hold from the URL", () => {
-    expect(parseDemoHold("?demoHold=stall-stop")).toBe("stall-stop");
-    expect(parseDemoHold("?demoHold=cooldown")).toBe("cooldown");
-    expect(parseDemoHold("?demoHold=nope")).toBeNull();
-    expect(parseDemoHold("")).toBeNull();
+    expect(parseDemoHold("?demoHold")).toBe(true);
+    expect(parseDemoHold("?lang=de&demoHold=1")).toBe(true);
+    expect(parseDemoHold("")).toBe(false);
   });
 });
 

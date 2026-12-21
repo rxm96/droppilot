@@ -91,6 +91,7 @@ export function useWatchEngineSnapshot({
       activeTargetGame,
       targetGame,
       isTargetInCooldown: Boolean(targetGame) && isInCooldown(targetGame, now),
+      hasActiveCooldown: activeCooldowns.length > 0,
       isWatching: Boolean(watching),
       canWatchTarget,
       isRecoveringNoProgress,

@@ -432,7 +432,6 @@ export function useAppModel() {
     suppression: watchEngineSnapshot.suppression,
     activeCooldowns: watchEngineSnapshot.activeCooldowns,
     targetGame,
-    paused: autopilotState === "paused",
   });
   const recovering = Boolean(watching && stallTracker && stallTracker.recoveryCount > 0);
   const heroState = resolveHeroState({
@@ -496,7 +495,6 @@ export function useAppModel() {
     why: {
       decision: watchEngineSnapshot.decision,
       suppressionReason: watchEngineSnapshot.suppression?.reason ?? null,
-      hold: engineHold,
       recovering,
       watchError: watchStats.lastError,
       twitchNotice,

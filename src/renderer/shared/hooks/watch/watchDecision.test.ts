@@ -6,6 +6,7 @@ const base = {
   activeTargetGame: "Rust",
   targetGame: "Rust",
   isTargetInCooldown: false,
+  hasActiveCooldown: false,
   isWatching: false,
   canWatchTarget: true,
   isRecoveringNoProgress: false,
@@ -32,6 +33,12 @@ describe("deriveWatchDecision", () => {
     ["idle-no-watchable-drops", { canWatchTarget: false }],
   ] as const)("returns %s", (expected, overrides) => {
     expect(deriveWatchDecision({ ...base, ...overrides })).toBe(expected);
+  });
+
+  it("cooldown when the engine cleared both targets and a game waits out its cooldown", () => {
+    const cleared = { ...base, activeTargetGame: "", targetGame: "" };
+    expect(deriveWatchDecision({ ...cleared, hasActiveCooldown: true })).toBe("cooldown");
+    expect(deriveWatchDecision(cleared)).toBe("no-target");
   });
 
   it("suppression only counts when it matches the active target", () => {
