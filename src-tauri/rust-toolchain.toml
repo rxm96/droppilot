@@ -1,0 +1,4 @@
+# The same toolchain CI installs (dtolnay/rust-toolchain@stable with clippy and rustfmt).
+[toolchain]
+channel = "stable"
+components = ["clippy", "rustfmt"]
