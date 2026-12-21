@@ -30,6 +30,7 @@ GitHub Release (which the app's update history shows) is built from that section
 - The German texts now say "einlösen" everywhere for claiming a drop, and a few mixed German and English labels are plain German.
 - The Overview says in one sentence when the current drop is ready, for example "Prime Vandal is ready around 06:44", with the minutes left beside it. It shows a time only while minutes are counting; when paused or when no progress is coming in, it says so instead.
 - Pause and resume now live in one place, the autopilot button at the top right, which shows a pause or play icon.
+- The Engine box is gone from the Overview. When DropPilot waits before it tries a game again, the Overview says why and for how long.
 
 ### Fixed
 

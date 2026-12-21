@@ -95,14 +95,6 @@ export function formatRelative(
   return `${days}d ago`;
 }
 
-export function formatUptime(sinceMs: number, now: number = Date.now()): string {
-  const diffMs = Math.max(0, now - sinceMs);
-  const totalMinutes = Math.floor(diffMs / 60000);
-  const h = Math.floor(totalMinutes / 60);
-  const m = totalMinutes % 60;
-  return `${h}h ${pad(m)}m`;
-}
-
 /**
  * When something happened as a clock time ("14:32"); with the day in front
  * when it was not today ("12.12. 14:32"). Built like formatReadyAt.

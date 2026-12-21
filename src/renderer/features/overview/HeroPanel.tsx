@@ -15,6 +15,7 @@ import {
   resolveHeroProgress,
 } from "./formatters";
 import { narrateClaim } from "./claimNarration";
+import { narrateHold, type EngineHold } from "./engineVoice";
 import { channelInitials, resolveHeroHeadline, type HeroState } from "./overviewModel";
 import { ChannelPicker, type ChannelPickerProps } from "./ChannelPicker";
 
@@ -22,6 +23,8 @@ export type HeroPanelProps = {
   state: HeroState;
   /** The stall tracker is recovering: minutes stopped counting. */
   recovering: boolean;
+  /** The game the engine holds back, with its countdown (resolveEngineHold). */
+  hold: EngineHold | null;
   activeGame: string;
   campaignName?: string;
   campaignEndsAt?: string;
@@ -52,6 +55,7 @@ const KICKER_TONE: Record<HeroState, string> = {
   earning: "text-[color:var(--dp-accent)]",
   paused: "text-[color:var(--dp-signal-warn)]",
   "watching-no-drop": "text-[color:var(--dp-signal-warn)]",
+  "idle-hold": "text-[color:var(--dp-signal-warn)]",
   off: "text-[color:var(--dp-text-dimmer)]",
   "idle-no-target": "text-[color:var(--dp-text-dimmer)]",
   "idle-nothing-to-farm": "text-[color:var(--dp-text-dimmer)]",
@@ -65,6 +69,7 @@ const KICKER_KEY: Record<HeroState, string> = {
   earning: "overview.hero.kicker.earning",
   paused: "overview.hero.kicker.paused",
   "watching-no-drop": "overview.hero.kicker.noDrop",
+  "idle-hold": "overview.hero.kicker.hold",
   off: "overview.hero.kicker.off",
   "idle-no-target": "overview.hero.kicker.waiting",
   "idle-nothing-to-farm": "overview.hero.kicker.nothingToFarm",
@@ -188,6 +193,7 @@ export function HeroPanel(props: HeroPanelProps) {
 function HeroActive({
   state,
   recovering: stalled,
+  hold,
   activeGame,
   campaignName,
   campaignEndsAt,
@@ -212,7 +218,7 @@ function HeroActive({
   const hasDrop = dropRequired !== null && dropEarned !== null && dropRequired > 0;
   const hasEta = typeof dropEta === "number" && Number.isFinite(dropEta);
   const drop = dropTitle?.trim() ?? "";
-  const title = drop || activeGame || t("overview.hero.title.nothing");
+  const title = drop || activeGame || hold?.game || t("overview.hero.title.nothing");
   const headline = resolveHeroHeadline({
     state,
     recovering: stalled,
@@ -264,6 +270,10 @@ function HeroActive({
         return t("overview.hero.sub.paused");
       case "watching-no-drop":
         return t("overview.hero.sub.noDrop", { channel: channelName });
+      case "idle-hold":
+        return hold ? (
+          <TimeText intervalMs={15_000} render={(now) => narrateHold(hold, now, t)} />
+        ) : null;
       case "idle-no-target":
         return t("overview.hero.sub.noTarget");
       case "idle-nothing-to-farm":

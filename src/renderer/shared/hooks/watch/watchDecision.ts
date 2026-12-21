@@ -22,6 +22,8 @@ export const deriveWatchDecision = (input: {
   activeTargetGame: string;
   targetGame: string;
   isTargetInCooldown: boolean;
+  /** Some game waits out a cooldown (the engine then clears the target). */
+  hasActiveCooldown: boolean;
   isWatching: boolean;
   canWatchTarget: boolean;
   isRecoveringNoProgress: boolean;
@@ -39,7 +41,7 @@ export const deriveWatchDecision = (input: {
     return "cooldown";
   }
   if (!input.targetGame) {
-    return "no-target";
+    return input.hasActiveCooldown ? "cooldown" : "no-target";
   }
   if (input.isWatching) {
     if (!input.canWatchTarget) return "watching-no-watchable";

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { narrateEngineCountdown } from "./engineVoice";
+import { narrateHold, resolveEngineHold } from "./engineVoice";
 
 const DICT: Record<string, string> = {
-  "control.watchEngineNext.suppressedCountdown": "Resuming in {time} after the stall hold.",
-  "control.watchEngineNext.cooldownCountdown": "Cooldown ends in {time}, then auto-select retries.",
+  "overview.hold.cooldown":
+    "No stream of {game} is earning drop minutes right now; DropPilot tries again in {time}.",
+  "overview.hold.manualStop": "You stopped watching {game}; DropPilot picks it again in {time}.",
+  "overview.hold.minutes": "{min} min",
+  "overview.hold.soon": "a moment",
 };
 
 const t = (key: string, vars?: Record<string, string | number>): string => {
@@ -11,29 +14,74 @@ const t = (key: string, vars?: Record<string, string | number>): string => {
   return vars ? template.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? "")) : template;
 };
 
-describe("narrateEngineCountdown", () => {
-  it("returns empty when no time remains", () => {
-    expect(narrateEngineCountdown("suppressed", "stall-stop", 0, t)).toBe("");
-    expect(narrateEngineCountdown("cooldown", null, -5, t)).toBe("");
+const NOW = 1_000_000_000_000;
+const MIN = 60_000;
+const base = {
+  suppression: null,
+  activeCooldowns: [],
+  targetGame: "",
+};
+
+describe("resolveEngineHold", () => {
+  it("is null while the engine is not holding anything back", () => {
+    expect(
+      resolveEngineHold({ ...base, decision: "watching-progress", targetGame: "VALORANT" }),
+    ).toBeNull();
+    expect(resolveEngineHold({ ...base, decision: "idle-no-channels" })).toBeNull();
   });
 
-  it("narrates the stall-stop suppression hold with a live duration", () => {
-    expect(narrateEngineCountdown("suppressed", "stall-stop", 252_000, t)).toBe(
-      "Resuming in 4m 12s after the stall hold.",
+  it("cooldown with both targets empty (the engine gave up): the game comes from the cooldown", () => {
+    const hold = resolveEngineHold({
+      ...base,
+      decision: "cooldown",
+      suppression: { game: "VALORANT", reason: "stall-stop", holdUntil: NOW + MIN },
+      activeCooldowns: [{ game: "VALORANT", until: NOW + 9 * MIN }],
+    });
+    expect(hold).toEqual({ kind: "cooldown", game: "VALORANT", until: NOW + 9 * MIN });
+  });
+
+  it("cooldown: the target game's own cooldown", () => {
+    const hold = resolveEngineHold({
+      ...base,
+      decision: "cooldown",
+      targetGame: "Rust",
+      activeCooldowns: [
+        { game: "VALORANT", until: NOW + 2 * MIN },
+        { game: "Rust", until: NOW + 18 * MIN },
+      ],
+    });
+    expect(hold).toEqual({ kind: "cooldown", game: "Rust", until: NOW + 18 * MIN });
+  });
+
+  it("manual-stop", () => {
+    const hold = resolveEngineHold({
+      ...base,
+      decision: "suppressed",
+      suppression: { game: "Rust", reason: "manual-stop", holdUntil: NOW + 2 * MIN },
+    });
+    expect(hold).toEqual({ kind: "manual-stop", game: "Rust", until: NOW + 2 * MIN });
+  });
+});
+
+describe("narrateHold", () => {
+  it("cooldown with minutes rounded up", () => {
+    expect(narrateHold({ kind: "cooldown", game: "Rust", until: NOW + 17 * MIN + 1 }, NOW, t)).toBe(
+      "No stream of Rust is earning drop minutes right now; DropPilot tries again in 18 min.",
     );
   });
 
-  it("does not narrate a manual-stop suppression (user must resume)", () => {
-    expect(narrateEngineCountdown("suppressed", "manual-stop", 252_000, t)).toBe("");
-  });
-
-  it("narrates a cooldown countdown", () => {
-    expect(narrateEngineCountdown("cooldown", null, 65_000, t)).toBe(
-      "Cooldown ends in 1m 05s, then auto-select retries.",
+  it("manual-stop", () => {
+    expect(narrateHold({ kind: "manual-stop", game: "Rust", until: NOW + 30_000 }, NOW, t)).toBe(
+      "You stopped watching Rust; DropPilot picks it again in 1 min.",
     );
   });
 
-  it("returns empty for decisions without a countdown", () => {
-    expect(narrateEngineCountdown("watching-progress", null, 99_000, t)).toBe("");
+  it("says 'a moment' when the end is unknown or passed", () => {
+    expect(narrateHold({ kind: "cooldown", game: "Rust", until: null }, NOW, t)).toContain(
+      "tries again in a moment.",
+    );
+    expect(narrateHold({ kind: "cooldown", game: "Rust", until: NOW - 1 }, NOW, t)).toContain(
+      "in a moment",
+    );
   });
 });

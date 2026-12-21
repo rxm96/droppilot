@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { applyDemoCommand, buildDemoActivity, buildDemoSnapshot } from "./demoEngine";
+import {
+  applyDemoCommand,
+  buildDemoActivity,
+  buildDemoSnapshot,
+  parseDemoHold,
+} from "./demoEngine";
 
 const NOW = Date.UTC(2026, 11, 18, 12);
 
@@ -13,6 +18,26 @@ describe("buildDemoSnapshot", () => {
     expect(s.channels.channels.length).toBeGreaterThan(0);
     expect(s.campaigns.length).toBeGreaterThan(0);
     expect(s.watchStartedAt).toBe(NOW);
+    expect(s.cooldowns).toEqual({});
+    expect(s.watchEngine.suppressionReason).toBeNull();
+  });
+
+  it("has a hold sample in the engine's shape: both targets empty, the game in cooldown", () => {
+    const game = buildDemoSnapshot(NOW).activeTargetGame;
+    const s = buildDemoSnapshot(NOW, true);
+    expect(s.watching).toBeNull();
+    expect(s.activeTargetGame).toBe("");
+    expect(s.targetGame).toBe("");
+    expect(s.watchEngine.suppressionReason).toBeNull();
+    expect(s.cooldowns).toEqual({ [game]: NOW + 9 * 60_000 });
+  });
+});
+
+describe("parseDemoHold", () => {
+  it("reads the sample hold from the URL", () => {
+    expect(parseDemoHold("?demoHold")).toBe(true);
+    expect(parseDemoHold("?lang=de&demoHold=1")).toBe(true);
+    expect(parseDemoHold("")).toBe(false);
   });
 });
 

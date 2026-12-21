@@ -11,6 +11,16 @@ import { EMPTY_SNAPSHOT, type EngineCommand, type EngineSnapshot } from "./engin
  */
 
 const WATCH_PING_MS = 20_000;
+const MIN = 60_000;
+
+/**
+ * A sample hold, so the overview's hold sentence can be seen in demo mode:
+ * add `?demoHold` to the demo window's URL. Without it the demo shows the
+ * normal earning state.
+ */
+export function parseDemoHold(search: string): boolean {
+  return new URLSearchParams(search).has("demoHold");
+}
 
 const toWatching = (channel: ChannelEntry): Exclude<WatchingState, null> => ({
   id: channel.id,
@@ -21,7 +31,7 @@ const toWatching = (channel: ChannelEntry): Exclude<WatchingState, null> => ({
   streamId: channel.streamId,
 });
 
-export function buildDemoSnapshot(now: number): EngineSnapshot {
+export function buildDemoSnapshot(now: number, hold = false): EngineSnapshot {
   const items = buildDemoInventory(now);
   const target = items.find((i) => i.status === "progress")?.game ?? "";
   const channels = getDemoChannels(target);
@@ -29,7 +39,7 @@ export function buildDemoSnapshot(now: number): EngineSnapshot {
   const progressAnchorByDropId = Object.fromEntries(
     items.filter((i) => i.status === "progress").map((i) => [i.id, now]),
   );
-  return {
+  const earning: EngineSnapshot = {
     ...EMPTY_SNAPSHOT,
     inventory: { status: "ready", items },
     inventoryFetchedAt: now,
@@ -43,6 +53,19 @@ export function buildDemoSnapshot(now: number): EngineSnapshot {
     displayTargetGame: target,
     channels: { ...EMPTY_SNAPSHOT.channels, channels, game: target },
     watchStats: { lastOk: now, lastError: null, nextAt: now + WATCH_PING_MS },
+  };
+  if (!hold) return earning;
+  // The engine gave up on the target and found no other game: it clears both
+  // targets and the game waits out its cooldown (engine/priority.rs).
+  return {
+    ...earning,
+    watching: null,
+    watchStartedAt: null,
+    watchingSince: null,
+    activeTargetGame: "",
+    targetGame: "",
+    displayTargetGame: "",
+    cooldowns: { [target]: now + 9 * MIN },
   };
 }
 
