@@ -85,7 +85,7 @@ describe("buildPlanTable", () => {
   const base = {
     items,
     gameOrder: ["Valorant", "apex legends"],
-    activeDrop: { id: "a", earnedMinutes: 40.7 },
+    activeDrop: { id: "a", earnedMinutes: 40.7, hasEta: true },
     now,
     limit: 10,
   };
@@ -116,6 +116,35 @@ describe("buildPlanTable", () => {
     expect(dropRows[2]).toMatchObject({ game: "Apex Legends", readyIn: 170, earliest: true });
     expect(table.rows[2]).toMatchObject({ kind: "switch", atIn: 140 });
     expect(buildPlanTable(plan, base).durations).toBe(false);
+  });
+
+  it("shows durations while the watched drop has no live ETA", () => {
+    const table = buildPlanTable(plan, {
+      ...base,
+      activeDrop: { ...base.activeDrop, hasEta: false },
+    });
+    expect(table.durations).toBe(true);
+    expect(table.doneAt).toBeNull();
+  });
+
+  it("marks every time but the watched campaign's as 'earliest'", () => {
+    const table = buildPlanTable(
+      {
+        rows: [
+          row({ dropId: "a", campaignId: "c1", status: "watching" }),
+          row({ dropId: "b", campaignId: "c1", status: "together" }),
+          row({ dropId: "o", campaignId: "c2", status: "queued" }),
+          { kind: "switch", game: "Apex Legends", at: at(16, 0) },
+          row({ dropId: "x", game: "Apex Legends", status: "next" }),
+        ],
+        doneAt: at(17, 0),
+      },
+      base,
+    );
+    const earliest = Object.fromEntries(
+      table.rows.flatMap((r) => (r.kind === "drop" ? [[r.key, r.earliest]] : [])),
+    );
+    expect(earliest).toEqual({ a: false, b: false, o: true, x: true });
   });
 
   it("labels blocked rows, and account links as needs-link", () => {

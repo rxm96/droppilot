@@ -68,6 +68,7 @@ describe("buildFarmPlan", () => {
       [
         item({ id: "a", game: "Valorant", campaignId: "c1", earnedMinutes: 40 }),
         item({ id: "b", game: "Valorant", campaignId: "c1", requiredMinutes: 120 }),
+        item({ id: "locked", game: "Valorant", campaignId: "c1", status: "locked" }),
         item({ id: "other", game: "Valorant", campaignId: "c2", requiredMinutes: 30 }),
         item({ id: "x", game: "Apex Legends", requiredMinutes: 30 }),
         item({ id: "y", game: "Apex Legends", requiredMinutes: 90 }),
@@ -80,10 +81,39 @@ describe("buildFarmPlan", () => {
     const status = (id: string) => drop(result.rows, id)?.status;
     expect(status("a")).toBe("watching");
     expect(status("b")).toBe("together");
+    // Twitch credits only drops in progress, not a locked one that may start.
+    expect(status("locked")).toBe("queued");
     // Another campaign of the same game is not credited by this watch.
     expect(status("other")).toBe("queued");
     expect(status("x")).toBe("next");
     expect(status("y")).toBe("queued");
+  });
+
+  it("tags nothing 'together' when the watched drop has no campaign id", () => {
+    const result = plan(
+      [item({ id: "a", game: "Valorant" }), item({ id: "b", game: "Valorant" })],
+      {
+        activeDrop: { id: "a", eta: now + 20 * MIN },
+      },
+    );
+    expect(drop(result.rows, "b")?.status).toBe("queued");
+  });
+
+  it("moves a game the engine still holds behind the free ones", () => {
+    const items = [
+      item({ id: "v", game: "Valorant", earnedMinutes: 40 }),
+      item({ id: "a", game: "Apex Legends", requiredMinutes: 30 }),
+      item({ id: "r", game: "Rust", requiredMinutes: 30 }),
+    ];
+    const gameOrder = ["Valorant", "Apex Legends", "Rust"];
+    const games = (holds: Record<string, number>) =>
+      drops(plan(items, { gameOrder, holds }).rows).map((r) => r.game);
+    // Apex is held past the switch at +20m: Rust goes first.
+    expect(games({ "apex legends": now + 30 * MIN })).toEqual(["Valorant", "Rust", "Apex Legends"]);
+    // The hold ends before the switch: order unchanged.
+    expect(games({ "Apex Legends": now + 10 * MIN })).toEqual(["Valorant", "Apex Legends", "Rust"]);
+    // Stall-stopped: never picked while anything else is free.
+    expect(games({ Valorant: Infinity })).toEqual(["Apex Legends", "Rust", "Valorant"]);
   });
 
   it("tags nothing 'next' while nothing is watched", () => {

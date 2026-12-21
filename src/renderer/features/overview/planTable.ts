@@ -25,7 +25,7 @@ export type PlanTableDropRow = {
   ready: PlanClock | null;
   /** Whole minutes until `ready`; shown instead of the clock while durations are shown. */
   readyIn: number | null;
-  /** A game other than the current one: its time is a best case. */
+  /** Not credited by the current watch (later game or other campaign): a best case. */
   earliest: boolean;
   title: string;
   game: string;
@@ -53,8 +53,8 @@ export type PlanTable = {
   /** Null while durations are shown. */
   doneAt: PlanClock | null;
   /**
-   * Nothing is being earned (paused or idle), so there is no honest clock:
-   * the panel shows durations instead of clock times.
+   * No live ETA (paused, idle, or the watched drop cannot be predicted), so
+   * there is no honest clock: the panel shows durations instead of clock times.
    */
   durations: boolean;
 };
@@ -111,23 +111,26 @@ export function buildPlanTable(
     items: InventoryItem[];
     /** The user's ranked games (resolvePriorityGameNames). */
     gameOrder: string[];
-    /** The watched drop with its live minutes; null while paused or idle. */
-    activeDrop: { id: string; earnedMinutes: number } | null;
+    /** The watched drop with its live minutes and whether it has a live ETA; null while paused or idle. */
+    activeDrop: { id: string; earnedMinutes: number; hasEta: boolean } | null;
     now: number;
     /** Max drop rows to show; the rest is counted in hiddenCount. */
     limit: number;
   },
 ): PlanTable {
-  const durations = input.activeDrop === null;
+  const durations = !input.activeDrop?.hasEta;
   const itemById = new Map(input.items.map((i) => [i.id, i]));
   const rows: PlanTableRow[] = [];
-  // The plan starts with the current game; every other game starts later.
-  const currentGame = plan.rows.find((r) => r.kind === "drop" && r.readyAt !== null)?.game ?? "";
+  // Only the watched drop and its "together" drops are credited now; every
+  // other time (a later game, another campaign) is a best case.
+  const watching = plan.rows.some((r) => r.kind === "drop" && r.status === "watching");
+  let afterSwitch = false;
   let shownDrops = 0;
   let hiddenCount = 0;
 
   for (const row of plan.rows) {
     if (row.kind === "switch") {
+      afterSwitch = true;
       if (shownDrops >= input.limit) continue;
       rows.push({
         kind: "switch",
@@ -152,7 +155,9 @@ export function buildPlanTable(
       key: row.dropId,
       ready: row.readyAt === null ? null : formatPlanClock(row.readyAt, input.now),
       readyIn: row.readyAt === null ? null : minutesUntil(row.readyAt, input.now),
-      earliest: row.readyAt !== null && !sameGameName(row.game, currentGame),
+      earliest:
+        row.readyAt !== null &&
+        (afterSwitch || (watching && row.status !== "watching" && row.status !== "together")),
       title: row.title,
       game: row.game,
       watched: Math.max(0, Math.floor(live ?? row.earnedMinutes)),
