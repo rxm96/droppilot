@@ -13,6 +13,9 @@ pub mod codes {
     pub const CLAIM_MISSING_ID: &str = "claim.missing_id";
     pub const CLAIM_FAILED: &str = "claim.failed";
     pub const PROFILE_FETCH_FAILED: &str = "profile.fetch_failed";
+    pub const AUTH_LOGIN_CANCELLED: &str = "auth.login_cancelled";
+    pub const AUTH_LOGIN_TIMED_OUT: &str = "auth.login_timed_out";
+    pub const AUTH_LOGIN_FAILED: &str = "auth.login_failed";
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
