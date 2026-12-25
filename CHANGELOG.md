@@ -34,13 +34,13 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Fixed
 
-- A webhook address can no longer pass the message on to an address on your own PC or home
-  network through a redirect. Redirects are not followed any more.
 - The message after a drop is claimed and the messages after a failed, cancelled or expired login
   now show in the app's language.
 - Opening the window no longer adds a false "Started watching" line to the activity feed.
 - Light theme: dim text, green, red and amber status text and violet accent text are darker and easier to read, and the faint dot pattern behind the app is gone.
 - Importing settings applies the theme, accent color and font right away.
+- A webhook address can no longer pass the message on to an address on your own PC or home
+  network through a redirect. Redirects are not followed any more.
 - One broken drop campaign on Twitch no longer stops the whole inventory from loading. The other
   campaigns load and farming goes on.
 - Without internet, DropPilot no longer asks Twitch for the channel list over and over. It waits
