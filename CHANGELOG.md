@@ -34,6 +34,9 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Fixed
 
+- After a short sign-in hiccup at Twitch, DropPilot no longer stops farming with an empty drops
+  list for up to an hour. It keeps the drops and the stream and loads the list again after
+  2 minutes.
 - The message after a drop is claimed and the messages after a failed, cancelled or expired login
   now show in the app's language.
 - Opening the window no longer adds a false "Started watching" line to the activity feed.
