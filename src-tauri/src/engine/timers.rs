@@ -4,8 +4,9 @@
 //!
 //! - watch ping (`useWatchPing`): immediate ping when the stream changes, then
 //!   every 20 s ± 2 s after the previous result;
-//! - inventory refresh (`useInventoryRefresh`): restarted on every watching
-//!   change, first run after the minimum, then min..max with jitter;
+//! - inventory refresh: scheduled at sign-in, first run after the minimum, then
+//!   min..max with jitter. A channel change or a switch between idle and
+//!   watching keeps the deadline, so frequent switches cannot push it away;
 //! - drop progress poll (`useDropProgressPoll`): baseline poll on watch start,
 //!   then a check every 15 s that polls only after 60 s without confirmation;
 //! - PubSub reconcile deadline (`PubSubReconciler`);
@@ -41,9 +42,8 @@ pub struct Timers {
     /// When the current playback session started.
     pub session_started_at: i64,
 
+    /// `None` while signed out and idle: no refresh is scheduled.
     pub refresh_mode: Option<RefreshMode>,
-    /// The watching value the refresh schedule was made for (the hook restarts on change).
-    pub refresh_watching: Option<Watching>,
     pub refresh_next_at: i64,
     pub refresh_last_run: i64,
     pub refresh_in_flight: bool,
@@ -69,7 +69,6 @@ impl Default for Timers {
             ping_next_at: 0,
             session_started_at: 0,
             refresh_mode: None,
-            refresh_watching: None,
             refresh_next_at: 0,
             refresh_last_run: 0,
             refresh_in_flight: false,
@@ -179,14 +178,19 @@ pub fn timer_effects(
     if !s.is_linked() {
         s.timers.refresh_last_run = 0;
     }
-    if mode != s.timers.refresh_mode || watching != s.timers.refresh_watching.as_ref() {
+    if mode != s.timers.refresh_mode {
+        // The schedule starts with the first mode and ends with the last one. A
+        // change between idle and watching keeps the deadline: streams end and
+        // stall recovery switches often, and a schedule restarted each time
+        // would never run.
+        match (s.timers.refresh_mode, mode) {
+            (None, Some(_)) => {
+                s.timers.refresh_next_at = now + Timers::refresh_bounds(&s.settings).0
+            }
+            (_, None) => s.timers.refresh_next_at = 0,
+            _ => {}
+        }
         s.timers.refresh_mode = mode;
-        s.timers.refresh_watching = watching.cloned();
-        s.timers.refresh_next_at = if mode.is_some() {
-            now + Timers::refresh_bounds(&s.settings).0
-        } else {
-            0
-        };
     }
     if mode.is_some() && !s.timers.refresh_in_flight && now >= s.timers.refresh_next_at {
         s.timers.refresh_in_flight = true;
@@ -285,4 +289,99 @@ pub fn next_wake(s: &EngineState, d: &Derived, now: i64) -> Option<i64> {
         wake.push(o.at + super::channels::MANUAL_PRIORITY_OVERRIDE_MS);
     }
     wake.into_iter().filter(|&at| at > now).min()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::inputs::inventory_fetched;
+    use crate::engine::state::{AuthStatus, EngineSettings};
+    use crate::twitch::service::InventoryBundle;
+
+    const MINUTE: i64 = 60_000;
+
+    fn signed_in() -> EngineState {
+        let mut s = EngineState::new(EngineSettings {
+            // No jitter: every refresh is exactly an hour after the last.
+            refresh_max_ms: MIN_INVENTORY_REFRESH_MS,
+            ..Default::default()
+        });
+        s.auth = AuthStatus::Ok;
+        s
+    }
+
+    fn on(channel: &str) -> Watching {
+        Watching {
+            id: channel.into(),
+            name: channel.into(),
+            game: "A".into(),
+            ..Default::default()
+        }
+    }
+
+    /// One timer round; true when it asked for the inventory.
+    fn tick(s: &mut EngineState, watching: Option<&Watching>, now: i64) -> bool {
+        let mut out = Settled::default();
+        timer_effects(s, watching, now, &mut out);
+        let fetched = out.io.contains(&Io::FetchInventory);
+        if fetched {
+            let empty = InventoryBundle {
+                items: vec![],
+                campaigns: vec![],
+            };
+            inventory_fetched(s, Ok(empty), now, &mut out);
+        }
+        fetched
+    }
+
+    #[test]
+    fn a_channel_change_keeps_the_refresh_deadline() {
+        let mut s = signed_in();
+        assert!(!tick(&mut s, Some(&on("x")), 0));
+        assert_eq!(s.timers.refresh_next_at, 60 * MINUTE);
+        assert!(!tick(&mut s, Some(&on("y")), 50 * MINUTE));
+        assert_eq!(s.timers.refresh_next_at, 60 * MINUTE);
+        assert!(!tick(&mut s, Some(&on("y")), 60 * MINUTE - 1));
+        assert!(tick(&mut s, Some(&on("y")), 60 * MINUTE));
+    }
+
+    #[test]
+    fn idle_and_watching_share_one_schedule() {
+        let mut s = signed_in();
+        assert!(!tick(&mut s, None, 0));
+        assert_eq!(s.timers.refresh_next_at, 60 * MINUTE);
+        // Starting and stopping a stream in between moves nothing.
+        assert!(!tick(&mut s, Some(&on("x")), 20 * MINUTE));
+        assert!(!tick(&mut s, None, 40 * MINUTE));
+        assert_eq!(s.timers.refresh_next_at, 60 * MINUTE);
+        assert!(tick(&mut s, None, 60 * MINUTE));
+    }
+
+    #[test]
+    fn logout_clears_the_schedule_and_login_starts_a_new_one() {
+        let mut s = signed_in();
+        tick(&mut s, None, 0);
+        s.auth = AuthStatus::Unknown;
+        assert!(!tick(&mut s, None, 10 * MINUTE));
+        assert_eq!(s.timers.refresh_mode, None);
+        assert_eq!(s.timers.refresh_next_at, 0);
+        assert!(!tick(&mut s, None, 90 * MINUTE));
+        s.auth = AuthStatus::Ok;
+        assert!(!tick(&mut s, None, 100 * MINUTE));
+        assert_eq!(s.timers.refresh_next_at, 160 * MINUTE);
+    }
+
+    #[test]
+    fn frequent_channel_changes_do_not_starve_the_refresh() {
+        let mut s = signed_in();
+        let mut fetches = 0;
+        // A new channel every 30 minutes for 3 hours, checked once a minute.
+        for minute in 0..=180 {
+            let channel = on(&format!("c{}", minute / 30));
+            if tick(&mut s, Some(&channel), minute * MINUTE) {
+                fetches += 1;
+            }
+        }
+        assert_eq!(fetches, 3);
+    }
 }
