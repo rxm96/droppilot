@@ -57,6 +57,8 @@ GitHub Release (which the app's update history shows) is built from that section
   while, and the next check runs as planned.
 - Switching to another tab now opens it at the top, instead of keeping the scroll position of
   the tab before.
+- The window itself no longer scrolls on a long games or drops list. Before, a second scrollbar
+  showed and the top bar could slide out of view, with an empty strip at the bottom.
 - In the light theme, text in a light accent color, such as amber, is now easy to read.
 - If claiming a drop fails, DropPilot tries again at the time it shows, instead of up to an hour
   later.
