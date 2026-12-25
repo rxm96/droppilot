@@ -34,8 +34,6 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Fixed
 
-- Switching to another tab now opens it at the top, instead of keeping the scroll position of
-  the tab before.
 - The message after a drop is claimed and the messages after a failed, cancelled or expired login
   now show in the app's language.
 - Opening the window no longer adds a false "Started watching" line to the activity feed.
@@ -50,6 +48,8 @@ GitHub Release (which the app's update history shows) is built from that section
   top of the settings page.
 - The update check and download no longer hang after sleep or a network change. They fail after a
   while, and the next check runs as planned.
+- Switching to another tab now opens it at the top, instead of keeping the scroll position of
+  the tab before.
 - In the light theme, text in a light accent color, such as amber, is now easy to read.
 - If claiming a drop fails, DropPilot tries again at the time it shows, instead of up to an hour
   later.
