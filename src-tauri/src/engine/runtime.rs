@@ -4,7 +4,7 @@
 //! events) into the pure engine, settles it, runs the `Io` the engine asks for
 //! and sleeps until the next timer deadline. All network work goes through the
 //! `EngineIo` trait, so tests can drive the loop with fake data and paused time.
-//! Not started by the app yet (that is phase 4).
+//! The app starts it in `app::start`.
 
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};

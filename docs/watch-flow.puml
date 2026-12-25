@@ -19,6 +19,11 @@ if current target is actively watched
 and still actionable, do not preempt
 immediately.
 end note
+note left of Prio
+Games on a cooldown or under a
+stall-stop are filtered out first
+(filter_for_orchestration).
+end note
 Prio --> App: activeTargetGame
 App -> Engine: visible_target_game(active_target_game)
 Engine --> App: targetGame (hidden when suppressed)
@@ -38,23 +43,46 @@ loop every ~20s (± jitter)
   note right: HEAD on each HLS segment of the media playlist
   Twitch --> Ping: ok / error
   Ping --> App: watch stats (1 minute per 3 ok pings)
+  opt no progress for 4 min (SESSION_RENEW_MS)
+    Ping -> Twitch: next ping starts a new playback session
+  end
+end
+
+== Claim Probe ==
+opt active drop overdue, no drop-claim event (at most every 5 min)
+  App -> Twitch: fetch inventory
 end
 
 == Stall Detection ==
-App -> Stall: evaluate_no_progress_stall(...)
-alt should_recover == false
-  Stall --> App: keep/reset tracker only
-else should_recover == true
-  alt channel-level recovery possible
-    App -> Stall: pick_stall_recovery_channel(...)
-    Stall --> App: nextChannel
+App -> Stall: decide_no_progress_recovery(...)
+note right of Stall
+Returns the tracker, the confirmation
+probe and a list of StallActions that
+effects.rs runs (run_stall_actions).
+end note
+alt no recovery due
+  Stall --> App: tracker only (shortly before the window ends:\nRefreshInventory as confirmation probe)
+else recovery due
+  alt another channel is eligible
+    Stall --> App: SwitchChannel(next)
     App -> Channels: set_watching_from_channel(next)
-  else no channel or retry budget exhausted
-    App -> Prio: rotate_to_next_priority_target(current)
-    Prio --> App: next game (actionable-first, fallback to next priority)
-    App -> App: clear_watching + auto select on
+  else no other channel visible yet
+    Stall --> App: RefreshChannels + RefreshInventory
+  else retry budget exhausted
+    Stall --> App: SetCooldown(game, 30 min), Retarget(next),\nEnableAutoSelect, StopWatching, DispatchStallStop
+    note right of Stall
+    next = rotate_to_next_priority_target:
+    actionable-first, else the next
+    priority entry.
+    end note
     App -> Engine: WatchStallStop(active_target_game)
   end
+end
+
+== No Farmable Channel ==
+opt target has no live channel that may earn the drop
+  App -> Stall: decide_idle_no_farmable(...) / decide_watching_no_farmable(...)
+  Stall --> App: SetCooldown(game, 10 min), Retarget(next), DispatchStallStop
 end
 
 == Suppression Lifecycle ==
@@ -64,7 +92,7 @@ loop on sync + hold-expire timer
     alt different game watched
       Engine --> App: clear immediately
     else idle or same game
-      Engine --> App: keep during 2-min hold, then clear
+      Engine --> App: keep during 2-min hold, then clear\n(auto-select stays off until Resume)
     end
   else suppression_reason == stall-stop
     alt hold window active
@@ -80,9 +108,11 @@ loop on sync + hold-expire timer
 end
 
 == Manual Actions ==
-User -> App: manual start watching(channel)
-App -> Engine: WatchManualStart(game)
-User -> App: stop watching
+User -> App: Pause
+App -> App: clear_watching + auto select off
 App -> Engine: WatchStop(active_target_game)
+User -> App: Resume / PickChannel(channel)
+App -> App: lift the game's cooldown + auto select on
+App -> Engine: WatchManualStart(game)
 
 @enduml

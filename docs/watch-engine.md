@@ -35,13 +35,14 @@ allowlist and stall-recovery retargeting all go through it.
 
 - **in-progress** drops (watch progress > 0, minutes remaining) are always earnable.
 - **upcoming** drops (locked, 0 minutes — e.g. a campaign never watched before) are earnable
-  when the campaign is account-connected (`linked === true`). Unlinked upcoming drops need
+  when the campaign is account-connected (`linked` is `Some(true)`). Unlinked upcoming drops need
   the "Allow unlinked campaigns" opt-in (`allow_upcoming`). See
   `is_upcoming_drop_startable`.
 - Campaigns that haven't started or have expired, and chained drops whose prerequisites
   aren't claimed yet, are excluded by hard blockers (`campaign_not_started`,
-  `campaign_expired`, `missing_prerequisite_drops:*`, `preconditions_not_met`) regardless
-  of category or settings.
+  `campaign_expired`, `missing_prerequisite_drops:*`, `preconditions_not_met`,
+  `subscription_required`; see `is_hard_watching_blocker_reason`) regardless of category or
+  settings.
 - A chained drop's `missing_prerequisite_drops` hint is only refreshed by an inventory fetch.
   `derive` therefore drops it (`unlock_chained_drops`) once every prerequisite it names is
   claimed, or, with auto-claim on, fully watched with its last progress less than
@@ -51,7 +52,7 @@ allowlist and stall-recovery retargeting all go through it.
   that fetch.
 
 For games the user did **not** rank, games that already have watch progress are ordered
-before games with only fresh drops (`prefer_started_games`), so auto-selection finishes what it
+before games with only fresh drops (`prefer_started_games` in `priority.rs`), so auto-selection finishes what it
 started before opening a new campaign. The user's ranking always wins over this.
 
 ## Suppression state
@@ -67,11 +68,11 @@ started before opening a new campaign. The user's ranking always wins over this.
 ## Events
 
 The reducer is event-driven. Events come from the effects (`sync`, stall stops) and from the
-user's commands (`commands.rs`):
+user's commands (`commands.rs`). The user cannot pick a target game: the target always comes
+from the priority rules, and the commands only pause, resume or pick a channel.
 
 | Event              | Effect                                                                     |
 | ------------------ | -------------------------------------------------------------------------- |
-| `TargetManualSet`  | User picked a target manually → clears suppression.                        |
 | `WatchManualStart` | User started watching → clears **only** if it matches the suppressed game. |
 | `WatchStop`        | Manual stop on the active target → suppress with reason `manual-stop`.     |
 | `WatchStallStop`   | Stall-recovery stop → suppress with reason `stall-stop`.                   |
@@ -88,13 +89,19 @@ Two hold windows govern how long a game stays suppressed:
 
 ### manual-stop
 
-Starts immediately on `WatchStop`. It clears when:
+Starts immediately on `WatchStop`, which only `Command::Pause` sends. Pause also clears the
+watched channel and turns auto-select off (`stop_watching`), so the engine picks nothing until
+the user resumes, however long that takes. The suppression itself clears when:
 
-- the user manually selects a target (`TargetManualSet`), or
-- the user manually starts the same game (`WatchManualStart`), or
+- the user starts watching the same game (`WatchManualStart`: `Command::Resume`, or a channel
+  picked in the "switch channel" popover), or
 - a `sync` reports a **different** game is now being watched (clears immediately), or
-- the app is idle / still on the same game **and** the 2-minute hold has elapsed —
-  then `sync` clears it, so a newly-discovered campaign can be picked up.
+- the app is idle / still on the same game **and** the 2-minute hold has elapsed.
+
+So the hold only hides the stopped game as the target for 2 minutes. It does not restart
+farming: auto-select stays off until `Command::Resume` (back to the last channel while it is
+live, else auto-select on) or a channel pick. Starting a channel this way also lifts that
+game's cooldown (`start_watching`).
 
 ### stall-stop
 
@@ -133,9 +140,22 @@ runs these steps:
    picked again, and a freshly switched-to channel gets `STALL_CHANNEL_SWITCH_GRACE_MS`
    (capped at the no-progress window) before the next recovery step.
 3. Limits channel retries; once exhausted (or no channel is viable),
-4. **retargets** to the next priority candidate (next _actionable_ game, else next
+4. sets a **game cooldown** of `NO_PROGRESS_GAME_COOLDOWN_MS` (30 minutes) on the stalled game,
+5. **retargets** to the next priority candidate (next _actionable_ game, else next
    priority entry anyway — so the list keeps moving),
-5. applies `WatchStallStop` suppression on the stalled game.
+6. applies `WatchStallStop` suppression on the stalled game.
+
+The cooldown, not the suppression, is what keeps the engine away from the game: the stall-stop
+hold ends after 1 minute, while the cooldown hides the game from orchestration
+(`filter_for_orchestration`) for 10 or 30 minutes. A manual start of the game lifts it.
+
+Shortly before the no-progress window ends, the engine asks for the inventory once
+(`watch-engine: confirmation probe`), at most every `STALL_CONFIRMATION_PROBE_COOLDOWN_MS`, so
+progress that Twitch reported late still counts before a recovery step.
+
+Apart from stalls, `claim_probe` (`effects.rs`) fetches the inventory when the active drop should
+be done by the clock but Twitch sent no `drop-claim` event, at most every
+`CLAIM_PROBE_INTERVAL_MS` (5 minutes).
 
 Before all that, after `SESSION_RENEW_MS` (4 minutes, `timers.rs`) without progress, the next
 ping starts a **new playback session** on the same channel, at most every 4 minutes. Twitch
@@ -151,6 +171,8 @@ Relevant constants in `stall.rs`:
 | `STALL_CHANNEL_SWITCH_GRACE_MS`                | `5 * 60_000`  | Grace for a new channel after a switch.    |
 | `STALL_MAX_CHANNEL_RECOVERY_ATTEMPTS`          | `2`           | Channel switches before retargeting.       |
 | `STALL_MAX_CHANNEL_RECOVERY_ATTEMPTS_NEAR_END` | `1`           | Same, near a drop's end.                   |
+| `STALL_CONFIRMATION_PROBE_COOLDOWN_MS`         | `60_000`      | Min gap between confirmation probes.       |
+| `NO_FARMABLE_DROP_GRACE_MS`                    | `30_000`      | Wait before giving up on an empty target.  |
 | `NO_FARMABLE_GAME_COOLDOWN_MS`                 | `10 * 60_000` | Cooldown for a game with no farmable drop. |
 | `NO_PROGRESS_GAME_COOLDOWN_MS`                 | `30 * 60_000` | Cooldown for a persistently stalled game.  |
 
