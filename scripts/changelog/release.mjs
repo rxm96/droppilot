@@ -3,8 +3,8 @@
 // patch | minor | major | rc | rc:start | rc:major | test.
 // It does the whole release in one go: checks that main is clean and up to date, bumps the
 // version (npm's semantics), moves `## [Unreleased]` under a stable version, commits
-// `chore(release): v<version>`, tags `v<version>` and pushes both. Nothing stays modified
-// if it stops before the commit.
+// `chore(release): v<version>`, tags `v<version>` and pushes both. If it stops before the
+// push, it puts main back as it was: no modified file, no release commit, no tag.
 import { execFileSync, execSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -57,24 +57,28 @@ function main(args) {
   const versionArgs = npmVersionArgs(args[0]);
   assertCleanMain();
 
+  // assertCleanMain made sure that HEAD is origin/main and nothing is modified, so going
+  // back to this commit only undoes what the steps below did.
+  const start = git("rev-parse", "HEAD");
   const current = JSON.parse(read("package.json")).version;
-  npm("version", ...versionArgs, "--no-git-tag-version");
-  const version = JSON.parse(read("package.json")).version;
-  const tag = `v${version}`;
-
+  let version;
+  let tag;
   try {
+    npm("version", ...versionArgs, "--no-git-tag-version");
+    version = JSON.parse(read("package.json")).version;
+    tag = `v${version}`;
     assertTagFree(tag);
     const changelog = read(CHANGELOG);
     const next = prepareChangelog(changelog, version, today());
     if (next !== changelog) writeFileSync(root + CHANGELOG, next);
+    git("add", ...VERSIONED_FILES, CHANGELOG);
+    // A commit can fail too: no git identity on this machine, or a hook that rejects it.
+    git("commit", "-m", `chore(release): ${tag}`);
+    git("tag", tag);
   } catch (error) {
-    git("checkout", "--", ...VERSIONED_FILES, CHANGELOG);
+    git("reset", "--hard", start);
     throw error;
   }
-
-  git("add", ...VERSIONED_FILES, CHANGELOG);
-  git("commit", "-m", `chore(release): ${tag}`);
-  git("tag", tag);
   console.log(`Release ${current} → ${version}: committed and tagged ${tag}.`);
 
   // Atomic: main and the tag land together or not at all, so CI never builds a tag
