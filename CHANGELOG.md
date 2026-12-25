@@ -37,6 +37,8 @@ GitHub Release (which the app's update history shows) is built from that section
 - The message after a drop is claimed and the messages after a failed, cancelled or expired login
   now show in the app's language.
 - Opening the window no longer adds a false "Started watching" line to the activity feed.
+- The log file no longer stops growing while another program, such as an editor or a virus
+  scanner, has it open.
 - Light theme: dim text, green, red and amber status text and violet accent text are darker and easier to read, and the faint dot pattern behind the app is gone.
 - Importing settings applies the theme, accent color and font right away.
 - One broken drop campaign on Twitch no longer stops the whole inventory from loading. The other
