@@ -4,6 +4,7 @@
 
 import type { FarmPlan } from "@renderer/shared/domain/farmPlan";
 import { sameGameName } from "@renderer/shared/domain/gameName";
+import type { InventoryPhase } from "@renderer/shared/domain/loadState";
 import type { InventoryItem } from "@renderer/shared/types";
 import { formatEndsIn, padRank } from "@renderer/features/overview/formatters";
 import { planRowStatus } from "@renderer/features/overview/planTable";
@@ -53,7 +54,30 @@ export type OtherGame = {
   meta: GameMeta;
 };
 
-export type GamesView = { rows: GamesRow[]; others: OtherGame[] };
+export type GamesView = {
+  rows: GamesRow[];
+  others: OtherGame[];
+  /** Some game, listed or not, has a drop that is neither claimed nor expired. */
+  hasOpenDrops: boolean;
+};
+
+/** Why the "other games with drops" panel has no rows. */
+export type OthersEmptyReason = "signed-out" | "failed" | "no-drops" | "all-listed";
+
+/**
+ * Only "all-listed" means every game with drops is in the user's list. Without
+ * drop data the panel is empty too: signed out, a failed fetch with nothing
+ * kept, or no open drop at all.
+ */
+export function resolveOthersEmptyReason(input: {
+  /** Where the drops data stands (resolveInventoryPhase); not called while loading. */
+  phase: InventoryPhase;
+  hasOpenDrops: boolean;
+}): OthersEmptyReason {
+  if (input.phase === "signed-out") return "signed-out";
+  if (input.hasOpenDrops) return "all-listed";
+  return input.phase === "error" ? "failed" : "no-drops";
+}
 
 /** The game to swap with for ▲ (-1) / ▼ (+1); null at the ends. */
 export function adjacentGame(list: string[], game: string, direction: -1 | 1): string | null {
@@ -140,5 +164,5 @@ export function buildGamesView(input: {
     .sort((a, b) => a.localeCompare(b))
     .map((game) => ({ game, ...tile(game), farming: isFarming(game), meta: metaFor(game) }));
 
-  return { rows, others };
+  return { rows, others, hasOpenDrops: openDrops.length > 0 };
 }

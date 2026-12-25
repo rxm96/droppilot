@@ -4,18 +4,38 @@ import { Button } from "@renderer/shared/components/ui/button";
 import { Skeleton } from "@renderer/shared/components/ui/skeleton";
 import { useI18n } from "@renderer/shared/i18n";
 import { FarmingPill, GameMetaLine } from "./GameMetaLine";
-import type { FallbackRule, OtherGame } from "./gamesModel";
+import type { FallbackRule, OtherGame, OthersEmptyReason } from "./gamesModel";
+
+const EMPTY_TEXT = {
+  "signed-out": "games.others.empty.signedOut",
+  failed: "games.others.empty.failed",
+  "no-drops": "games.others.empty.noDrops",
+  "all-listed": "games.others.empty",
+} as const satisfies Record<OthersEmptyReason, string>;
 
 export type OtherGamesPanelProps = {
   others: OtherGame[];
   rule: FallbackRule;
   /** The drops are still loading: placeholder rows, not "every game is in your list". */
   loading: boolean;
+  /** Why `others` is empty (resolveOthersEmptyReason). */
+  emptyReason: OthersEmptyReason;
+  /** Loads the drops again after a failed fetch. */
+  onRetry: () => void;
+  retrying: boolean;
   onAdd: (game: string) => void;
 };
 
 /** Games with drops that are not in the user's list, each with "+ add". */
-export function OtherGamesPanel({ others, rule, loading, onAdd }: OtherGamesPanelProps) {
+export function OtherGamesPanel({
+  others,
+  rule,
+  loading,
+  emptyReason,
+  onRetry,
+  retrying,
+  onAdd,
+}: OtherGamesPanelProps) {
   const { t } = useI18n();
   const headingId = React.useId();
   return (
@@ -52,9 +72,16 @@ export function OtherGamesPanel({ others, rule, loading, onAdd }: OtherGamesPane
           ))}
         </ul>
       ) : others.length === 0 ? (
-        <p className="m-0 p-[18px] text-[13px] text-[color:var(--dp-text-dim)]">
-          {t("games.others.empty")}
-        </p>
+        <div className="flex flex-col items-start gap-3 p-[18px]">
+          <p className="m-0 text-[13px] text-[color:var(--dp-text-dim)]">
+            {t(EMPTY_TEXT[emptyReason])}
+          </p>
+          {emptyReason === "failed" && (
+            <Button variant="dp-outline" size="dp-sm" onClick={onRetry} disabled={retrying}>
+              {retrying ? t("drops.refreshing") : t("common.tryAgain")}
+            </Button>
+          )}
+        </div>
       ) : (
         <ul className="m-0 list-none p-0">
           {others.map((game) => (

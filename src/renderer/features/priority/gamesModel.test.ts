@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { FarmPlan, FarmPlanDropRow } from "@renderer/shared/domain/farmPlan";
 import type { InventoryItem } from "@renderer/shared/types";
-import { adjacentGame, buildGamesView, fallbackRuleFor, obeyPriorityFor } from "./gamesModel";
+import {
+  adjacentGame,
+  buildGamesView,
+  fallbackRuleFor,
+  obeyPriorityFor,
+  resolveOthersEmptyReason,
+} from "./gamesModel";
 
 const now = new Date(2026, 10, 6, 14, 0, 0).getTime();
 const at = (h: number, m: number, day = 6) => new Date(2026, 10, day, h, m, 0).getTime();
@@ -226,5 +232,38 @@ describe("buildGamesView", () => {
     });
     expect(v.rows[0].imageUrl).toBe("https://img/val.png");
     expect(v.others[0].imageUrl).toBe("https://img/rust.png");
+  });
+});
+
+describe("resolveOthersEmptyReason", () => {
+  it("signed out: asks to sign in, whatever is left in the list", () => {
+    expect(resolveOthersEmptyReason({ phase: "signed-out", hasOpenDrops: false })).toBe(
+      "signed-out",
+    );
+    expect(resolveOthersEmptyReason({ phase: "signed-out", hasOpenDrops: true })).toBe(
+      "signed-out",
+    );
+  });
+
+  it("a failed fetch with nothing kept: could not load", () => {
+    expect(resolveOthersEmptyReason({ phase: "error", hasOpenDrops: false })).toBe("failed");
+  });
+
+  it("no open drop at all: no game has drops", () => {
+    expect(resolveOthersEmptyReason({ phase: "ready", hasOpenDrops: false })).toBe("no-drops");
+  });
+
+  it("open drops and no other game: every game is in the list", () => {
+    expect(resolveOthersEmptyReason({ phase: "ready", hasOpenDrops: true })).toBe("all-listed");
+    // A failed refresh keeps the last drops, so the list is still complete.
+    expect(resolveOthersEmptyReason({ phase: "error", hasOpenDrops: true })).toBe("all-listed");
+  });
+
+  it("buildGamesView reports open drops from listed and other games alike", () => {
+    expect(view({}).hasOpenDrops).toBe(false);
+    expect(view({ items: [item({ id: "a", status: "claimed" })] }).hasOpenDrops).toBe(false);
+    const listed = view({ priorityGames: ["Valorant"], items: [item({ id: "a" })] });
+    expect(listed.others).toEqual([]);
+    expect(listed.hasOpenDrops).toBe(true);
   });
 });

@@ -577,7 +577,9 @@ export function useAppModel() {
     movePriorityGame: actions.movePriorityGame,
     obeyPriority,
     setObeyPriority: setter("obeyPriority"),
-    loading: inventoryLoading,
+    phase: inventoryPhase,
+    onRefresh: actions.handleFetchInventory,
+    refreshing: inventoryRefreshing,
   };
   const settingsProps = {
     // Every stored setting; the setters below save one key each.
