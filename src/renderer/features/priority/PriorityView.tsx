@@ -1,11 +1,18 @@
 import * as React from "react";
 import type { FarmPlan } from "@renderer/shared/domain/farmPlan";
+import type { InventoryPhase } from "@renderer/shared/domain/loadState";
 import type { InventoryItem } from "@renderer/shared/types";
 import { useI18n } from "@renderer/shared/i18n";
 import { FallbackRuleFieldset } from "./FallbackRuleFieldset";
 import { GamesOrderPanel } from "./GamesOrderPanel";
 import { OtherGamesPanel } from "./OtherGamesPanel";
-import { buildGamesView, fallbackRuleFor, obeyPriorityFor, type FallbackRule } from "./gamesModel";
+import {
+  buildGamesView,
+  fallbackRuleFor,
+  obeyPriorityFor,
+  resolveOthersEmptyReason,
+  type FallbackRule,
+} from "./gamesModel";
 
 type PriorityViewProps = {
   priorityGames: string[];
@@ -22,8 +29,11 @@ type PriorityViewProps = {
   movePriorityGame: (activeGame: string, overGame: string) => void;
   obeyPriority: boolean;
   setObeyPriority: (val: boolean) => void;
-  /** The drops are still loading (resolveInventoryPhase). */
-  loading: boolean;
+  /** Where the drops data stands (resolveInventoryPhase). */
+  phase: InventoryPhase;
+  /** Loads the drops again after a failed fetch. */
+  onRefresh: () => void;
+  refreshing: boolean;
 };
 
 /** The games view (view key "priorities"): your order, other games, fallback rule. */
@@ -41,9 +51,12 @@ export function PriorityView({
   movePriorityGame,
   obeyPriority,
   setObeyPriority,
-  loading,
+  phase,
+  onRefresh,
+  refreshing,
 }: PriorityViewProps) {
   const { t } = useI18n();
+  const loading = phase === "loading";
   // Minute resolution is enough for "ends in"; keeps the memo stable.
   const nowMinute = Math.floor(Date.now() / 60_000);
   const view = React.useMemo(
@@ -89,7 +102,15 @@ export function PriorityView({
           />
           <FallbackRuleFieldset rule={rule} onChange={handleRuleChange} />
         </div>
-        <OtherGamesPanel others={view.others} rule={rule} loading={loading} onAdd={addGameByName} />
+        <OtherGamesPanel
+          others={view.others}
+          rule={rule}
+          loading={loading}
+          emptyReason={resolveOthersEmptyReason({ phase, hasOpenDrops: view.hasOpenDrops })}
+          onRetry={onRefresh}
+          retrying={refreshing}
+          onAdd={addGameByName}
+        />
       </div>
     </div>
   );

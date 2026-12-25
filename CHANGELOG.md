@@ -60,6 +60,9 @@ GitHub Release (which the app's update history shows) is built from that section
 - In the light theme, text in a light accent color, such as amber, is now easy to read.
 - If claiming a drop fails, DropPilot tries again at the time it shows, instead of up to an hour
   later.
+- The Games page no longer says "Every game with drops is already in your list" when it has no
+  drop data. It now says to sign in, that the games could not be loaded (with a button to try
+  again), or that no game has drops right now.
 - If nobody streams the game at the top of your list, DropPilot no longer waits on it forever. It
   farms the next game and tries the top game again later.
 - In campaigns where one drop unlocks the next, DropPilot no longer leaves the game when a drop
