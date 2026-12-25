@@ -45,6 +45,8 @@ pub fn main_log_payload(log: &EngineLog) -> Value {
 }
 
 /// Appends lines to `engine.log`, rotating once it is past `max_bytes`.
+/// A rotation that fails (another program holds a file open) is tried again
+/// with the next lines; until then the file grows past the cap.
 pub fn append(dir: &Path, lines: &str, max_bytes: u64) -> std::io::Result<()> {
     if lines.is_empty() {
         return Ok(());
@@ -52,7 +54,7 @@ pub fn append(dir: &Path, lines: &str, max_bytes: u64) -> std::io::Result<()> {
     fs::create_dir_all(dir)?;
     let path = dir.join("engine.log");
     if fs::metadata(&path).map(|m| m.len()).unwrap_or(0) >= max_bytes {
-        fs::rename(&path, dir.join("engine.old.log"))?;
+        let _ = fs::rename(&path, dir.join("engine.old.log"));
     }
     OpenOptions::new()
         .create(true)
@@ -98,5 +100,16 @@ mod tests {
         assert_eq!(old, "aaaa\nbbbb\n");
         assert_eq!(cur, "cccc\n");
         append(dir.path(), "", 8).unwrap();
+    }
+
+    #[test]
+    fn keeps_writing_when_the_rotation_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        // A folder in the way: the rename fails on every system.
+        fs::create_dir_all(dir.path().join("engine.old.log").join("in-use")).unwrap();
+        append(dir.path(), "aaaaaaaa\n", 8).unwrap();
+        append(dir.path(), "bbbb\n", 8).unwrap();
+        let cur = fs::read_to_string(dir.path().join("engine.log")).unwrap();
+        assert_eq!(cur, "aaaaaaaa\nbbbb\n");
     }
 }

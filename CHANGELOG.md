@@ -34,6 +34,8 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Fixed
 
+- The log file no longer stops growing while another program, such as an editor or a virus
+  scanner, has it open.
 - The message after a drop is claimed and the messages after a failed, cancelled or expired login
   now show in the app's language.
 - Opening the window no longer adds a false "Started watching" line to the activity feed.
