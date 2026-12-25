@@ -45,6 +45,8 @@ GitHub Release (which the app's update history shows) is built from that section
 - Signing in: when Twitch asks DropPilot to check less often, it now waits longer between its
   checks for the rest of the sign-in.
 - Light theme: dim text, green, red and amber status text and violet accent text are darker and easier to read, and the faint dot pattern behind the app is gone.
+- DropPilot looks for new drop campaigns once an hour again. Before, every stream switch started
+  the hour over, so with frequent switches a new campaign could go unnoticed for a long time.
 - Importing settings applies the theme, accent color and font right away.
 - A webhook address can no longer pass the message on to an address on your own PC or home
   network through a redirect. Redirects are not followed any more.
