@@ -9,8 +9,9 @@ use url::Host;
 const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Basic SSRF guard: https only, and no literal address of this machine or a
-/// private network. DNS rebinding is out of scope: the user types the URL, and
-/// the payload carries drop titles only.
+/// private network. Redirects are not followed (`client`), so an allowed URL
+/// cannot pass the request on to such an address. DNS rebinding is out of
+/// scope: the user types the URL, and the payload carries drop titles only.
 pub fn is_allowed_url(raw: &str) -> bool {
     let Ok(url) = url::Url::parse(raw) else {
         return false;
@@ -43,17 +44,23 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
     !ip.is_loopback() && !ip.is_unspecified() && !unique_local && !link_local
 }
 
+/// Does not follow redirects: `is_allowed_url` only checked the first URL, and
+/// webhooks answer directly. A redirect comes back as `http-3xx`.
+fn client() -> reqwest::Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+}
+
 /// One attempt, no retry. `{ok, status, error?}` as the UI expects it.
 pub async fn send(url: &str, body: &Value) -> Value {
     if !is_allowed_url(url) {
         return json!({"ok": false, "status": 0, "error": "invalid-url"});
     }
-    let res = reqwest::Client::new()
-        .post(url)
-        .timeout(TIMEOUT)
-        .json(body)
-        .send()
-        .await;
+    let res = match client() {
+        Ok(client) => client.post(url).timeout(TIMEOUT).json(body).send().await,
+        Err(err) => Err(err),
+    };
     let res = match res {
         Ok(res) => res,
         // Without the URL: it contains the webhook's secret.
@@ -75,7 +82,37 @@ pub async fn send(url: &str, body: &Value) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::is_allowed_url;
+    use super::{client, is_allowed_url};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn a_redirect_is_not_followed() {
+        let target = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let location = format!("http://{}/", target.local_addr().unwrap());
+        let first = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/hook", first.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut socket, _) = first.accept().await.unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = socket.read(&mut buf).await;
+            let answer = format!(
+                "HTTP/1.1 307 Temporary Redirect\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            let _ = socket.write_all(answer.as_bytes()).await;
+        });
+        // The target accepts but never answers: a client that followed the
+        // redirect would wait for it, so the request gets a time limit.
+        let request = client().unwrap().post(&url).body("{}").send();
+        let res = tokio::time::timeout(std::time::Duration::from_secs(5), request)
+            .await
+            .expect("the redirect was followed")
+            .unwrap();
+        assert_eq!(res.status().as_u16(), 307);
+        // Nothing reached the redirect target.
+        let reached = tokio::time::timeout(std::time::Duration::from_millis(300), target.accept());
+        assert!(reached.await.is_err());
+    }
 
     #[test]
     fn only_public_https_urls_are_allowed() {
