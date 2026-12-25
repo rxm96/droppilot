@@ -37,10 +37,22 @@ pub struct TokenGrant {
 pub enum PollStep {
     Done(TokenGrant),
     Pending,
-    /// Wait 2 s more before the next poll.
+    /// Poll more slowly from now on (`next_poll_interval`).
     SlowDown,
     /// Carries one of the `auth.login_*` codes.
     Failed(TwitchError),
+}
+
+/// What a `slow_down` answer adds to the poll interval (RFC 8628, section 3.5).
+const SLOW_DOWN_STEP: Duration = Duration::from_secs(5);
+
+/// The wait before the next poll. After `slow_down` it grows by 5 s and stays
+/// that long for all later polls; every other answer leaves it as it is.
+pub fn next_poll_interval(current: Duration, step: &PollStep) -> Duration {
+    match step {
+        PollStep::SlowDown => current + SLOW_DOWN_STEP,
+        _ => current,
+    }
 }
 
 /// Interprets one answer of the token endpoint while polling.
@@ -173,7 +185,7 @@ impl DeviceLogin {
         cancelled: impl Fn() -> bool,
     ) -> TwitchResult<TokenGrant> {
         let deadline = now_ms() + code.expires_in * 1000;
-        let interval = Duration::from_millis((code.interval * 1000).max(1500) as u64);
+        let mut interval = Duration::from_millis((code.interval * 1000).max(1500) as u64);
         while now_ms() < deadline {
             if cancelled() {
                 return Err(TwitchError::service(
@@ -197,10 +209,11 @@ impl DeviceLogin {
             let Ok(res) = sent else { continue };
             let status = res.status().as_u16();
             let body = res.text().await.unwrap_or_default();
-            match classify_token_response(status, &body) {
+            let step = classify_token_response(status, &body);
+            interval = next_poll_interval(interval, &step);
+            match step {
                 PollStep::Done(grant) => return Ok(grant),
-                PollStep::Pending => {}
-                PollStep::SlowDown => tokio::time::sleep(Duration::from_secs(2)).await,
+                PollStep::Pending | PollStep::SlowDown => {}
                 PollStep::Failed(err) => return Err(err),
             }
         }
@@ -258,6 +271,20 @@ impl DeviceLogin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slow_down_adds_five_seconds_for_all_later_polls() {
+        let start = Duration::from_secs(5);
+        let slower = next_poll_interval(start, &PollStep::SlowDown);
+        assert_eq!(slower, Duration::from_secs(10));
+        // It stays: a pending answer afterwards does not bring the old interval back.
+        assert_eq!(next_poll_interval(slower, &PollStep::Pending), slower);
+        assert_eq!(
+            next_poll_interval(slower, &PollStep::SlowDown),
+            Duration::from_secs(15)
+        );
+        assert_eq!(next_poll_interval(start, &PollStep::Pending), start);
+    }
 
     #[test]
     fn token_responses() {

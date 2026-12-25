@@ -39,6 +39,8 @@ GitHub Release (which the app's update history shows) is built from that section
 - Opening the window no longer adds a false "Started watching" line to the activity feed.
 - The log file no longer stops growing while another program, such as an editor or a virus
   scanner, has it open.
+- Signing in: when Twitch asks DropPilot to check less often, it now waits longer between its
+  checks for the rest of the sign-in.
 - Light theme: dim text, green, red and amber status text and violet accent text are darker and easier to read, and the faint dot pattern behind the app is gone.
 - Importing settings applies the theme, accent color and font right away.
 - A webhook address can no longer pass the message on to an address on your own PC or home
