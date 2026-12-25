@@ -76,7 +76,7 @@ fn open_main(app: &AppHandle) {
     let win = match built {
         Ok(win) => win,
         Err(err) => {
-            eprintln!("[window] could not open: {err}");
+            app::logs::note("window", format!("could not open: {err}"));
             return;
         }
     };
@@ -154,6 +154,7 @@ fn main() {
             // Before the engine starts: its first notices already use it.
             app.manage(app::alerts::AlertState::default());
             let dir = app::data_dir(app.path().app_data_dir()?);
+            app::logs::init(&dir);
             log_panics(&dir);
             // Release builds take over the Electron data once (the marker file keeps
             // it to one run). Dev builds only on request, so a dev run never sets it.
@@ -166,10 +167,12 @@ fn main() {
                     let legacy = std::env::var_os("DROPPILOT_LEGACY_DIR")
                         .map(std::path::PathBuf::from)
                         .unwrap_or_else(|| storage::migrate::legacy_dir(&roaming));
-                    println!(
-                        "[import] {:?}",
-                        storage::migrate::import_legacy(&legacy, &dir)
-                    );
+                    // Nothing to import (`Ok(None)`) is the normal start: no line.
+                    match storage::migrate::import_legacy(&legacy, &dir) {
+                        Ok(None) => {}
+                        Ok(Some(report)) => app::logs::note("import", format!("{report:?}")),
+                        Err(err) => app::logs::note("import", format!("failed: {err}")),
+                    }
                 }
             }
             let handle = app.handle().clone();
@@ -189,7 +192,7 @@ fn main() {
                     .load()
                     .unwrap_or_default(),
             )) {
-                eprintln!("[autostart] {err}");
+                app::logs::note("autostart", err);
             }
             if !app::autostart::is_hidden_start(&std::env::args().collect::<Vec<_>>()) {
                 open_main(app.handle());

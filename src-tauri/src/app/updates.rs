@@ -235,7 +235,7 @@ pub fn start(app: &AppHandle) {
                 match check(&app).await {
                     Ok(status) => publish(&app, status),
                     // The next round tries again; a manual check shows the error.
-                    Err(err) => eprintln!("[update] check failed: {err}"),
+                    Err(err) => super::logs::note("update", format!("check failed: {err}")),
                 }
             }
             tokio::time::sleep(CHECK_INTERVAL).await;
@@ -362,7 +362,7 @@ pub fn install_on_quit(app: &AppHandle) {
     };
     if let Some((found, installer)) = ready {
         if let Err(err) = found.update.restart_after_install(false).install(installer) {
-            eprintln!("[update] install on quit failed: {err}");
+            super::logs::note("update", format!("install on quit failed: {err}"));
         }
     }
 }

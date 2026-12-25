@@ -7,7 +7,7 @@
 pub fn set_efficient(on: bool) {
     #[cfg(windows)]
     if let Err(err) = apply(on) {
-        eprintln!("[power] efficiency mode: {err}");
+        super::logs::note("power", format!("efficiency mode: {err}"));
     }
     #[cfg(not(windows))]
     let _ = on;
