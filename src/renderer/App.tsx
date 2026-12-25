@@ -203,8 +203,12 @@ function AppShell({ model }: { model: Model }) {
       )}
       {/* min-h-0 is critical: flex children default to min-height:auto which
           would prevent the inner content from shrinking below its intrinsic
-          height, so overflow-y-auto would never engage. */}
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
+          height, so overflow-y-auto would never engage.
+          relative makes this the containing block of everything positioned
+          inside a view. Without it an absolute element with no positioned
+          parent (every sr-only label) is laid out against the window: it is
+          not clipped here, and a long view makes the whole window scroll. */}
+      <div ref={scrollRef} className="relative flex-1 min-h-0 overflow-y-auto">
         <AppContent
           navProps={navProps}
           overviewProps={overviewProps}
