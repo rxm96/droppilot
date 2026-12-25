@@ -250,7 +250,7 @@ async fn handle_notice(app: &AppHandle, notice: &Notice) {
             } else if result.ok() {
                 state.pubsub.notify_session_changed();
             } else {
-                eprintln!("[auth] session kept, validate failed: {result:?}");
+                logs::note("auth", format!("session kept, validate failed: {result:?}"));
             }
             Some(json!({"kind": "auth-error", "message": message, "loggedOut": logged_out}))
         }

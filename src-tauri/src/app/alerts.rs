@@ -221,7 +221,7 @@ pub fn send(app: &AppHandle, alert: &Alert) {
     let sent = app.state::<AlertState>();
     if targets.os && pass(&sent.os, &key, kind.window_ms) {
         if let Err(err) = show(app, title, &body) {
-            eprintln!("[alerts] notification failed: {err}");
+            super::logs::note("alerts", format!("notification failed: {err}"));
         }
     }
     if let Some(url) = targets.webhook {
@@ -231,7 +231,8 @@ pub fn send(app: &AppHandle, alert: &Alert) {
             tauri::async_runtime::spawn(async move {
                 let result = webhook::send(&url, &payload).await;
                 if result["ok"] != json!(true) {
-                    eprintln!("[alerts] webhook failed: {}", result["error"]);
+                    // The error text carries no URL (`webhook::send`).
+                    super::logs::note("alerts", format!("webhook failed: {}", result["error"]));
                 }
             });
         }
@@ -242,7 +243,7 @@ pub fn send(app: &AppHandle, alert: &Alert) {
 pub fn announce_update(app: &AppHandle, version: &str, downloaded: bool) {
     let (title, body) = update_text(version, downloaded, is_german(&settings(app)));
     if let Err(err) = show(app, title, &body) {
-        eprintln!("[alerts] notification failed: {err}");
+        super::logs::note("alerts", format!("notification failed: {err}"));
     }
 }
 
