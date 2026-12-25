@@ -79,6 +79,15 @@ function AppShell({ model }: { model: Model }) {
   const { version: titleBarVersion } = titleBarProps;
 
   const { setView, dropsNeedingYou } = navProps;
+
+  // All views share one scroll container: a new view starts at its top, not
+  // at the scroll position of the one before. Before paint, so it never shows
+  // the old position.
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const currentView = navProps.view;
+  React.useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [currentView]);
   const openSettings = React.useCallback(() => setView("settings"), [setView]);
 
   // Tabs: overview · drops · games · stats (+ debug when enabled). The view
@@ -195,7 +204,7 @@ function AppShell({ model }: { model: Model }) {
       {/* min-h-0 is critical: flex children default to min-height:auto which
           would prevent the inner content from shrinking below its intrinsic
           height, so overflow-y-auto would never engage. */}
-      <div className="flex-1 min-h-0 overflow-y-auto">
+      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
         <AppContent
           navProps={navProps}
           overviewProps={overviewProps}

@@ -34,6 +34,8 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Fixed
 
+- Switching to another tab now opens it at the top, instead of keeping the scroll position of
+  the tab before.
 - The message after a drop is claimed and the messages after a failed, cancelled or expired login
   now show in the app's language.
 - Opening the window no longer adds a false "Started watching" line to the activity feed.
