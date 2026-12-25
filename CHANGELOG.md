@@ -34,6 +34,8 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Fixed
 
+- A webhook address can no longer pass the message on to an address on your own PC or home
+  network through a redirect. Redirects are not followed any more.
 - The message after a drop is claimed and the messages after a failed, cancelled or expired login
   now show in the app's language.
 - Opening the window no longer adds a false "Started watching" line to the activity feed.
