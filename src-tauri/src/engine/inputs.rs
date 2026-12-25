@@ -58,24 +58,26 @@ pub fn inventory_fetched(
     match result {
         Err(err) => {
             if let Some(message) = auth_message(&err) {
+                // The app checks the session. If it is gone, the logout clears the
+                // inventory. If it is still good (a stray 401, a token that was just
+                // refreshed), the items stay and the retry below fetches again.
                 out.log("inventory: auth error", json!({"message": message}));
                 out.notices.push(Notice::AuthError(message));
-                s.inventory = InventoryState::Idle;
             } else {
                 out.log(
                     "inventory: fetch error",
                     json!({"message": err.to_string()}),
                 );
-                s.inventory = InventoryState::Error {
-                    message: err.to_string(),
-                    code: err.code().map(str::to_string),
-                    items: (!prev_items.is_empty()).then_some(prev_items),
-                };
-                // Nothing is farmed without an inventory, so do not wait for the hourly
-                // refresh: started with Windows, the first try often has no network yet.
-                let retry = now + INVENTORY_RETRY_MS;
-                s.timers.refresh_next_at = s.timers.refresh_next_at.min(retry);
             }
+            s.inventory = InventoryState::Error {
+                message: err.to_string(),
+                code: err.code().map(str::to_string),
+                items: (!prev_items.is_empty()).then_some(prev_items),
+            };
+            // Nothing is farmed without an inventory, so do not wait for the hourly
+            // refresh: started with Windows, the first try often has no network yet.
+            let retry = now + INVENTORY_RETRY_MS;
+            s.timers.refresh_next_at = s.timers.refresh_next_at.min(retry);
         }
         Ok(bundle) => {
             let items = reconcile_fetched_items(&prev_items, bundle.items);
@@ -404,6 +406,7 @@ pub fn claim_events(s: &mut EngineState, events: Vec<ClaimEvent>, out: &mut Sett
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::commands::{apply_command, Command};
     use crate::engine::effects::settle;
     use crate::engine::rules::test_support::raw_item;
     use crate::engine::state::{AuthStatus, EngineSettings};
@@ -608,14 +611,57 @@ mod tests {
     }
 
     #[test]
-    fn auth_error_from_inventory_goes_idle() {
+    fn an_auth_error_with_a_kept_session_keeps_farming_and_retries_soon() {
         let mut s = logged_in();
         let mut out = Settled::default();
         inventory_fetched(&mut s, Ok(bundle(vec![item("a", "A", 10)])), 0, &mut out);
+        run_until_watching(&mut s, vec![channel("x", "A")], 0);
+        // A refresh a little later gets a 401 from Twitch.
+        let at = 30_000;
         let mut out = Settled::default();
-        inventory_fetched(&mut s, Err(TwitchError::unauthorized()), 1, &mut out);
-        assert_eq!(s.inventory, InventoryState::Idle);
+        apply_command(&mut s, Command::RefreshInventory, at, &mut out);
+        assert!(out.io.contains(&Io::FetchInventory));
+        let mut out = Settled::default();
+        inventory_fetched(&mut s, Err(TwitchError::unauthorized()), at, &mut out);
         assert_eq!(out.notices, [Notice::AuthError("Unauthorized".into())]);
+        // The session check keeps the login (no `SetAuth`): the drops and the
+        // stream stay, and the next fetch comes after the retry pause.
+        settle(&mut s, at);
+        assert_eq!(s.inventory_items().len(), 1);
+        assert_eq!(s.watching.as_ref().unwrap().id, "x");
+        let before = settle(&mut s, at + INVENTORY_RETRY_MS - 1);
+        assert!(!before.io.contains(&Io::FetchInventory));
+        let retry = settle(&mut s, at + INVENTORY_RETRY_MS);
+        assert!(retry.io.contains(&Io::FetchInventory));
+    }
+
+    #[test]
+    fn an_auth_error_on_the_first_fetch_retries_soon() {
+        let mut s = logged_in();
+        let mut out = Settled::default();
+        apply_command(&mut s, Command::SetAuth(AuthStatus::Unknown), 0, &mut out);
+        apply_command(&mut s, Command::SetAuth(AuthStatus::Ok), 0, &mut out);
+        assert!(out.io.contains(&Io::FetchInventory));
+        settle(&mut s, 0);
+        inventory_fetched(&mut s, Err(TwitchError::unauthorized()), 1, &mut out);
+        assert!(matches!(
+            s.inventory,
+            InventoryState::Error { items: None, .. }
+        ));
+        settle(&mut s, 1);
+        assert!(settle(&mut s, 1 + INVENTORY_RETRY_MS)
+            .io
+            .contains(&Io::FetchInventory));
+    }
+
+    #[test]
+    fn a_logout_after_an_auth_error_clears_the_inventory() {
+        let mut s = logged_in();
+        let mut out = Settled::default();
+        inventory_fetched(&mut s, Ok(bundle(vec![item("a", "A", 10)])), 0, &mut out);
+        inventory_fetched(&mut s, Err(TwitchError::unauthorized()), 1, &mut out);
+        apply_command(&mut s, Command::SetAuth(AuthStatus::Unknown), 2, &mut out);
+        assert_eq!(s.inventory, InventoryState::Idle);
     }
 
     /// Game A: a chained campaign (a1 almost done, a2 needs a1 claimed). Game B

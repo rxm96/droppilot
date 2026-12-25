@@ -48,6 +48,9 @@ GitHub Release (which the app's update history shows) is built from that section
 - Without internet, DropPilot no longer asks Twitch for the channel list over and over. It waits
   longer after each failed try. A game whose channel list Twitch cannot find is skipped for the
   next game.
+- After a short sign-in hiccup at Twitch, DropPilot no longer stops farming with an empty drops
+  list for up to an hour. It keeps the drops and the stream and loads the list again after
+  2 minutes.
 - If a setting cannot be saved, its switch goes back to the saved value and an error shows at the
   top of the settings page.
 - The update check and download no longer hang after sleep or a network change. They fail after a
