@@ -12,6 +12,8 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+## [5.0.1] - 2026-12-26
+
 ### Added
 
 - The activity list keeps the last 50 events, also those from while the window was closed: claimed
