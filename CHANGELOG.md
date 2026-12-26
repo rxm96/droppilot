@@ -76,6 +76,8 @@ GitHub Release (which the app's update history shows) is built from that section
   farms the next game and tries the top game again later.
 - In campaigns where one drop unlocks the next, DropPilot no longer leaves the game when a drop
   is done. It stays on the channel and goes on with the next drop.
+- Opening Drops, Games, Stats or the settings for the first time no longer shows an empty page
+  for a moment. The page is there right away.
 
 ## [5.0.0] - 2026-12-18
 

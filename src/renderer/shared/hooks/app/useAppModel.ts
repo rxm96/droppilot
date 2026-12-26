@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppActions } from "./useAppActions";
 import { useAppBootstrap } from "./useAppBootstrap";
 import { useAuth } from "./useAuth";
@@ -82,9 +82,11 @@ export function useAppModel() {
     (value: AppSettings[K]) =>
       void saveSetting(key, value);
   // Every view change goes through resolveView, so a removed view (control)
-  // or debug-while-disabled can never be rendered.
+  // or debug-while-disabled can never be rendered. It is a transition: while a
+  // view's chunk loads, React keeps the current view instead of showing the
+  // empty Suspense fallback, which it would then hold for 300 ms.
   const setView = useCallback(
-    (next: string) => setViewState(resolveView(next, { debugEnabled })),
+    (next: string) => startTransition(() => setViewState(resolveView(next, { debugEnabled }))),
     [debugEnabled],
   );
   // The engine's state: Rust's, or sample data in demo mode.
