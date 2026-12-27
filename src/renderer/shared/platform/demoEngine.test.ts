@@ -5,6 +5,7 @@ import {
   buildDemoSnapshot,
   parseDemoHold,
 } from "./demoEngine";
+import { EMPTY_SNAPSHOT } from "./engineStore";
 
 const NOW = Date.UTC(2026, 11, 18, 12);
 
@@ -17,9 +18,20 @@ describe("buildDemoSnapshot", () => {
     expect(s.channels.game).toBe(s.activeTargetGame);
     expect(s.channels.channels.length).toBeGreaterThan(0);
     expect(s.campaigns.length).toBeGreaterThan(0);
-    expect(s.watchStartedAt).toBe(NOW);
     expect(s.cooldowns).toEqual({});
     expect(s.watchEngine.suppressionReason).toBeNull();
+  });
+
+  it("names the target's drop in progress, earning since the start", () => {
+    const s = buildDemoSnapshot(NOW);
+    const { totalDrops, claimedDrops, canWatchTarget, activeDrop } = s.targetDrops;
+    const drops = s.inventory.status === "ready" ? s.inventory.items : [];
+    const ofTarget = drops.filter((i) => i.game === s.activeTargetGame);
+    expect(totalDrops).toBe(ofTarget.length);
+    expect(claimedDrops).toBe(ofTarget.filter((i) => i.status === "claimed").length);
+    expect(canWatchTarget).toBe(true);
+    expect(ofTarget.find((i) => i.id === activeDrop?.id)?.status).toBe("progress");
+    expect(activeDrop?.progressAnchorAt).toBe(NOW);
   });
 
   it("has a hold sample in the engine's shape: both targets empty, the game in cooldown", () => {
@@ -28,6 +40,7 @@ describe("buildDemoSnapshot", () => {
     expect(s.watching).toBeNull();
     expect(s.activeTargetGame).toBe("");
     expect(s.targetGame).toBe("");
+    expect(s.targetDrops).toEqual(EMPTY_SNAPSHOT.targetDrops);
     expect(s.watchEngine.suppressionReason).toBeNull();
     expect(s.cooldowns).toEqual({ [game]: NOW + 9 * 60_000 });
   });
@@ -48,10 +61,14 @@ describe("applyDemoCommand", () => {
     const paused = applyDemoCommand(start, { type: "pause" }, NOW + 1);
     expect(paused.watching).toBeNull();
     expect(paused.autoSelectEnabled).toBe(false);
+    // Paused: the drop stays the active one, but earns nothing.
+    expect(paused.targetDrops.activeDrop?.id).toBe(start.targetDrops.activeDrop?.id);
+    expect(paused.targetDrops.activeDrop?.progressAnchorAt).toBeNull();
     const resumed = applyDemoCommand(paused, { type: "resume" }, NOW + 2);
     expect(resumed.watching?.id).toBe(start.channels.channels[0].id);
     expect(resumed.autoSelectEnabled).toBe(true);
     expect(resumed.watchingSince).toBe(NOW + 2);
+    expect(resumed.targetDrops.activeDrop?.progressAnchorAt).toBe(NOW + 2);
   });
 
   it("marks a picked channel as the user's pick until back to auto", () => {
@@ -60,6 +77,7 @@ describe("applyDemoCommand", () => {
     expect(picked.watching?.id).toBe(channel.id);
     expect(picked.manualPickChannelId).toBe(channel.id);
     expect(picked.watchingSince).toBe(start.watchingSince);
+    expect(picked.targetDrops.activeDrop?.progressAnchorAt).toBe(NOW + 1);
     const auto = applyDemoCommand(picked, { type: "returnToAuto" }, NOW + 2);
     expect(auto.manualPickChannelId).toBeNull();
     expect(auto.watching?.id).toBe(start.channels.channels[0].id);

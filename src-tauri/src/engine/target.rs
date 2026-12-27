@@ -1,5 +1,6 @@
 //! The target game's drops, the active drop with its live progress, and whether
-//! the target is watchable at all.
+//! the target is watchable at all. The UI shows this selection as it is
+//! (`snapshot.rs`) and only adds the minutes that pass.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -173,25 +174,20 @@ pub fn compute_target_drops<'a>(i: &TargetDropsInput<'a>) -> TargetDrops {
         Some(i.watch_started_at.map_or(base, |s| base.max(s)))
     });
     let live_minutes = match anchor_at {
-        Some(at) if can_predict && at != 0 => ((now - at) as f64 / 60_000.0).max(0.0),
+        Some(at) if at != 0 => ((now - at) as f64 / 60_000.0).max(0.0),
         _ => 0.0,
     };
     let active_drop_info = active_entry.map(|e| &e.item).map(|d| {
         let req = required_minutes(d);
         let earned = earned_minutes(d);
-        // Minutes watched since the anchor count until the drop is full.
-        let virtual_earned = req.min(earned + live_minutes);
-        let remaining = (req - virtual_earned).max(0.0);
-        let eta =
-            (can_predict && remaining > 0.0).then(|| now + (remaining * 60_000.0).round() as i64);
         ActiveDropInfo {
             id: d.id.clone(),
             title: d.title.clone(),
             required_minutes: req,
             earned_minutes: earned,
-            virtual_earned,
-            remaining_minutes: remaining,
-            eta,
+            // Minutes watched since the anchor count until the drop is full.
+            // The UI does the same math (`liveActiveDrop` in `useTargetDrops.ts`).
+            remaining_minutes: (req - earned - live_minutes).max(0.0),
             progress_anchor_at: anchor_at,
             drop_instance_id: d.drop_instance_id.clone(),
             campaign_id: d.campaign_id.clone(),
@@ -369,10 +365,8 @@ mod tests {
         .run();
         assert!(r.can_watch_target);
         let active = r.active_drop_info.unwrap();
-        assert_eq!(
-            (active.virtual_earned, active.remaining_minutes),
-            (10.0, 50.0)
-        );
+        assert_eq!(active.remaining_minutes, 50.0);
+        assert_eq!(active.progress_anchor_at, Some(now - 10 * 60_000));
 
         let now = 7_000_000;
         let r = Case {
@@ -391,7 +385,7 @@ mod tests {
         }
         .run();
         let active = r.active_drop_info.unwrap();
-        assert_eq!(active.virtual_earned, 6.0);
+        assert_eq!(active.remaining_minutes, 54.0);
         assert_eq!(active.progress_anchor_at, Some(now - 60_000));
     }
 
@@ -420,10 +414,7 @@ mod tests {
         .run();
         let active = r.active_drop_info.unwrap();
         assert_eq!(active.id, "active");
-        assert_eq!(
-            (active.virtual_earned, active.remaining_minutes),
-            (20.0, 40.0)
-        );
+        assert_eq!(active.remaining_minutes, 40.0);
     }
 
     #[test]
@@ -477,7 +468,11 @@ mod tests {
         let r = case(json!({}), false).run();
         let active = r.active_drop_info.unwrap();
         assert_eq!(active.id, "drop-1");
-        assert_eq!((active.virtual_earned, active.eta), (0.0, None));
+        // An upcoming drop gains nothing live.
+        assert_eq!(
+            (active.remaining_minutes, active.progress_anchor_at),
+            (60.0, None)
+        );
 
         let r = case(
             json!({"blockingReasonHints": ["preconditions_not_met"]}),
