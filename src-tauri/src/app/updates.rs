@@ -7,6 +7,7 @@
 //! `tauri.conf.json`. Releases without a `latest.json` (the Electron ones) are
 //! no update for this app.
 
+use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -27,6 +28,11 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 /// as a whole has no limit, so a slow connection still finishes; a stalled one
 /// (after sleep or a network change) fails and frees the next check.
 const STALL_TIMEOUT: Duration = Duration::from_secs(60);
+/// File in the data folder, written by "install and restart" with the version
+/// that starts the installer. The installer opens the new version with this
+/// run's arguments; after an autostart those hold `--hidden`, and without the
+/// file the app would come back in the tray only.
+const RESTART_MARKER: &str = "show-after-update";
 
 #[derive(Default)]
 pub struct UpdateState(Mutex<Inner>);
@@ -343,10 +349,36 @@ pub async fn app_install_update(app: AppHandle) -> Value {
     let Some((found, installer)) = ready else {
         return failed("No downloaded update");
     };
+    let marker = app.state::<AppState>().dir.join(RESTART_MARKER);
+    let version = app.package_info().version.to_string();
+    if let Err(err) = std::fs::write(&marker, version) {
+        super::logs::note("update", format!("restart marker not written: {err}"));
+    }
+    // On success this ends the process and does not return.
     match found.update.install(installer) {
         Ok(()) => json!({"ok": true}),
-        Err(err) => failed(err),
+        Err(err) => {
+            let _ = std::fs::remove_file(&marker);
+            failed(err)
+        }
     }
+}
+
+/// Whether this start is the restart after "install and restart", which shows
+/// the window even with `--hidden`. Removes the marker, so it counts once.
+pub fn take_restart_marker(dir: &Path, running: &str) -> bool {
+    let marker = dir.join(RESTART_MARKER);
+    let from = std::fs::read_to_string(&marker).ok();
+    if from.is_some() {
+        let _ = std::fs::remove_file(&marker);
+    }
+    is_restart_after_update(from.as_deref(), running)
+}
+
+/// A marker with the running version is left from an install that never
+/// finished; only another version means the update brought this start.
+fn is_restart_after_update(from: Option<&str>, running: &str) -> bool {
+    from.is_some_and(|from| from.trim() != running)
 }
 
 /// "Later" in the update dialog: a downloaded update installs when the user quits,
@@ -377,6 +409,23 @@ pub async fn app_fetch_releases() -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_restart_marker_counts_once_and_only_for_a_new_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join(RESTART_MARKER);
+        assert!(!take_restart_marker(dir.path(), "5.0.2"));
+
+        std::fs::write(&marker, "5.0.1").unwrap();
+        assert!(take_restart_marker(dir.path(), "5.0.2"));
+        assert!(!marker.exists());
+        assert!(!take_restart_marker(dir.path(), "5.0.2"));
+
+        // The installer never ran: the same version starts again.
+        std::fs::write(&marker, "5.0.1\n").unwrap();
+        assert!(!take_restart_marker(dir.path(), "5.0.1"));
+        assert!(!marker.exists());
+    }
 
     fn release(tag: &str, prerelease: bool, draft: bool, feed: bool) -> Value {
         let mut assets = vec![json!({"name": "latest.yml", "browser_download_url": "https://x/y"})];
