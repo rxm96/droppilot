@@ -194,7 +194,15 @@ fn main() {
             )) {
                 app::logs::note("autostart", err);
             }
-            if !app::autostart::is_hidden_start(&std::env::args().collect::<Vec<_>>()) {
+            // "Install and restart" comes back with the old run's arguments, so
+            // with `--hidden` after an autostart. The user asked for that restart
+            // from the window: show it again.
+            let after_update = app::updates::take_restart_marker(
+                &app.state::<app::AppState>().dir,
+                &app.package_info().version.to_string(),
+            );
+            let hidden = app::autostart::is_hidden_start(&std::env::args().collect::<Vec<_>>());
+            if after_update || !hidden {
                 open_main(app.handle());
             }
             Ok(())
