@@ -14,7 +14,7 @@ pub mod updates;
 pub mod webhook;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
@@ -29,7 +29,7 @@ use crate::engine::state::{AuthStatus, EngineSettings, EngineState};
 use crate::storage::{
     JsonStore, ACTIVITY_FILE, SETTINGS_BACKUP_FILE, SETTINGS_FILE, STATS_BACKUP_FILE, STATS_FILE,
 };
-use crate::twitch::client::TwitchClient;
+use crate::twitch::client::{RevalidateResult, TwitchClient};
 use crate::twitch::profile::ProfileEnv;
 use crate::twitch::service::TwitchService;
 use crate::twitch::session::SessionStore;
@@ -60,6 +60,30 @@ pub struct AppState {
     /// Bumped by every login start and every cancel; a login whose number is
     /// stale by the time its code arrives gives up.
     pub login_generation: AtomicU64,
+    /// Taken while the session check after an auth error runs (`check_session`).
+    pub session_check: OneAtATime,
+}
+
+/// A slot for a job that must not run twice at once.
+#[derive(Default)]
+pub struct OneAtATime(Arc<AtomicBool>);
+
+/// Holds the slot of a [`OneAtATime`]; dropping it frees the slot, also when
+/// the job panics.
+pub struct Running(Arc<AtomicBool>);
+
+impl OneAtATime {
+    /// The slot, or `None` while an earlier job still holds it.
+    pub fn start(&self) -> Option<Running> {
+        let free = !self.0.swap(true, Ordering::SeqCst);
+        free.then(|| Running(self.0.clone()))
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
 }
 
 pub fn now_ms() -> i64 {
@@ -143,6 +167,7 @@ pub fn start(app: AppHandle, dir: &Path) -> AppState {
         snapshot: snapshot.clone(),
         login_code: Mutex::new(None),
         login_generation: AtomicU64::new(0),
+        session_check: OneAtATime::default(),
     };
 
     let handle = app.clone();
@@ -172,7 +197,7 @@ pub fn start(app: AppHandle, dir: &Path) -> AppState {
                 }
             }
             for notice in &update.notices {
-                handle_notice(&handle, notice).await;
+                handle_notice(&handle, notice);
             }
             let events: Vec<_> = update
                 .notices
@@ -201,7 +226,9 @@ fn changed_parts(last: &Value, next: &Value) -> Value {
 
 /// Stats and auth follow-ups of engine notices (`useWatchPing`, `useDropClaimAlerts`,
 /// `handleAuthError`). The window, when open, also gets the notice for alerts.
-async fn handle_notice(app: &AppHandle, notice: &Notice) {
+/// Nothing here waits for the network: the caller is the one loop that passes
+/// snapshots, log lines and watch minutes on.
+fn handle_notice(app: &AppHandle, notice: &Notice) {
     use tauri::Manager;
     let state = app.state::<AppState>();
     let ui = match notice {
@@ -243,22 +270,47 @@ async fn handle_notice(app: &AppHandle, notice: &Notice) {
             None
         }
         Notice::AuthError(message) => {
-            let result = state.service.client().revalidate_session().await;
-            let logged_out = result.is_fatal();
-            if logged_out {
-                sign_out(&state);
-            } else if result.ok() {
-                state.pubsub.notify_session_changed();
-            } else {
-                logs::note("auth", format!("session kept, validate failed: {result:?}"));
+            // Auth errors come in bursts; one check answers them all.
+            if let Some(running) = state.session_check.start() {
+                let app = app.clone();
+                let message = message.clone();
+                tokio::spawn(async move {
+                    check_session(&app, &message).await;
+                    drop(running);
+                });
             }
-            Some(json!({"kind": "auth-error", "message": message, "loggedOut": logged_out}))
+            None
         }
         _ => None,
     };
     if let Some(payload) = ui {
         let _ = app.emit(NOTICE_EVENT, payload);
     }
+}
+
+/// Asks Twitch whether the session still holds after an auth error, signs out
+/// if it does not, and tells the window. Can take as long as the HTTP timeouts.
+async fn check_session(app: &AppHandle, message: &str) {
+    use tauri::Manager;
+    let state = app.state::<AppState>();
+    let result = state.service.client().revalidate_session().await;
+    let logged_out = result.is_fatal();
+    if logged_out {
+        sign_out(&state);
+    } else if result.ok() {
+        state.pubsub.notify_session_changed();
+        if matches!(result, RevalidateResult::Refreshed { .. }) {
+            // The request that failed works with the new token: no need to
+            // wait for the engine's retry.
+            state.engine.send(Command::RefreshInventory);
+        }
+    } else {
+        logs::note("auth", format!("session kept, validate failed: {result:?}"));
+    }
+    let _ = app.emit(
+        NOTICE_EVENT,
+        json!({"kind": "auth-error", "message": message, "loggedOut": logged_out}),
+    );
 }
 
 /// Adds the events to the history and tells the window about each new entry.
@@ -325,6 +377,20 @@ mod tests {
         assert_eq!(changed_parts(&a, &b), json!({"watching": {"id": "x"}}));
         assert_eq!(changed_parts(&b, &a), json!({"watching": null}));
         assert_eq!(changed_parts(&a, &a), json!({}));
+    }
+
+    #[test]
+    fn a_second_session_check_does_not_start_while_one_runs() {
+        let slot = OneAtATime::default();
+        let first = slot.start();
+        assert!(first.is_some());
+        assert!(slot.start().is_none());
+        assert!(slot.start().is_none());
+        // Done (or panicked): the next auth error gets its own check.
+        drop(first);
+        let next = slot.start();
+        assert!(next.is_some());
+        assert!(slot.start().is_none());
     }
 
     #[test]

@@ -19,6 +19,8 @@ GitHub Release (which the app's update history shows) is built from that section
   way; later updates open the window.
 - DropPilot now tries to renew an expired Twitch session by itself and keeps farming, instead of
   signing you out right away.
+- A slow or failing connection to Twitch no longer freezes the overview, the log and the watch
+  time while DropPilot checks your session.
 
 ## [5.0.1] - 2026-12-26
 
