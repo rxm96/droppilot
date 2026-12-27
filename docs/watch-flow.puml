@@ -32,8 +32,14 @@ App -> Drops: compute_target_drops(...)
 Drops --> App: activeDropInfo + canWatchTarget
 
 == Channels ==
-App -> Channels: fetch_channels(target_game)
+App -> Channels: fetch_channels(target_game, allowlist)
 Channels -> Twitch: tracker channels request
+note right of Twitch
+The game's 20 biggest drops streams.
+For a restricted campaign with none of
+its channels among them: also the
+allowed channels, asked for by login.
+end note
 Twitch --> Channels: channel list
 Channels --> App: prioritized channels + auto-switch decision
 App -> Channels: set_watching_from_channel(...)

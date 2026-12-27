@@ -20,7 +20,8 @@ use super::errors::TwitchError;
 use super::errors::TwitchResult;
 use super::js::now_ms;
 use super::pubsub_ws::{self, SocketEvent};
-use super::service::{ChannelInfo, TwitchService};
+use super::service::{has_allowed_channel, ChannelInfo, TwitchService};
+use super::utils::ChannelFilters;
 
 pub const PUBSUB_URL: &str = "wss://pubsub-edge.twitch.tv/v1";
 const TOPIC_PREFIX: &str = "video-playback-by-id.";
@@ -1169,14 +1170,24 @@ impl ChannelTracker {
         self.lock().status(now_ms())
     }
 
-    pub async fn channels_for_game(&self, game: &str) -> TwitchResult<Vec<ChannelInfo>> {
+    /// `allowed`: the channels a restricted campaign of the game needs (see
+    /// `TwitchService::channels_for_game`); empty when any channel will do.
+    pub async fn channels_for_game(
+        &self,
+        game: &str,
+        allowed: &ChannelFilters,
+    ) -> TwitchResult<Vec<ChannelInfo>> {
         let mut out = Vec::new();
         let cached = self.lock().begin_request(game, now_ms(), &mut out);
-        if let Some(list) = cached {
+        // A cached list without an allowed channel may be from before the campaign
+        // needed them: only a fetch looks the allowed channels up.
+        let usable =
+            |list: &Vec<ChannelInfo>| allowed.is_empty() || has_allowed_channel(list, allowed);
+        if let Some(list) = cached.filter(usable) {
             self.run(out);
             return Ok(list);
         }
-        let result = self.service.channels_for_game(game).await;
+        let result = self.service.channels_for_game(game, allowed).await;
         let result = self.lock().finish_request(game, result, now_ms(), &mut out);
         self.run(out);
         result

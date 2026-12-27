@@ -210,6 +210,14 @@ on, with a `NO_FARMABLE_GAME_COOLDOWN_MS` cooldown, a retarget and a stall-stop:
 Both wait while the list is loading or is still the list of another game. Once the cooldown ends
 the game is a candidate again.
 
+The channel list is the game's directory: its 20 biggest drops streams. The channels of a
+restricted campaign are often not among them. When the target has an allowlist and the
+directory page has none of its channels, `TwitchService::channels_for_game` also asks for the
+allowed channels by login (the first `MAX_ALLOWED_CHANNEL_LOOKUPS`, 100, in batches of 20) and
+adds those that are live with the game. So "none of those channels is live" is true for the
+allowed channels and not only for the top 20. If that lookup fails, the directory list is used
+as it is.
+
 ### When the channel list cannot be fetched
 
 A failed channel fetch (no network, a Twitch error, a game without a directory slug) sets a

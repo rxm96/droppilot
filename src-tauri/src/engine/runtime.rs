@@ -15,7 +15,7 @@ use futures_util::future::BoxFuture;
 use tokio::sync::{broadcast, mpsc};
 
 use super::alerts::AlertTracker;
-use super::channels::merge_viewer_live_diff;
+use super::channels::{merge_viewer_live_diff, ChannelAllowlist};
 use super::claim::{
     auto_claim_from_inventory, claim_from_drop_claim_event, ClaimEvent, ClaimPayload,
 };
@@ -35,11 +35,17 @@ use crate::twitch::service::{
 };
 use crate::twitch::tracker::{ChannelTracker, DiffEvent, DiffReason};
 use crate::twitch::user_pubsub::{UserPubSub, UserPubSubEvent};
+use crate::twitch::utils::ChannelFilters;
 
 /// The network side of the engine.
 pub trait EngineIo: Send + Sync + 'static {
     fn fetch_inventory(&self) -> BoxFuture<'_, TwitchResult<InventoryBundle>>;
-    fn fetch_channels(&self, game: String) -> BoxFuture<'_, TwitchResult<Vec<ChannelInfo>>>;
+    /// `allowlist`: the channels the target's drops are restricted to, if any.
+    fn fetch_channels(
+        &self,
+        game: String,
+        allowlist: Option<ChannelAllowlist>,
+    ) -> BoxFuture<'_, TwitchResult<Vec<ChannelInfo>>>;
     fn clear_tracker(&self);
     fn watch_ping(&self, login: String, renew: bool) -> BoxFuture<'_, TwitchResult<()>>;
     fn drop_progress(&self, channel_id: String) -> BoxFuture<'_, Option<DropProgress>>;
@@ -313,9 +319,12 @@ impl Runner {
                 self.background(async move { Input::InventoryFetched(net.fetch_inventory().await) })
             }
             Io::FetchChannels {
-                game, request_id, ..
+                game,
+                request_id,
+                allowlist,
+                ..
             } => self.background(async move {
-                let result = net.fetch_channels(game.clone()).await;
+                let result = net.fetch_channels(game.clone(), allowlist).await;
                 Input::ChannelsFetched {
                     game,
                     request_id,
@@ -389,11 +398,19 @@ impl EngineIo for LiveIo {
         Box::pin(self.service.inventory_bundle())
     }
 
-    fn fetch_channels(&self, game: String) -> BoxFuture<'_, TwitchResult<Vec<ChannelInfo>>> {
+    fn fetch_channels(
+        &self,
+        game: String,
+        allowlist: Option<ChannelAllowlist>,
+    ) -> BoxFuture<'_, TwitchResult<Vec<ChannelInfo>>> {
         Box::pin(async move {
+            let allowed = allowlist.map_or_else(ChannelFilters::default, |l| ChannelFilters {
+                ids: l.ids,
+                logins: l.logins,
+            });
             match &self.tracker {
-                Some(t) => t.channels_for_game(&game).await,
-                None => self.service.channels_for_game(&game).await,
+                Some(t) => t.channels_for_game(&game, &allowed).await,
+                None => self.service.channels_for_game(&game, &allowed).await,
             }
         })
     }
@@ -477,7 +494,11 @@ mod tests {
             })
         }
 
-        fn fetch_channels(&self, game: String) -> BoxFuture<'_, TwitchResult<Vec<ChannelInfo>>> {
+        fn fetch_channels(
+            &self,
+            game: String,
+            _allowlist: Option<ChannelAllowlist>,
+        ) -> BoxFuture<'_, TwitchResult<Vec<ChannelInfo>>> {
             self.channel_calls.fetch_add(1, Ordering::SeqCst);
             if self.channels_fail {
                 return Box::pin(async { Err(TwitchError::Other("no network".into())) });
