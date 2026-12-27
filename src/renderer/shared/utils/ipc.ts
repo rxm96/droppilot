@@ -1,5 +1,3 @@
-import type { StatsData } from "@renderer/shared/types";
-
 type UnknownRecord = Record<string, unknown>;
 
 export type IpcErrorResponse = {
@@ -26,9 +24,6 @@ const isRecord = (value: unknown): value is UnknownRecord =>
 
 const isString = (value: unknown): value is string => typeof value === "string";
 
-const isFiniteNumber = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value);
-
 export const isIpcErrorResponse = (value: unknown): value is IpcErrorResponse =>
   isRecord(value) && isString(value.error);
 
@@ -38,19 +33,4 @@ export const isIpcAuthErrorResponse = (value: unknown): value is IpcAuthErrorRes
 export const isTwitchProfile = (value: unknown): value is TwitchProfile => {
   if (!isRecord(value)) return false;
   return isString(value.login) && isString(value.displayName);
-};
-
-export const isStatsData = (value: unknown): value is StatsData => {
-  if (!isRecord(value)) return false;
-  if (!isFiniteNumber(value.totalMinutes)) return false;
-  if (!isFiniteNumber(value.totalClaims)) return false;
-  if (!isFiniteNumber(value.lastReset)) return false;
-  if (!isRecord(value.claimsByGame)) return false;
-  const claimsByGame = value.claimsByGame as UnknownRecord;
-  if (!Object.values(claimsByGame).every((entry) => isFiniteNumber(entry))) return false;
-  if (!isRecord(value.daily)) return false;
-  const daily = value.daily as UnknownRecord;
-  return Object.values(daily).every(
-    (entry) => isRecord(entry) && isFiniteNumber(entry.minutes) && isFiniteNumber(entry.claims),
-  );
 };
