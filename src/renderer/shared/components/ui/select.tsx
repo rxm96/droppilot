@@ -82,16 +82,6 @@ const ITEM_TONE: Record<Tone, string> = {
   dp: "relative flex w-full cursor-default select-none items-center rounded-[var(--dp-radius-sm)] py-1.5 pl-8 pr-2 font-mono text-[12px] text-[color:var(--dp-text-dim)] outline-none transition-colors focus:bg-[color:var(--dp-accent-soft)] focus:text-[color:var(--dp-text)] data-[highlighted]:bg-[color:var(--dp-accent-soft)] data-[highlighted]:text-[color:var(--dp-text)] data-[state=checked]:text-[color:var(--dp-text)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
 };
 
-const LABEL_TONE: Record<Tone, string> = {
-  default: "px-2 py-1.5 text-sm font-semibold",
-  dp: "px-2 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[color:var(--dp-text-dimmer)]",
-};
-
-const SEPARATOR_TONE: Record<Tone, string> = {
-  default: "-mx-1 my-1 h-px bg-muted",
-  dp: "-mx-1 my-1 h-px bg-[color:var(--dp-border)]",
-};
-
 const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
   SelectTriggerProps
@@ -172,15 +162,6 @@ const SelectContent = React.forwardRef<
 ));
 SelectContent.displayName = SelectPrimitive.Content.displayName;
 
-const SelectLabel = React.forwardRef<
-  React.ElementRef<typeof SelectPrimitive.Label>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Label>
->(({ className, ...props }, ref) => {
-  const tone = React.useContext(SelectToneContext);
-  return <SelectPrimitive.Label ref={ref} className={cn(LABEL_TONE[tone], className)} {...props} />;
-});
-SelectLabel.displayName = SelectPrimitive.Label.displayName;
-
 const SelectItem = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Item>
@@ -199,30 +180,13 @@ const SelectItem = React.forwardRef<
 });
 SelectItem.displayName = SelectPrimitive.Item.displayName;
 
-const SelectSeparator = React.forwardRef<
-  React.ElementRef<typeof SelectPrimitive.Separator>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Separator>
->(({ className, ...props }, ref) => {
-  const tone = React.useContext(SelectToneContext);
-  return (
-    <SelectPrimitive.Separator
-      ref={ref}
-      className={cn(SEPARATOR_TONE[tone], className)}
-      {...props}
-    />
-  );
-});
-SelectSeparator.displayName = SelectPrimitive.Separator.displayName;
-
 export {
   Select,
   SelectContent,
   SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectScrollDownButton,
   SelectScrollUpButton,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 };

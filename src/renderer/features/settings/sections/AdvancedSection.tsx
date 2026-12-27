@@ -1,4 +1,3 @@
-import * as React from "react";
 import { Button } from "@renderer/shared/components/ui/button";
 import { useI18n } from "@renderer/shared/i18n";
 import { ResetStatsButton } from "../ResetStatsButton";

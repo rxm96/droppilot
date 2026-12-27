@@ -6,8 +6,7 @@ import type { View } from "@renderer/shared/types";
 import { isPerfEnabled, recordRender } from "@renderer/shared/utils/perfStore";
 import { preloadAll, whenIdle } from "@renderer/shared/utils/preload";
 
-// Non-overview views are code-split. Importing each from its own feature entry
-// (not the @renderer/features barrel, which would eagerly pull every view) keeps
+// Non-overview views are code-split. Importing each from its own feature entry keeps
 // @dnd-kit (priorities), Radix (settings), the stats charts and the
 // diagnostics-only DebugView out of the startup chunk. Overview is the default
 // landing view, so it stays eager for an instant first paint.

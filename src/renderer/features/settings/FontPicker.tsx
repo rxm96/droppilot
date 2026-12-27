@@ -1,4 +1,3 @@
-import * as React from "react";
 import { useI18n } from "@renderer/shared/i18n";
 import {
   Select,
