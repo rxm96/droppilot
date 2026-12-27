@@ -1,7 +1,8 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useInterval } from "@renderer/shared/hooks/useInterval";
 import { useI18n } from "@renderer/shared/i18n";
-import type { ChannelTrackerStatus } from "@renderer/shared/types";
+import type { DebugSnapshot } from "@renderer/shared/hooks/app/useDebugSnapshot";
+import type { InventoryState, UserPubSubConnectionState } from "@renderer/shared/types";
 import { Copy } from "@renderer/shared/lib/icons";
 import { Button } from "@renderer/shared/components/ui/button";
 import {
@@ -23,7 +24,6 @@ import {
   groupStructuredRows,
   parseTimeValue,
   structureLogEntry,
-  type DebugSnapshot,
   type LevelCounts,
   type LevelFilter,
   type SummaryTone,
@@ -37,7 +37,7 @@ import { DebugAdvancedPanel } from "./DebugAdvancedPanel";
 const WATCH_INTERVAL_MS = 20_000;
 
 type DebugViewProps = {
-  snapshot: Record<string, unknown>;
+  snapshot: DebugSnapshot;
 };
 
 export function DebugView({ snapshot }: DebugViewProps) {
@@ -58,7 +58,6 @@ export function DebugView({ snapshot }: DebugViewProps) {
   const pendingRef = useRef<LogEntry[]>([]);
   const pausedLogRef = useRef<boolean | null>(null);
   const autoScrollLogRef = useRef<boolean | null>(null);
-  const snapshotData = snapshot as DebugSnapshot;
 
   useEffect(() => {
     if (pausedLogRef.current === null) {
@@ -166,17 +165,11 @@ export function DebugView({ snapshot }: DebugViewProps) {
     [t, visibleLogs],
   );
 
-  const trackerStatus = (snapshot["tracker"] ?? null) as ChannelTrackerStatus | null;
+  const trackerStatus = snapshot.tracker;
   const trackerShards = useMemo(() => trackerStatus?.shards ?? [], [trackerStatus]);
   const trackerSummary = useMemo(() => summarizeTrackerShards(trackerShards), [trackerShards]);
 
-  const suggestedDropId = useMemo(() => {
-    const candidate = snapshot["activeDropInfo"];
-    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return "";
-    const id = (candidate as Record<string, unknown>)["id"];
-    if (typeof id !== "string") return "";
-    return id.trim();
-  }, [snapshot]);
+  const suggestedDropId = snapshot.activeDropInfo?.id.trim() ?? "";
 
   useEffect(() => {
     if (!suggestedDropId) return;
@@ -226,7 +219,7 @@ export function DebugView({ snapshot }: DebugViewProps) {
   );
 
   const inventoryStatusLabel = useCallback(
-    (status?: "idle" | "loading" | "ready" | "error") => {
+    (status: InventoryState["status"]) => {
       if (status === "loading") return t("inventory.loading");
       if (status === "error") return t("inventory.error");
       if (status === "idle") return t("inventory.idle");
@@ -236,36 +229,35 @@ export function DebugView({ snapshot }: DebugViewProps) {
   );
 
   const trackerConnectionLabel = useCallback(
-    (state?: "disconnected" | "connecting" | "connected") =>
-      t(`control.trackerConn.${state ?? "disconnected"}`),
+    (state?: UserPubSubConnectionState) => t(`control.trackerConn.${state ?? "disconnected"}`),
     [t],
   );
 
-  const watchAgeMs = snapshotData.watch?.lastOk ? Date.now() - snapshotData.watch.lastOk : null;
-  const topPerfEntry = snapshotData.perf?.items?.[0] ?? null;
+  const watchAgeMs = snapshot.watch.lastOk ? Date.now() - snapshot.watch.lastOk : null;
+  const topPerfEntry = snapshot.perf.items[0] ?? null;
 
   const statusCells = useMemo<DebugStatusCell[]>(
     () => [
       {
         key: "watching",
         label: t("debug.summary.watching"),
-        value: snapshotData.watching?.name?.trim() || t("debug.summary.watchingIdle"),
+        value: snapshot.watching?.name.trim() || t("debug.summary.watchingIdle"),
         meta:
-          snapshotData.watching?.game?.trim() ||
-          snapshotData.priority?.activeTargetGame?.trim() ||
+          snapshot.watching?.game.trim() ||
+          snapshot.priority.activeTargetGame.trim() ||
           t("debug.runtime.none"),
-        tone: (snapshotData.watching ? "ok" : "idle") satisfies SummaryTone,
+        tone: (snapshot.watching ? "ok" : "idle") satisfies SummaryTone,
       },
       {
         key: "watch",
         label: t("debug.summary.watchPing"),
-        value: formatRelativeTime(snapshotData.watch?.lastOk),
-        meta: snapshotData.watch?.error?.message
-          ? snapshotData.watch.error.message
+        value: formatRelativeTime(snapshot.watch.lastOk),
+        meta: snapshot.watch.error?.message
+          ? snapshot.watch.error.message
           : t("debug.summary.nextCheck", {
-              time: formatRelativeTime(snapshotData.watch?.nextAt),
+              time: formatRelativeTime(snapshot.watch.nextAt),
             }),
-        tone: (snapshotData.watch?.error
+        tone: (snapshot.watch.error
           ? "error"
           : watchAgeMs === null
             ? "idle"
@@ -277,21 +269,21 @@ export function DebugView({ snapshot }: DebugViewProps) {
         key: "inventory",
         label: t("debug.summary.inventory"),
         value:
-          snapshotData.inventory?.status === "ready"
+          snapshot.inventory.status === "ready"
             ? t("debug.summary.items", {
-                count: formatNumber(snapshotData.inventory?.items ?? 0),
+                count: formatNumber(snapshot.inventory.items),
               })
-            : inventoryStatusLabel(snapshotData.inventory?.status),
-        meta: snapshotData.inventory?.refreshing
+            : inventoryStatusLabel(snapshot.inventory.status),
+        meta: snapshot.inventory.refreshing
           ? t("debug.runtime.refreshing")
           : t("debug.summary.lastSeen", {
-              time: formatRelativeTime(snapshotData.inventory?.fetchedAt),
+              time: formatRelativeTime(snapshot.inventory.fetchedAt),
             }),
-        tone: (snapshotData.inventory?.status === "error"
+        tone: (snapshot.inventory.status === "error"
           ? "error"
-          : snapshotData.inventory?.refreshing || snapshotData.inventory?.status === "loading"
+          : snapshot.inventory.refreshing || snapshot.inventory.status === "loading"
             ? "warn"
-            : snapshotData.inventory?.status === "ready"
+            : snapshot.inventory.status === "ready"
               ? "ok"
               : "idle") satisfies SummaryTone,
       },
@@ -320,17 +312,17 @@ export function DebugView({ snapshot }: DebugViewProps) {
       {
         key: "pubsub",
         label: t("debug.summary.pubsub"),
-        value: trackerConnectionLabel(snapshotData.userPubSub?.connectionState),
-        meta: snapshotData.userPubSub?.listening
+        value: trackerConnectionLabel(snapshot.userPubSub?.connectionState),
+        meta: snapshot.userPubSub?.listening
           ? t("debug.summary.events", {
-              count: formatNumber(snapshotData.userPubSub?.events ?? 0),
+              count: formatNumber(snapshot.userPubSub?.events ?? 0),
             })
           : t("debug.summary.notListening"),
-        tone: (snapshotData.userPubSub?.lastErrorMessage
+        tone: (snapshot.userPubSub?.lastErrorMessage
           ? "error"
-          : snapshotData.userPubSub?.connectionState === "connecting"
+          : snapshot.userPubSub?.connectionState === "connecting"
             ? "warn"
-            : snapshotData.userPubSub?.connectionState === "connected"
+            : snapshot.userPubSub?.connectionState === "connected"
               ? "ok"
               : "idle") satisfies SummaryTone,
       },
@@ -351,19 +343,19 @@ export function DebugView({ snapshot }: DebugViewProps) {
       formatNumber,
       formatRelativeTime,
       inventoryStatusLabel,
-      snapshotData.inventory?.fetchedAt,
-      snapshotData.inventory?.items,
-      snapshotData.inventory?.refreshing,
-      snapshotData.inventory?.status,
-      snapshotData.priority?.activeTargetGame,
-      snapshotData.userPubSub?.connectionState,
-      snapshotData.userPubSub?.events,
-      snapshotData.userPubSub?.lastErrorMessage,
-      snapshotData.userPubSub?.listening,
-      snapshotData.watch?.error,
-      snapshotData.watch?.lastOk,
-      snapshotData.watch?.nextAt,
-      snapshotData.watching,
+      snapshot.inventory.fetchedAt,
+      snapshot.inventory.items,
+      snapshot.inventory.refreshing,
+      snapshot.inventory.status,
+      snapshot.priority.activeTargetGame,
+      snapshot.userPubSub?.connectionState,
+      snapshot.userPubSub?.events,
+      snapshot.userPubSub?.lastErrorMessage,
+      snapshot.userPubSub?.listening,
+      snapshot.watch.error,
+      snapshot.watch.lastOk,
+      snapshot.watch.nextAt,
+      snapshot.watching,
       t,
       topPerfEntry,
       trackerConnectionLabel,
@@ -381,76 +373,71 @@ export function DebugView({ snapshot }: DebugViewProps) {
       {
         key: "stream",
         label: t("debug.runtime.channel"),
-        value: snapshotData.watching?.name?.trim() || t("debug.summary.watchingIdle"),
-        meta: snapshotData.watching?.game?.trim() || snapshotData.watching?.login?.trim() || "",
+        value: snapshot.watching?.name.trim() || t("debug.summary.watchingIdle"),
+        meta: snapshot.watching?.game.trim() || snapshot.watching?.login?.trim() || "",
       },
       {
         key: "target",
         label: t("debug.runtime.target"),
         value:
-          snapshotData.priority?.activeTargetGame?.trim() ||
-          snapshotData.targetGame?.trim() ||
+          snapshot.priority.activeTargetGame.trim() ||
+          snapshot.targetGame.trim() ||
           t("debug.runtime.none"),
         meta: t("debug.summary.channels", {
-          count: formatNumber(snapshotData.channels?.count ?? 0),
+          count: formatNumber(snapshot.channels.count),
         }),
       },
       {
         key: "drop",
         label: t("debug.runtime.drop"),
-        value: snapshotData.activeDropInfo?.title?.trim() || t("debug.runtime.none"),
-        meta:
-          typeof snapshotData.activeDropInfo?.requiredMinutes === "number"
-            ? `${formatNumber(snapshotData.activeDropInfo?.earnedMinutes ?? 0)}/${formatNumber(
-                snapshotData.activeDropInfo.requiredMinutes,
-              )} min`
-            : "",
+        value: snapshot.activeDropInfo?.title.trim() || t("debug.runtime.none"),
+        meta: snapshot.activeDropInfo
+          ? `${formatNumber(snapshot.activeDropInfo.earnedMinutes)}/${formatNumber(
+              snapshot.activeDropInfo.requiredMinutes,
+            )} min`
+          : "",
       },
       {
         key: "inventory",
         label: t("debug.runtime.inventoryRefresh"),
-        value: snapshotData.inventory?.refreshing
+        value: snapshot.inventory.refreshing
           ? t("debug.runtime.refreshing")
-          : formatRelativeTime(snapshotData.inventoryRefresh?.nextAt),
+          : formatRelativeTime(snapshot.inventoryRefresh.nextAt),
         meta: t("debug.summary.lastSeen", {
-          time: formatRelativeTime(snapshotData.inventoryRefresh?.lastRun),
+          time: formatRelativeTime(snapshot.inventoryRefresh.lastRun),
         }),
       },
       {
         key: "channels",
         label: t("debug.runtime.channelRefresh"),
-        value: snapshotData.channels?.refreshing
+        value: snapshot.channels.refreshing
           ? t("debug.runtime.refreshing")
           : t("debug.summary.channels", {
-              count: formatNumber(snapshotData.channels?.count ?? 0),
+              count: formatNumber(snapshot.channels.count),
             }),
-        meta: snapshotData.channels?.diff
-          ? `+${formatNumber(snapshotData.channels.diff.added ?? 0)} / -${formatNumber(
-              snapshotData.channels.diff.removed ?? 0,
-            )} / ${formatNumber(snapshotData.channels.diff.updated ?? 0)} ${t(
-              "debug.runtime.updated",
-            )}`
-          : snapshotData.channels?.error?.message || "",
+        meta: snapshot.channels.diff
+          ? `+${formatNumber(snapshot.channels.diff.added)} / -${formatNumber(
+              snapshot.channels.diff.removed,
+            )} / ${formatNumber(snapshot.channels.diff.updated)} ${t("debug.runtime.updated")}`
+          : snapshot.channels.error?.message || "",
       },
     ],
     [
       formatNumber,
       formatRelativeTime,
-      snapshotData.activeDropInfo?.earnedMinutes,
-      snapshotData.activeDropInfo?.requiredMinutes,
-      snapshotData.activeDropInfo?.title,
-      snapshotData.channels?.count,
-      snapshotData.channels?.diff,
-      snapshotData.channels?.error?.message,
-      snapshotData.channels?.refreshing,
-      snapshotData.inventory?.refreshing,
-      snapshotData.inventoryRefresh?.lastRun,
-      snapshotData.inventoryRefresh?.nextAt,
-      snapshotData.priority?.activeTargetGame,
-      snapshotData.targetGame,
-      snapshotData.watching?.game,
-      snapshotData.watching?.login,
-      snapshotData.watching?.name,
+      snapshot.activeDropInfo,
+      snapshot.channels.count,
+      snapshot.channels.diff,
+      snapshot.channels.error?.message,
+      snapshot.channels.refreshing,
+      snapshot.inventory.refreshing,
+      snapshot.inventoryRefresh.lastRun,
+      snapshot.inventoryRefresh.nextAt,
+      snapshot.priority.activeTargetGame,
+      snapshot.targetGame,
+      snapshot.watching?.game,
+      snapshot.watching?.login,
+      snapshot.watching?.name,
       t,
     ],
   );
@@ -477,7 +464,7 @@ export function DebugView({ snapshot }: DebugViewProps) {
   const copyReport = async () => {
     try {
       const report = buildDebugReport({
-        appVersion: snapshotData.appVersion ?? "",
+        appVersion: snapshot.appVersion,
         now: Date.now(),
         snapshotText: JSON.stringify(redactSnapshotForReport(snapshot), null, 2),
         // The whole buffer: the shown list stops updating while paused.
