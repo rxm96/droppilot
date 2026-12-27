@@ -79,7 +79,7 @@ const CONTENT_TONE: Record<Tone, string> = {
 const ITEM_TONE: Record<Tone, string> = {
   default:
     "relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-muted focus:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-  dp: "relative flex w-full cursor-default select-none items-center rounded-[var(--dp-radius-sm)] py-1.5 pl-8 pr-2 font-mono text-[12px] text-[color:var(--dp-text-dim)] outline-none transition-colors focus:bg-[color:var(--dp-accent-soft)] focus:text-[color:var(--dp-text)] data-[highlighted]:bg-[color:var(--dp-accent-soft)] data-[highlighted]:text-[color:var(--dp-text)] data-[state=checked]:text-[color:var(--dp-text)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+  dp: "relative flex w-full cursor-default select-none items-center rounded-[var(--dp-radius-xs)] py-1.5 pl-8 pr-2 font-mono text-[12px] text-[color:var(--dp-text-dim)] outline-none transition-colors focus:bg-[color:var(--dp-accent-soft)] focus:text-[color:var(--dp-text)] data-[highlighted]:bg-[color:var(--dp-accent-soft)] data-[highlighted]:text-[color:var(--dp-text)] data-[state=checked]:text-[color:var(--dp-text)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
 };
 
 const SelectTrigger = React.forwardRef<

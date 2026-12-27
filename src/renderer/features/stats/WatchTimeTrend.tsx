@@ -68,7 +68,7 @@ export function WatchTimeTrend({ daily, empty }: WatchTimeTrendProps) {
                 aria-pressed={active}
                 onClick={() => setRange(r)}
                 className={cn(
-                  "min-h-[28px] rounded-[var(--dp-radius-sm)] px-2.5 font-mono text-[11px] transition-colors",
+                  "min-h-[28px] rounded-[var(--dp-radius-xs)] px-2.5 font-mono text-[11px] transition-colors",
                   active
                     ? "bg-[color:var(--dp-bg-elevated-2)] text-[color:var(--dp-text)]"
                     : "text-[color:var(--dp-text-dimmer)] hover:text-[color:var(--dp-text)]",

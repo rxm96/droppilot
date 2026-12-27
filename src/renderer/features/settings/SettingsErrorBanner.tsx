@@ -38,7 +38,7 @@ export function SettingsErrorBanner({
             <Button
               variant="dp-ghost"
               size="dp-sm"
-              className="h-6 w-6 shrink-0 px-0"
+              className="h-6 w-6 shrink-0 rounded-[var(--dp-radius-xs)] px-0"
               onClick={onDismiss}
               aria-label={t("settings.error.dismiss")}
             >
