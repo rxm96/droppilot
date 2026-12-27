@@ -1,6 +1,3 @@
-import type { InventoryItem, WatchingState } from "@renderer/shared/types";
-import { sameGameName } from "./gameName";
-
 const normalizeId = (value: unknown): string => String(value ?? "").trim();
 
 const normalizeLogin = (value: unknown): string =>
@@ -37,15 +34,6 @@ export class DropChannelRestriction {
     );
   }
 
-  static fromInventoryItem(
-    item: Pick<InventoryItem, "allowedChannelIds" | "allowedChannelLogins">,
-  ) {
-    return new DropChannelRestriction({
-      ids: item.allowedChannelIds,
-      logins: item.allowedChannelLogins,
-    });
-  }
-
   static fromAllowlist(allowlist?: ChannelAllowlist | null): DropChannelRestriction {
     return new DropChannelRestriction({
       ids: allowlist?.ids,
@@ -72,80 +60,5 @@ export class DropChannelRestriction {
     if (this.matchesId(channel.id)) return true;
     if (this.matchesLogin(channel.login)) return true;
     return false;
-  }
-
-  allowsWatching(watching: WatchingState): boolean {
-    if (!watching) return false;
-    return this.allowsChannel({
-      id: normalizeId(watching.channelId ?? watching.id),
-      login: normalizeLogin(watching.login ?? watching.name),
-    });
-  }
-}
-
-/**
- * Immutable normalized view over an inventory drop item.
- */
-export class InventoryDrop {
-  readonly raw: InventoryItem;
-  readonly restriction: DropChannelRestriction;
-
-  constructor(raw: InventoryItem) {
-    this.raw = raw;
-    this.restriction = DropChannelRestriction.fromInventoryItem(raw);
-  }
-
-  get id(): string {
-    return this.raw.id;
-  }
-
-  get game(): string {
-    return this.raw.game;
-  }
-
-  get title(): string {
-    return this.raw.title || "";
-  }
-
-  get requiredMinutes(): number {
-    return Math.max(0, Number(this.raw.requiredMinutes) || 0);
-  }
-
-  get earnedMinutes(): number {
-    return Math.max(0, Number(this.raw.earnedMinutes) || 0);
-  }
-
-  get remainingMinutes(): number {
-    return Math.max(0, this.requiredMinutes - this.earnedMinutes);
-  }
-
-  isExpired(now = Date.now()): boolean {
-    const status = String(this.raw.campaignStatus ?? "")
-      .trim()
-      .toUpperCase();
-    if (status === "EXPIRED") return true;
-    if (!this.raw.endsAt) return false;
-    const endsAt = Date.parse(this.raw.endsAt);
-    return Number.isFinite(endsAt) && endsAt < now;
-  }
-
-  canProgressOnWatchingChannel(watching: WatchingState, targetGame: string): boolean {
-    if (!watching || !sameGameName(watching.game, targetGame)) return false;
-    return this.restriction.allowsWatching(watching);
-  }
-}
-
-/**
- * Small domain aggregate used by hooks for deterministic ordering and filtering.
- */
-export class InventoryDropCollection {
-  readonly items: readonly InventoryDrop[];
-
-  constructor(items: InventoryItem[]) {
-    this.items = items.map((item) => new InventoryDrop(item));
-  }
-
-  forGame(game: string): InventoryDrop[] {
-    return this.items.filter((item) => sameGameName(item.game, game));
   }
 }

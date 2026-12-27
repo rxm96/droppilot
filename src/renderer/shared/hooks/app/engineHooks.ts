@@ -72,7 +72,6 @@ export function useEngineInventory({
     inventoryRefreshing: snap.inventoryRefreshing,
     inventoryFetchedAt: snap.inventoryFetchedAt,
     fetchInventory,
-    progressAnchorByDropId: snap.progressAnchorByDropId,
     withCategories,
     claimStatus,
     setClaimStatus,

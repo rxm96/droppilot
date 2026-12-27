@@ -101,7 +101,6 @@ export function useAppModel() {
     targetGame,
     displayTargetGame,
     channelAllowlist,
-    watchStartedAt,
     stallTracker,
   } = snap;
   // The overview's "switch channel" popover; the engine keeps channels tracked while open.
@@ -144,7 +143,6 @@ export function useAppModel() {
     campaigns,
     inventoryRefreshing,
     inventoryFetchedAt,
-    progressAnchorByDropId,
     fetchInventory,
     claimStatus,
     setClaimStatus,
@@ -202,17 +200,9 @@ export function useAppModel() {
     return () => window.clearTimeout(id);
   }, [claimStatus, setClaimStatus]);
 
-  const { totalDrops, claimedDrops, activeDropInfo, canWatchTarget } = useTargetDrops({
-    targetGame: displayTargetGame,
-    inventoryItems,
-    withCategories,
-    allowWatching,
-    allowUnlinkedGames,
-    watching,
-    inventoryFetchedAt,
-    progressAnchorByDropId,
-    watchStartedAt,
-  });
+  const { totalDrops, claimedDrops, activeDropInfo, canWatchTarget } = useTargetDrops(
+    snap.targetDrops,
+  );
 
   const { channels, channelDiff, channelError, channelsGame, channelsLoading, channelsRefreshing } =
     useEngineChannels();
@@ -257,6 +247,7 @@ export function useAppModel() {
   });
   const watchEngineSnapshot = useWatchEngineSnapshot({
     watchEngineState,
+    suppressionHoldUntil: snap.suppressionHoldUntil,
     stalledGameCooldownUntil,
     isInCooldown: isGameInStallCooldown,
     channelAllowlist,

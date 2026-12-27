@@ -79,17 +79,18 @@ impl StallAction {
     }
 }
 
-/// The drop currently being farmed (`ActiveDropInfo` from `useTargetDrops.ts`).
-#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
+/// The drop currently being farmed (`target.rs` picks it).
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ActiveDropInfo {
     pub id: String,
     pub title: String,
     pub required_minutes: f64,
+    /// What the inventory says, without the minutes watched since.
     pub earned_minutes: f64,
-    pub virtual_earned: f64,
+    /// What is left after the minutes watched since `progress_anchor_at`.
     pub remaining_minutes: f64,
-    pub eta: Option<i64>,
+    /// From when watched minutes count on top of `earned_minutes`. `None`: the
+    /// drop gains nothing live (not watching the target, or an upcoming drop).
     pub progress_anchor_at: Option<i64>,
     pub drop_instance_id: Option<String>,
     pub campaign_id: Option<String>,
@@ -1427,7 +1428,6 @@ mod tests {
             title: "Drop".into(),
             required_minutes: 60.0,
             earned_minutes: 10.0,
-            virtual_earned: 10.0,
             remaining_minutes: remaining,
             allowed_channel_logins: logins.map(|l| strings(l).into()),
             ..Default::default()
