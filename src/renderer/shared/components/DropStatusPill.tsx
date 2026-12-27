@@ -5,7 +5,10 @@ import type { DropStatus } from "@renderer/shared/domain/dropStatus";
 const OUTLINE = "border border-[color:var(--dp-border)] text-[color:var(--dp-text-dim)]";
 
 const PILL_CLASS: Record<DropStatus, string> = {
-  watching: "bg-[color:var(--dp-accent-soft)] text-[color:var(--dp-accent)]",
+  // Sits on the accent-tinted row of what is being watched. Light theme: a plain
+  // surface, since accent text on tint over tint is below 4.5:1.
+  watching:
+    "bg-[color:var(--dp-bg-elevated)] text-[color:var(--dp-accent)] dark:bg-[color:var(--dp-accent-soft)]",
   together: OUTLINE,
   next: OUTLINE,
   queued: OUTLINE,
@@ -31,7 +34,7 @@ const PILL_KEY: Record<DropStatus, string> = {
   expired: "dropStatus.expired",
 };
 
-/** The one status pill for drops (overview plan table, drops view, drop drawer). */
+/** The one status pill for drops (overview plan table, channel picker, drops view, drop drawer). */
 export function DropStatusPill({ status, title }: { status: DropStatus; title?: string }) {
   const { t } = useI18n();
   return (
