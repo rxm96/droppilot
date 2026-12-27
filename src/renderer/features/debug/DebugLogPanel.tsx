@@ -229,7 +229,7 @@ export function DebugLogPanel(props: DebugLogPanelProps) {
                 aria-pressed={pressed}
                 onClick={() => props.setLevels((prev) => ({ ...prev, [level]: !prev[level] }))}
                 className={cn(
-                  "inline-flex h-7 items-center gap-1.5 rounded-[var(--dp-radius-sm)] px-2.5 font-mono text-[11px] transition-colors",
+                  "inline-flex h-7 items-center gap-1.5 rounded-[var(--dp-radius-xs)] px-2.5 font-mono text-[11px] transition-colors",
                   pressed
                     ? "bg-[color:var(--dp-bg-elevated-2)] shadow-[inset_0_0_0_1px_var(--dp-border)]"
                     : "text-[color:var(--dp-text-dimmer)] hover:text-[color:var(--dp-text)]",

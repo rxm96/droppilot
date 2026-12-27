@@ -17,6 +17,8 @@ GitHub Release (which the app's update history shows) is built from that section
 - The line under the hero that says what the autopilot is doing, and its "why" and "next", are
   written in plain words in English and German, without terms from inside the app.
 - German: the stats page is called "Stats" everywhere, also in the settings.
+- The buttons inside the filter bars, the entries in the dropdown menus and the close button of
+  the settings error message have slightly tighter corners, so they sit evenly in their frame.
 
 ### Fixed
 

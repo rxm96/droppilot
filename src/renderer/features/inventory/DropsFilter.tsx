@@ -40,7 +40,7 @@ export function DropsFilter({ filter, counts, loading, onFilterChange }: DropsFi
             disabled={loading}
             onClick={() => onFilterChange(key)}
             className={cn(
-              "inline-flex min-h-[30px] items-center gap-2 rounded-[var(--dp-radius-sm)] px-3 font-mono text-[12px] transition-colors",
+              "inline-flex min-h-[30px] items-center gap-2 rounded-[var(--dp-radius-xs)] px-3 font-mono text-[12px] transition-colors",
               active
                 ? "bg-[color:var(--dp-bg-elevated-2)] text-[color:var(--dp-text)]"
                 : "text-[color:var(--dp-text-dimmer)] hover:text-[color:var(--dp-text)]",
