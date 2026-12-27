@@ -17,7 +17,7 @@ export default defineConfig({
   root: "src/renderer",
   resolve: {
     alias: {
-      "@renderer": resolve(__dirname, "src/renderer"),
+      "@renderer": resolve(import.meta.dirname, "src/renderer"),
     },
   },
   server: {
@@ -34,5 +34,8 @@ export default defineConfig({
     outDir: "../../dist",
     emptyOutDir: true,
     target: "es2022",
+    // The app loads its files from disk, not over the network, so one larger chunk is fine.
+    // The limit still flags a sudden jump.
+    chunkSizeWarningLimit: 750,
   },
 });
