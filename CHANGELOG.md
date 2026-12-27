@@ -12,6 +12,8 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+## [5.0.2] - 2026-12-27
+
 ### Changed
 
 - The line under the hero that says what the autopilot is doing, and its "why" and "next", are
