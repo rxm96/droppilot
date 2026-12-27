@@ -12,11 +12,27 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+### Changed
+
+- The line under the hero that says what the autopilot is doing, and its "why" and "next", are
+  written in plain words in English and German, without terms from inside the app.
+- German: the stats page is called "Stats" everywhere, also in the settings.
+
 ### Fixed
 
 - "Install and restart" opens the window again after the update. When DropPilot had been started
   with Windows, it came back only in the tray. The update to this version still behaves the old
   way; later updates open the window.
+- Light theme: the "watching" pill, the count badge on the drops tab and the button that resets
+  the stats are easier to read.
+- German: the label "nächstes" no longer runs into the text next to it in the "why" details. It
+  now says "danach".
+- DropPilot now tries to renew an expired Twitch session by itself and keeps farming, instead of
+  signing you out right away.
+- A slow or failing connection to Twitch no longer freezes the overview, the log and the watch
+  time while DropPilot checks your session.
+- Changing a setting, opening the stats or signing out no longer makes the window hang for a
+  moment on a slow or busy disk.
 - The "drop ending soon" alert goes by the same minutes the overview shows. It could come late
   when another drop of the same campaign was fully watched but not claimed yet.
 

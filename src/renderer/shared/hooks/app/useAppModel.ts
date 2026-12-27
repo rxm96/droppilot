@@ -213,6 +213,7 @@ export function useAppModel() {
   }, [isLinked]);
 
   const debugSnapshot = useDebugSnapshot({
+    enabled: view === "debug",
     appVersion,
     authStatus: auth.status,
     isLinked,

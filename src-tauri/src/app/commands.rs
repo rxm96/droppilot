@@ -73,13 +73,17 @@ pub fn engine_snapshot(state: State<'_, AppState>) -> Value {
 }
 
 // --- settings (normalized in the renderer with settingsSchema.ts) ----------
+//
+// Commands that touch the disk or the registry are `command(async)`: a plain
+// command runs on the window's event loop, and the window would hang for as
+// long as a slow disk or a virus scanner takes.
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn settings_read(state: State<'_, AppState>) -> Value {
     state.settings.load().unwrap_or(Value::Null)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn settings_write(state: State<'_, AppState>, settings: Value) -> Result<(), String> {
     state.settings.save(&settings).map_err(|e| e.to_string())?;
     if let Err(err) = super::autostart::apply(super::autostart::wants_autostart(&settings)) {
@@ -93,12 +97,12 @@ pub fn settings_write(state: State<'_, AppState>, settings: Value) -> Result<(),
 
 // --- stats ------------------------------------------------------------------
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stats_get(state: State<'_, AppState>) -> Value {
     stats::parse_stats(state.stats.load().as_ref(), now_ms())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stats_reset(state: State<'_, AppState>) -> Result<Value, String> {
     let next = stats::reset(now_ms());
     state.stats.save(&next).map_err(|e| e.to_string())?;
@@ -107,14 +111,14 @@ pub fn stats_reset(state: State<'_, AppState>) -> Result<Value, String> {
 
 // --- activity ---------------------------------------------------------------
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn activity_list(state: State<'_, AppState>) -> Vec<super::activity::Entry> {
     super::activity::parse(state.activity.load().as_ref())
 }
 
 // --- auth -------------------------------------------------------------------
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn auth_session(app: AppHandle, state: State<'_, AppState>) -> Value {
     let session = state
         .sessions
@@ -163,7 +167,7 @@ pub fn auth_show_login_window(app: AppHandle) {
     super::login::show_window(&app);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn auth_logout(
     app: AppHandle,
     state: State<'_, AppState>,
