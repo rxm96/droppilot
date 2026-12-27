@@ -14,10 +14,11 @@ participant "twitch/" as Twitch
 == Target + Priority ==
 App -> Prio: compute_next_active_target_game(...)
 note right of Prio
-Strict priority guard:
-if current target is actively watched
-and still actionable, do not preempt
-immediately.
+A watched, still actionable target is
+not preempted in the middle of a drop.
+A game the user ranked higher takes
+over when nothing is watched and when
+the watched drop is done.
 end note
 note left of Prio
 Games on a cooldown or under a

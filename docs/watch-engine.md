@@ -55,6 +55,25 @@ For games the user did **not** rank, games that already have watch progress are 
 before games with only fresh drops (`prefer_started_games` in `priority.rs`), so auto-selection finishes what it
 started before opening a new campaign. The user's ranking always wins over this.
 
+## When a higher-ranked game can be farmed again
+
+The engine leaves a ranked game by design: a stall cooldown, a campaign that has not started
+yet, a new campaign found by the hourly refresh. It must come back once that game can be
+farmed again, or one stall on the top game costs hours on a lower one.
+`compute_next_active_target_game` (`priority.rs`) therefore lets the best actionable game take
+over a target that still has drops when the user ranked it above the target
+(`is_ranked_above`: on the list and higher, or on the list while the target is not) and either
+
+- nothing of the target is watched (idle, paused, the channel went offline), or
+- the engine stands between two drops (`is_at_drop_boundary`): the drop it was farming, the
+  last active drop, is fully watched, claimable, claimed or gone from the inventory.
+
+In the middle of a drop the target stays, in both modes, so a game that comes and goes cannot
+make the engine bounce. Without a ranking between the two games nothing changes: unranked
+games are still finished one after the other. A reordered list switches at once, as before.
+Every way the engine leaves a game sets a cooldown on it, so the game it just left is not the
+best one and it does not flip back.
+
 ## Suppression state
 
 `WatchEngineState` (in `watch_engine.rs`):

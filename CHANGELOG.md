@@ -14,6 +14,7 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Fixed
 
+- A game you ranked higher is picked up again when it can be farmed: at once when nothing is being watched, otherwise as soon as the current drop is done. Before, one stall on your top game could keep DropPilot on a lower game until every drop there was finished.
 - "Install and restart" opens the window again after the update. When DropPilot had been started
   with Windows, it came back only in the tray. The update to this version still behaves the old
   way; later updates open the window.

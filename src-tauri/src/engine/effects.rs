@@ -303,6 +303,8 @@ fn priority_effects(
         allow_upcoming: s.settings.allow_unlinked_games,
         allow_strict_preemption_while_watching: s.settings.obey_priority && d.priority_list_changed,
         allow_priority_list_preemption: d.priority_list_changed,
+        priority_games: &s.settings.priority_games,
+        at_drop_boundary: d.at_drop_boundary,
     });
     if next != active_target {
         s.active_target_game = next;
@@ -952,6 +954,50 @@ mod tests {
         assert!(is_game_in_cooldown(&s.cooldowns, "A", t));
         settle(&mut s, t);
         assert_eq!(s.watching.as_ref().map(|w| w.game.as_str()), Some("B"));
+    }
+
+    /// Ranked [A, B]: A is on a cooldown and the engine farms B. When A can be
+    /// farmed again it takes over, but only once the drop of B is done.
+    #[test]
+    fn a_higher_ranked_game_returns_after_the_current_drop() {
+        const MINUTE: i64 = 60_000;
+        let items = vec![item("a", "A", 10), item("b1", "B", 10), item("b2", "B", 0)];
+        let mut s = engine(items.clone(), &["A", "B"]);
+        set_cooldown(&mut s, "A", 10 * MINUTE, 0);
+        let step = |s: &mut EngineState, now: i64| {
+            let out = settle(s, now);
+            for io in &out.io {
+                if let Io::FetchChannels {
+                    game, request_id, ..
+                } = io
+                {
+                    let id = if game == "A" { "x" } else { "y" };
+                    apply_channels_for_test(s, game, *request_id, vec![channel(id, game)], now);
+                }
+            }
+            settle(s, now);
+        };
+        let watched = |s: &EngineState| s.watching.as_ref().map(|w| w.game.clone());
+        step(&mut s, 0);
+        assert_eq!(s.active_target_game, "B");
+        assert_eq!(watched(&s).as_deref(), Some("B"));
+
+        // The cooldown of A is over in the middle of the drop: B goes on.
+        step(&mut s, 11 * MINUTE);
+        assert!(!is_game_in_cooldown(&s.cooldowns, "A", 11 * MINUTE));
+        assert_eq!(s.active_target_game, "B");
+        assert_eq!(watched(&s).as_deref(), Some("B"));
+
+        // The drop of B is fully watched: A takes over, although B has more drops.
+        let mut done = items;
+        done[1].earned_minutes = 60.0;
+        s.inventory = InventoryState::Ready { items: done };
+        step(&mut s, 12 * MINUTE);
+        assert_eq!(s.active_target_game, "A");
+        step(&mut s, 12 * MINUTE + 1);
+        assert_eq!(watched(&s).as_deref(), Some("A"));
+        step(&mut s, 13 * MINUTE);
+        assert_eq!(s.active_target_game, "A");
     }
 
     #[test]
