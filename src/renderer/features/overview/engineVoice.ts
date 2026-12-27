@@ -1,5 +1,5 @@
 // Engine Voice: the plain-language "why / next" narration of the watch
-// engine decision (moved from the removed Control view, content unchanged).
+// engine decision.
 
 import { sameGameName } from "@renderer/shared/domain/gameName";
 
