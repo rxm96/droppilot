@@ -17,6 +17,8 @@ GitHub Release (which the app's update history shows) is built from that section
 - "Install and restart" opens the window again after the update. When DropPilot had been started
   with Windows, it came back only in the tray. The update to this version still behaves the old
   way; later updates open the window.
+- DropPilot now tries to renew an expired Twitch session by itself and keeps farming, instead of
+  signing you out right away.
 
 ## [5.0.1] - 2026-12-26
 
