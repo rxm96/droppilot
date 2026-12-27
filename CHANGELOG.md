@@ -27,6 +27,12 @@ GitHub Release (which the app's update history shows) is built from that section
   the stats are easier to read.
 - German: the label "nächstes" no longer runs into the text next to it in the "why" details. It
   now says "danach".
+- DropPilot now tries to renew an expired Twitch session by itself and keeps farming, instead of
+  signing you out right away.
+- A slow or failing connection to Twitch no longer freezes the overview, the log and the watch
+  time while DropPilot checks your session.
+- Changing a setting, opening the stats or signing out no longer makes the window hang for a
+  moment on a slow or busy disk.
 
 ## [5.0.1] - 2026-12-26
 

@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Profiler, Suspense, lazy, useCallback, useEffect } from "react";
 import { OverviewView } from "@renderer/features/overview";
+import type { DebugSnapshot } from "@renderer/shared/hooks/app/useDebugSnapshot";
 import type { View } from "@renderer/shared/types";
 import { isPerfEnabled, recordRender } from "@renderer/shared/utils/perfStore";
 import { preloadAll, whenIdle } from "@renderer/shared/utils/preload";
@@ -37,7 +38,8 @@ type AppContentProps = {
   inventoryProps: ComponentProps<typeof InventoryView>;
   priorityProps: ComponentProps<typeof PriorityView>;
   settingsProps: ComponentProps<typeof SettingsView>;
-  debugSnapshot: Record<string, unknown>;
+  /** `null` while the debug view is closed. */
+  debugSnapshot: DebugSnapshot | null;
   debugEnabled: boolean;
 };
 
@@ -86,7 +88,9 @@ export function AppContent({
         {view === "priorities" &&
           renderWithPerf("PriorityView", <PriorityView {...priorityProps} />)}
         {view === "settings" && renderWithPerf("SettingsView", <SettingsView {...settingsProps} />)}
-        {view === "debug" && renderWithPerf("DebugView", <DebugView snapshot={debugSnapshot} />)}
+        {view === "debug" &&
+          debugSnapshot &&
+          renderWithPerf("DebugView", <DebugView snapshot={debugSnapshot} />)}
       </Suspense>
     </main>
   );

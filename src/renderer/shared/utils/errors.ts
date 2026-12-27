@@ -29,8 +29,15 @@ export function errorInfoFromIpc(
   return { code, message };
 }
 
+/**
+ * The error of a rejected call. Rust commands reject with a plain string, JS
+ * throws an Error, and some calls reject with `{ code, message }`.
+ */
 export function errorInfoFromUnknown(err: unknown, fallback: ErrorFallback): ErrorInfo {
   const normalized = normalizeFallback(fallback);
+  if (typeof err === "string") {
+    return { code: normalized.code, message: err.trim() || normalized.message };
+  }
   if (err && typeof err === "object") {
     const maybeCode = (err as { code?: unknown }).code;
     const maybeMessage = (err as { message?: unknown }).message;

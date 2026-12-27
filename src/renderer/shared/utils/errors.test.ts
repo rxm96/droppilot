@@ -29,6 +29,23 @@ describe("errors helpers", () => {
     expect(info).toEqual({ code: undefined, message: "nope" });
   });
 
+  it("keeps the text of a string rejection from a Rust command", () => {
+    const fallback = { code: "stats.reset_failed" as const, message: "Failed to reset stats" };
+    expect(errorInfoFromUnknown(" Access is denied. (os error 5) ", fallback)).toEqual({
+      code: "stats.reset_failed",
+      message: "Access is denied. (os error 5)",
+    });
+    expect(errorInfoFromUnknown("  ", fallback)).toEqual(fallback);
+  });
+
+  it("uses the fallback for values that say nothing", () => {
+    expect(errorInfoFromUnknown(undefined, "fallback")).toEqual({
+      code: undefined,
+      message: "fallback",
+    });
+    expect(errorInfoFromUnknown(42, "fallback").message).toBe("fallback");
+  });
+
   it("resolves localized error messages when available", () => {
     const t = (key: string) => (key === "error.some" ? "Translated" : key);
     const msg = resolveErrorMessage(t, { code: "some", message: "raw" });

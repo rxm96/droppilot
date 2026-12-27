@@ -15,6 +15,8 @@ import type { InventoryRefreshState, WatchStats } from "./engineHooks";
 import { getPerfSnapshot } from "@renderer/shared/utils/perfStore";
 
 type Params = {
+  /** Whether the debug view is open. Nothing else reads the snapshot. */
+  enabled: boolean;
   appVersion: string;
   authStatus: AuthState["status"];
   isLinked: boolean;
@@ -47,7 +49,15 @@ type Params = {
   userPubSubStatus: UserPubSubStatus | null;
 };
 
+/** The state the debug view shows and copies. */
+export type DebugSnapshot = NonNullable<ReturnType<typeof useDebugSnapshot>>;
+
+/**
+ * `null` unless `enabled`: the watched drop changes every second, and a closed
+ * debug view should not have the snapshot rebuilt for it each time.
+ */
 export function useDebugSnapshot({
+  enabled,
   appVersion,
   authStatus,
   isLinked,
@@ -79,8 +89,9 @@ export function useDebugSnapshot({
   trackerStatus,
   userPubSubStatus,
 }: Params) {
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    if (!enabled) return null;
+    return {
       appVersion,
       auth: { status: authStatus, linked: isLinked, demoMode },
       profile:
@@ -138,42 +149,42 @@ export function useDebugSnapshot({
       },
       perf: getPerfSnapshot(),
       stats: stats.status === "ready" ? stats.data : { status: stats.status },
-    }),
-    [
-      activeDropInfo,
-      activeTargetGame,
-      appVersion,
-      authStatus,
-      autoClaim,
-      autoSelectEnabled,
-      autoSwitchEnabled,
-      channelError,
-      channelsCount,
-      channelsLoading,
-      channelsRefreshing,
-      channelDiff,
-      demoMode,
-      inventory.status,
-      inventoryFetchedAt,
-      inventoryItemsCount,
-      inventoryRefresh.lastRun,
-      inventoryRefresh.mode,
-      inventoryRefresh.nextAt,
-      inventoryRefreshing,
-      isLinked,
-      obeyPriority,
-      profile,
-      allowWatching,
-      refreshMaxMs,
-      refreshMinMs,
-      stats,
-      targetGame,
-      trackerStatus,
-      userPubSubStatus,
-      watchStats.lastError,
-      watchStats.lastOk,
-      watchStats.nextAt,
-      watching,
-    ],
-  );
+    };
+  }, [
+    activeDropInfo,
+    activeTargetGame,
+    appVersion,
+    authStatus,
+    autoClaim,
+    autoSelectEnabled,
+    autoSwitchEnabled,
+    channelError,
+    channelsCount,
+    channelsLoading,
+    channelsRefreshing,
+    channelDiff,
+    demoMode,
+    enabled,
+    inventory.status,
+    inventoryFetchedAt,
+    inventoryItemsCount,
+    inventoryRefresh.lastRun,
+    inventoryRefresh.mode,
+    inventoryRefresh.nextAt,
+    inventoryRefreshing,
+    isLinked,
+    obeyPriority,
+    profile,
+    allowWatching,
+    refreshMaxMs,
+    refreshMinMs,
+    stats,
+    targetGame,
+    trackerStatus,
+    userPubSubStatus,
+    watchStats.lastError,
+    watchStats.lastOk,
+    watchStats.nextAt,
+    watching,
+  ]);
 }
