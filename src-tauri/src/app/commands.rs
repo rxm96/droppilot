@@ -21,6 +21,9 @@ pub fn ipc_error(err: &TwitchError) -> Value {
         TwitchError::Service { code, message } => {
             json!({"error": "twitch", "code": code, "message": message})
         }
+        TwitchError::RateLimited { message, .. } => {
+            json!({"error": "twitch", "code": err.code(), "message": message})
+        }
         TwitchError::Other(message) => json!({"error": "unknown", "message": message}),
     }
 }

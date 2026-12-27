@@ -33,7 +33,26 @@ fn auth_message(err: &TwitchError) -> Option<String> {
     }
 }
 
-const INVENTORY_RETRY_MS: i64 = 2 * 60_000;
+/// Pause after the first failed inventory fetch; it doubles with each failure in a row.
+pub const INVENTORY_RETRY_MS: i64 = 2 * 60_000;
+/// A `Retry-After` longer than this is not believed.
+const RETRY_AFTER_MAX_MS: i64 = 60 * 60_000;
+
+/// The wait Twitch asked for with a 429 (`Retry-After`), within reason; 0 without one.
+fn retry_after(err: &TwitchError) -> i64 {
+    err.retry_after_ms()
+        .unwrap_or(0)
+        .clamp(0, RETRY_AFTER_MAX_MS)
+}
+
+/// How long to wait after `failures` failed inventory fetches in a row: 2, 4, 8 …
+/// minutes, at most `cap_ms` (the normal refresh interval), and never less than
+/// the `retry_after_ms` Twitch asked for.
+pub fn inventory_retry_delay(failures: u32, retry_after_ms: i64, cap_ms: i64) -> i64 {
+    let doublings = failures.saturating_sub(1).min(16);
+    let backoff = (INVENTORY_RETRY_MS << doublings).min(cap_ms.max(INVENTORY_RETRY_MS));
+    backoff.max(retry_after_ms)
+}
 
 /// Fetch shortly after a drop finished: claim availability and unlocks lag a few
 /// seconds behind Twitch's events.
@@ -63,10 +82,16 @@ pub fn inventory_fetched(
                 // refreshed), the items stay and the retry below fetches again.
                 out.log("inventory: auth error", json!({"message": message}));
                 out.notices.push(Notice::AuthError(message));
-            } else {
+            }
+            s.inventory_failures = s.inventory_failures.saturating_add(1);
+            let wait = retry_after(&err);
+            let cap = super::timers::Timers::refresh_bounds(&s.settings).0;
+            let delay = inventory_retry_delay(s.inventory_failures, wait, cap);
+            if !err.is_auth() {
                 out.log(
                     "inventory: fetch error",
-                    json!({"message": err.to_string()}),
+                    json!({"message": err.to_string(), "failures": s.inventory_failures,
+                    "retryInSeconds": delay / 1000}),
                 );
             }
             s.inventory = InventoryState::Error {
@@ -76,8 +101,11 @@ pub fn inventory_fetched(
             };
             // Nothing is farmed without an inventory, so do not wait for the hourly
             // refresh: started with Windows, the first try often has no network yet.
-            let retry = now + INVENTORY_RETRY_MS;
-            s.timers.refresh_next_at = s.timers.refresh_next_at.min(retry);
+            // The pause grows while the fetch keeps failing (a rate limit, a query
+            // Twitch removed), and a refresh that is due sooner still waits as long
+            // as Twitch asked.
+            let retry = s.timers.refresh_next_at.min(now + delay);
+            s.timers.refresh_next_at = retry.max(now + wait);
         }
         Ok(bundle) => {
             let items = reconcile_fetched_items(&prev_items, bundle.items);
@@ -93,6 +121,7 @@ pub fn inventory_fetched(
             s.inventory_total_minutes = Some(total);
             s.progress_anchors = progress_anchors_for(&items, now);
             s.inventory_fetched_at = Some(now);
+            s.inventory_failures = 0;
             if s.settings.auto_claim {
                 out.io.push(Io::AutoClaim {
                     items: items.clone(),
@@ -151,7 +180,8 @@ pub fn channels_fetched(
                 // Wait before the next try: without a network every try fails at once.
                 let c = &mut s.channels;
                 c.failures = c.failures.saturating_add(1);
-                c.retry_at = Some(now + channel_retry_delay(c.failures));
+                let delay = channel_retry_delay(c.failures).max(retry_after(&err));
+                c.retry_at = Some(now + delay);
                 if err.code() == Some(codes::GAME_SLUG_MISSING) {
                     c.permanent_failures = c.permanent_failures.saturating_add(1);
                 } else {
@@ -160,7 +190,7 @@ pub fn channels_fetched(
                 out.log(
                     "channels: fetch error",
                     json!({"message": err.to_string(), "failures": s.channels.failures,
-                    "retryInSeconds": channel_retry_delay(s.channels.failures) / 1000}),
+                    "retryInSeconds": delay / 1000}),
                 );
                 s.channels.error = Some(err.to_string());
                 s.channels.diff = None;
@@ -633,6 +663,118 @@ mod tests {
         assert!(!before.io.contains(&Io::FetchInventory));
         let retry = settle(&mut s, at + INVENTORY_RETRY_MS);
         assert!(retry.io.contains(&Io::FetchInventory));
+    }
+
+    const MINUTE: i64 = 60_000;
+
+    fn rate_limited(retry_after_seconds: Option<i64>) -> TwitchError {
+        TwitchError::RateLimited {
+            message: "Twitch GQL error 429".into(),
+            retry_after_ms: retry_after_seconds.map(|s| s * 1000),
+        }
+    }
+
+    #[test]
+    fn the_inventory_retry_pause_doubles_up_to_the_refresh_interval() {
+        let hour = 60 * MINUTE;
+        let delays: Vec<i64> = (1..=7)
+            .map(|n| inventory_retry_delay(n, 0, hour) / MINUTE)
+            .collect();
+        assert_eq!(delays, [2, 4, 8, 16, 32, 60, 60]);
+        assert_eq!(inventory_retry_delay(u32::MAX, 0, hour), hour);
+        // Twitch asked for more than the pause: wait as long as it said.
+        assert_eq!(inventory_retry_delay(1, 5 * MINUTE, hour), 5 * MINUTE);
+        assert_eq!(inventory_retry_delay(3, 5 * MINUTE, hour), 8 * MINUTE);
+        assert!(inventory_retry_delay(1, retry_after(&rate_limited(Some(120))), hour) >= 120_000);
+        // An absurd header is cut to an hour.
+        assert_eq!(retry_after(&rate_limited(Some(999_999))), 60 * MINUTE);
+        assert_eq!(retry_after(&rate_limited(None)), 0);
+    }
+
+    /// Answers the inventory fetch the engine asks for at `now` with an error.
+    /// Returns the pause until the next fetch, `None` if it did not ask.
+    fn fail_inventory_fetch(s: &mut EngineState, now: i64, err: TwitchError) -> Option<i64> {
+        if !settle(s, now).io.contains(&Io::FetchInventory) {
+            return None;
+        }
+        inventory_fetched(s, Err(err), now, &mut Settled::default());
+        settle(s, now);
+        Some(s.timers.refresh_next_at - now)
+    }
+
+    #[test]
+    fn failing_inventory_fetches_are_retried_with_a_growing_pause() {
+        let mut s = logged_in();
+        let mut out = Settled::default();
+        apply_command(&mut s, Command::SetAuth(AuthStatus::Unknown), 0, &mut out);
+        apply_command(&mut s, Command::SetAuth(AuthStatus::Ok), 0, &mut out);
+        assert!(out.io.contains(&Io::FetchInventory));
+        settle(&mut s, 0);
+        let offline = || TwitchError::Other("no network".into());
+        inventory_fetched(&mut s, Err(offline()), 0, &mut out);
+        settle(&mut s, 0);
+        let mut pauses = vec![s.timers.refresh_next_at];
+        for _ in 0..2 {
+            let now = s.timers.refresh_next_at;
+            // Nothing is sent before the pause is over.
+            assert!(!settle(&mut s, now - 1).io.contains(&Io::FetchInventory));
+            pauses.push(fail_inventory_fetch(&mut s, now, offline()).expect("retry"));
+        }
+        assert_eq!(pauses, [2 * MINUTE, 4 * MINUTE, 8 * MINUTE]);
+        assert_eq!(s.inventory_failures, 3);
+
+        // A good answer ends it: the next failure starts at 2 minutes again.
+        let now = s.timers.refresh_next_at;
+        assert!(settle(&mut s, now).io.contains(&Io::FetchInventory));
+        inventory_fetched(&mut s, Ok(bundle(vec![])), now, &mut out);
+        assert_eq!(s.inventory_failures, 0);
+        let now = s.timers.refresh_next_at;
+        assert_eq!(
+            fail_inventory_fetch(&mut s, now, offline()),
+            Some(2 * MINUTE)
+        );
+    }
+
+    #[test]
+    fn a_rate_limit_waits_as_long_as_twitch_asked() {
+        let mut s = logged_in();
+        let mut out = Settled::default();
+        inventory_fetched(&mut s, Ok(bundle(vec![item("a", "A", 10)])), 0, &mut out);
+        run_until_watching(&mut s, vec![channel("x", "A")], 0);
+        // The hourly refresh is due in a minute when a refresh the user asked for
+        // gets a 429 with `Retry-After: 300`.
+        let now = s.timers.refresh_next_at - MINUTE;
+        apply_command(&mut s, Command::RefreshInventory, now, &mut out);
+        inventory_fetched(&mut s, Err(rate_limited(Some(300))), now, &mut out);
+        assert_eq!(s.timers.refresh_next_at, now + 5 * MINUTE);
+        assert!(matches!(
+            &s.inventory,
+            InventoryState::Error { code: Some(code), .. } if code == codes::GQL_FAILED
+        ));
+        // Until then the engine's own probes stay quiet, even when a drop is overdue.
+        for t in (0..5 * MINUTE).step_by(20_000) {
+            let out = settle(&mut s, now + t);
+            assert!(!out.io.contains(&Io::FetchInventory), "fetch after {t} ms");
+        }
+        assert!(settle(&mut s, now + 5 * MINUTE)
+            .io
+            .contains(&Io::FetchInventory));
+
+        // The channel list waits for it as well.
+        let mut s = logged_in();
+        inventory_fetched(&mut s, Ok(bundle(vec![item("a", "A", 10)])), 0, &mut out);
+        let fetch = settle(&mut s, 0);
+        let request_id = fetch
+            .io
+            .iter()
+            .find_map(|io| match io {
+                Io::FetchChannels { request_id, .. } => Some(*request_id),
+                _ => None,
+            })
+            .expect("channel fetch");
+        let limited = Err(rate_limited(Some(120)));
+        channels_fetched(&mut s, "A", request_id, limited, 0, &mut out);
+        assert_eq!(s.channels.retry_at, Some(120_000));
     }
 
     #[test]

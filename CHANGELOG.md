@@ -16,6 +16,7 @@ GitHub Release (which the app's update history shows) is built from that section
 
 - A game you ranked higher is picked up again when it can be farmed: at once when nothing is being watched, otherwise as soon as the current drop is done. Before, one stall on your top game could keep DropPilot on a lower game until every drop there was finished.
 - Drops that only count on certain channels are no longer skipped when those channels are not among the 20 biggest streams of the game. DropPilot now also checks the allowed channels themselves.
+- When Twitch fails or limits requests, DropPilot waits longer after each failed try (2, 4, 8 minutes, up to an hour) instead of asking again every 2 minutes, and it waits as long as Twitch asks.
 - "Install and restart" opens the window again after the update. When DropPilot had been started
   with Windows, it came back only in the tray. The update to this version still behaves the old
   way; later updates open the window.

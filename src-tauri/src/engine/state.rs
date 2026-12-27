@@ -217,6 +217,9 @@ pub struct EngineState {
     pub inventory_fetch_in_flight: bool,
     /// A fetch was requested while one was in flight.
     pub inventory_fetch_queued: bool,
+    /// Failed inventory fetches in a row (reset on success and on logout). While
+    /// above 0, only the retry timer and the user fetch (`inventory_backing_off`).
+    pub inventory_failures: u32,
 }
 
 impl EngineState {

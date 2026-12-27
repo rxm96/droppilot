@@ -555,11 +555,22 @@ fn claim_probe(
     if elapsed - remaining_base < CLAIM_PROBE_OVERDUE_MINUTES {
         return;
     }
-    if s.inventory_fetch_in_flight || now - s.claim_probe_last_at < CLAIM_PROBE_INTERVAL_MS {
+    if s.inventory_fetch_in_flight
+        || inventory_backing_off(s)
+        || now - s.claim_probe_last_at < CLAIM_PROBE_INTERVAL_MS
+    {
         return;
     }
     s.claim_probe_last_at = now;
     request_inventory_fetch(s, out);
+}
+
+/// After a failed inventory fetch the engine's own probes (claim probe, stall
+/// confirmation, PubSub reconcile) wait for the retry that `inventory_fetched`
+/// schedules with a growing pause. They would only repeat the same heavy request
+/// set while Twitch fails or limits the rate. A refresh the user asks for still runs.
+pub fn inventory_backing_off(s: &EngineState) -> bool {
+    s.inventory_failures > 0
 }
 
 /// `fetchInventory`: one fetch at a time, a request during a fetch is queued.
@@ -745,7 +756,7 @@ fn run_stall_actions(
             }
             // The claim probe may have asked in this very round.
             StallAction::RefreshInventory => {
-                if !s.inventory_fetch_in_flight {
+                if !s.inventory_fetch_in_flight && !inventory_backing_off(s) {
                     request_inventory_fetch(s, out)
                 }
             }

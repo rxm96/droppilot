@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use super::errors::{TwitchError, TwitchResult};
+use super::errors::{parse_retry_after_ms, TwitchError, TwitchResult};
 use super::js::{arr, at, now_ms, str_at};
 use super::profile::{profile_for_session, ClientProfile, ProfileEnv};
 use super::session::{SessionData, SessionPatch, SessionStore};
@@ -395,6 +395,7 @@ impl TwitchClient {
             return Err(TwitchError::unauthorized());
         }
         if !status.is_success() {
+            let retry_after = res.headers().get("retry-after").cloned();
             let text: String = res
                 .text()
                 .await
@@ -402,10 +403,17 @@ impl TwitchClient {
                 .chars()
                 .take(MAX_ERROR_PAYLOAD)
                 .collect();
-            return Err(TwitchError::Other(format!(
-                "Twitch GQL error {}: {text}",
-                status.as_u16()
-            )));
+            let message = format!("Twitch GQL error {}: {text}", status.as_u16());
+            return Err(if status.as_u16() == 429 {
+                TwitchError::RateLimited {
+                    message,
+                    retry_after_ms: parse_retry_after_ms(
+                        retry_after.as_ref().and_then(|v| v.to_str().ok()),
+                    ),
+                }
+            } else {
+                TwitchError::Other(message)
+            });
         }
         Ok(res.json().await?)
     }

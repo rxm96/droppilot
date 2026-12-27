@@ -235,6 +235,17 @@ cooldown, a retarget to the next priority game and a stall-stop. Network errors 
 target: every game would fail alike, and the user's ranking would be lost. Without a next game
 the target stays and the fetch keeps retrying with the pause.
 
+### When the inventory cannot be fetched
+
+A failed inventory fetch is tried again after `INVENTORY_RETRY_MS` (2 minutes), and the pause
+doubles with every failure in a row up to the normal refresh interval
+(`inventory_retry_delay` in `inputs.rs`): 2, 4, 8, 16, 32, 60 minutes. A success resets it. A 429
+from Twitch is its own error (`TwitchError::RateLimited`) and carries the `Retry-After` header:
+the next inventory fetch, and the next channel fetch after a failed one, wait at least that
+long. While the last inventory fetch failed, the engine's own probes (claim probe, stall
+confirmation, PubSub reconcile) do not fetch (`inventory_backing_off`); the retry does, and so
+does a refresh the user asks for.
+
 The watch ping loop lives in `timers.rs` (every `WATCH_INTERVAL_MS = 20_000`, ± 2 s jitter); each successful ping is what advances
 watch-time, so "no progress" is measured against it. Stats credit one minute per
 `WATCH_PINGS_PER_MINUTE = 3` successful pings. A ping
