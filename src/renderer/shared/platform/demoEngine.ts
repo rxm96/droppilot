@@ -2,7 +2,12 @@ import { buildDemoInventory, getDemoChannels } from "@renderer/shared/demoData";
 import { buildCampaignsFromInventory } from "@renderer/shared/domain/inventory/inventoryCampaigns";
 import type { ChannelEntry, WatchingState } from "@renderer/shared/types";
 import type { ActivityEntry } from "@renderer/shared/utils/activityFeed";
-import { EMPTY_SNAPSHOT, type EngineCommand, type EngineSnapshot } from "./engineStore";
+import {
+  EMPTY_SNAPSHOT,
+  type EngineCommand,
+  type EngineSnapshot,
+  type EngineTargetDrops,
+} from "./engineStore";
 
 /**
  * Demo mode: the window shows sample data in place of the Rust engine's state.
@@ -31,22 +36,51 @@ const toWatching = (channel: ChannelEntry): Exclude<WatchingState, null> => ({
   streamId: channel.streamId,
 });
 
+/**
+ * The engine's word on the target's drops (`engine/target.rs`), as far as the
+ * sample data needs it: the drop in progress with the fewest minutes left is
+ * the active one, and it earns minutes while a channel is watched.
+ */
+function demoTargetDrops(s: EngineSnapshot, now: number): EngineTargetDrops {
+  const items = s.inventory.status === "ready" ? s.inventory.items : [];
+  const drops = s.displayTargetGame ? items.filter((i) => i.game === s.displayTargetGame) : [];
+  const left = (i: (typeof drops)[number]) => i.requiredMinutes - i.earnedMinutes;
+  const [active] = drops
+    .filter((i) => i.status === "progress" && left(i) > 0)
+    .sort((a, b) => left(a) - left(b));
+  return {
+    totalDrops: drops.length,
+    claimedDrops: drops.filter((i) => i.status === "claimed").length,
+    canWatchTarget: Boolean(active),
+    activeDrop: active
+      ? {
+          id: active.id,
+          title: active.title,
+          requiredMinutes: active.requiredMinutes,
+          earnedMinutes: active.earnedMinutes,
+          progressAnchorAt: s.watching ? now : null,
+        }
+      : null,
+  };
+}
+
+/** Call when the watched channel changes: the live minutes then start at `now`. */
+const withTargetDrops = (s: EngineSnapshot, now: number): EngineSnapshot => ({
+  ...s,
+  targetDrops: demoTargetDrops(s, now),
+});
+
 export function buildDemoSnapshot(now: number, hold = false): EngineSnapshot {
   const items = buildDemoInventory(now);
   const target = items.find((i) => i.status === "progress")?.game ?? "";
   const channels = getDemoChannels(target);
   const first = channels[0];
-  const progressAnchorByDropId = Object.fromEntries(
-    items.filter((i) => i.status === "progress").map((i) => [i.id, now]),
-  );
   const earning: EngineSnapshot = {
     ...EMPTY_SNAPSHOT,
     inventory: { status: "ready", items },
     inventoryFetchedAt: now,
-    progressAnchorByDropId,
     campaigns: buildCampaignsFromInventory(items, now),
     watching: first ? toWatching(first) : null,
-    watchStartedAt: first ? now : null,
     watchingSince: first ? now : null,
     activeTargetGame: target,
     targetGame: target,
@@ -54,19 +88,21 @@ export function buildDemoSnapshot(now: number, hold = false): EngineSnapshot {
     channels: { ...EMPTY_SNAPSHOT.channels, channels, game: target },
     watchStats: { lastOk: now, lastError: null, nextAt: now + WATCH_PING_MS },
   };
-  if (!hold) return earning;
+  if (!hold) return withTargetDrops(earning, now);
   // The engine gave up on the target and found no other game: it clears both
   // targets and the game waits out its cooldown (engine/priority.rs).
-  return {
-    ...earning,
-    watching: null,
-    watchStartedAt: null,
-    watchingSince: null,
-    activeTargetGame: "",
-    targetGame: "",
-    displayTargetGame: "",
-    cooldowns: { [target]: now + 9 * MIN },
-  };
+  return withTargetDrops(
+    {
+      ...earning,
+      watching: null,
+      watchingSince: null,
+      activeTargetGame: "",
+      targetGame: "",
+      displayTargetGame: "",
+      cooldowns: { [target]: now + 9 * MIN },
+    },
+    now,
+  );
 }
 
 const MINUTE_MS = 60_000;
@@ -104,13 +140,16 @@ export function buildDemoActivity(now: number): ActivityEntry[] {
   ];
 }
 
-const watch = (s: EngineSnapshot, channel: ChannelEntry, now: number): EngineSnapshot => ({
-  ...s,
-  watching: toWatching(channel),
-  watchStartedAt: now,
-  watchingSince: s.watching ? s.watchingSince : now,
-  autoSelectEnabled: true,
-});
+const watch = (s: EngineSnapshot, channel: ChannelEntry, now: number): EngineSnapshot =>
+  withTargetDrops(
+    {
+      ...s,
+      watching: toWatching(channel),
+      watchingSince: s.watching ? s.watchingSince : now,
+      autoSelectEnabled: true,
+    },
+    now,
+  );
 
 export function applyDemoCommand(
   s: EngineSnapshot,
@@ -124,14 +163,16 @@ export function applyDemoCommand(
         manualPickChannelId: command.channel.id,
       };
     case "pause":
-      return {
-        ...s,
-        watching: null,
-        watchStartedAt: null,
-        watchingSince: null,
-        autoSelectEnabled: false,
-        manualPickChannelId: null,
-      };
+      return withTargetDrops(
+        {
+          ...s,
+          watching: null,
+          watchingSince: null,
+          autoSelectEnabled: false,
+          manualPickChannelId: null,
+        },
+        now,
+      );
     case "resume":
     case "returnToAuto": {
       const auto = s.channels.channels[0];

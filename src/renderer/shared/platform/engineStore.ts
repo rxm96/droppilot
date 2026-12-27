@@ -26,22 +26,42 @@ export type WatchStallTracker = {
   lastSwitchAt?: number;
 };
 
+/** The drop the engine farms, without the minutes that move with the clock. */
+export type EngineActiveDrop = {
+  id: string;
+  title: string;
+  requiredMinutes: number;
+  /** What the inventory says, without the minutes watched since. */
+  earnedMinutes: number;
+  /** From when watched minutes count on top; null: the drop gains nothing live. */
+  progressAnchorAt: number | null;
+};
+
+/** What the engine says about the drops of the shown target (`engine/target.rs`). */
+export type EngineTargetDrops = {
+  totalDrops: number;
+  claimedDrops: number;
+  /** The target has a drop watching can earn. */
+  canWatchTarget: boolean;
+  activeDrop: EngineActiveDrop | null;
+};
+
 /**
- * The Rust engine's state as the UI sees it (`src-tauri/src/engine/snapshot.rs`).
- * Only state, no derivations: the renderer runs its usual pure functions on it.
+ * The Rust engine's state as the UI sees it (`src-tauri/src/engine/snapshot.rs`),
+ * with the engine's own decisions (target game, channel allowlist, target drops).
  * In demo mode it holds sample data (`demoEngine.ts`).
  */
 export type EngineSnapshot = {
   inventory: InventoryState;
   inventoryFetchedAt: number | null;
   inventoryRefreshing: boolean;
-  progressAnchorByDropId: Record<string, number>;
   campaigns: CampaignSummary[];
   watching: WatchingState;
-  watchStartedAt: number | null;
   watchingSince: number | null;
   autoSelectEnabled: boolean;
   watchEngine: WatchEngineState;
+  /** When the hold on the suppressed game ends; null while nothing is suppressed. */
+  suppressionHoldUntil: number | null;
   cooldowns: Record<string, number>;
   manualPickChannelId: string | null;
   activeTargetGame: string;
@@ -51,6 +71,7 @@ export type EngineSnapshot = {
   displayTargetGame: string;
   /** Channels the target's drops are limited to; null: any channel. */
   channelAllowlist: ChannelAllowlist | null;
+  targetDrops: EngineTargetDrops;
   channels: {
     channels: ChannelEntry[];
     game: string;
@@ -86,19 +107,19 @@ export const EMPTY_SNAPSHOT: EngineSnapshot = {
   inventory: { status: "idle" },
   inventoryFetchedAt: null,
   inventoryRefreshing: false,
-  progressAnchorByDropId: {},
   campaigns: [],
   watching: null,
-  watchStartedAt: null,
   watchingSince: null,
   autoSelectEnabled: true,
   watchEngine: { suppressedTargetGame: "", suppressionReason: null, suppressedAt: null },
+  suppressionHoldUntil: null,
   cooldowns: {},
   manualPickChannelId: null,
   activeTargetGame: "",
   targetGame: "",
   displayTargetGame: "",
   channelAllowlist: null,
+  targetDrops: { totalDrops: 0, claimedDrops: 0, canWatchTarget: false, activeDrop: null },
   channels: {
     channels: [],
     game: "",

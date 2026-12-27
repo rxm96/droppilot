@@ -65,9 +65,6 @@ pub enum RevalidateResult {
     },
     MissingToken,
     Unauthorized,
-    RefreshUnavailable {
-        message: Option<String>,
-    },
     RefreshFailed {
         message: Option<String>,
     },
@@ -86,10 +83,7 @@ impl RevalidateResult {
     pub fn is_fatal(&self) -> bool {
         matches!(
             self,
-            Self::MissingToken
-                | Self::Unauthorized
-                | Self::RefreshUnavailable { .. }
-                | Self::RefreshFailed { .. }
+            Self::MissingToken | Self::Unauthorized | Self::RefreshFailed { .. }
         )
     }
 }
@@ -110,9 +104,41 @@ pub struct TwitchClient {
     env: ProfileEnv,
     /// `TWITCH_COOKIES` override.
     cookie_override: Option<String>,
-    /// `TWITCH_CLIENT_SECRET`, needed for the refresh_token grant.
+    /// `TWITCH_CLIENT_SECRET`: only a confidential client has one. The device
+    /// login is a public client and refreshes without it.
     client_secret: Option<String>,
+    /// One session check at a time: a refresh token works once, so a second
+    /// check must see the session the first one stored.
+    revalidating: tokio::sync::Mutex<()>,
     state: Mutex<State>,
+}
+
+/// The form of the refresh_token grant. Without a secret (public client) the
+/// field is left out, as Twitch documents it.
+fn refresh_form<'a>(
+    client_id: &'a str,
+    client_secret: Option<&'a str>,
+    refresh_token: &'a str,
+) -> Vec<(&'static str, &'a str)> {
+    let mut form = vec![("client_id", client_id)];
+    if let Some(secret) = client_secret {
+        form.push(("client_secret", secret));
+    }
+    form.push(("grant_type", "refresh_token"));
+    form.push(("refresh_token", refresh_token));
+    form
+}
+
+/// What a refused refresh means. A client error is Twitch turning the refresh
+/// token down: the session is dead. 429 and server errors are Twitch having a
+/// bad moment: the session is kept and the next check tries again.
+fn refresh_failure(status: u16, body: Option<String>) -> RevalidateResult {
+    let message = Some(body.unwrap_or_else(|| format!("Refresh failed ({status})")));
+    if (400..500).contains(&status) && status != 429 {
+        RevalidateResult::RefreshFailed { message }
+    } else {
+        RevalidateResult::Error { message }
+    }
 }
 
 /// Turns the cookie strings we have into the header Twitch GQL expects:
@@ -262,6 +288,7 @@ impl TwitchClient {
             env,
             cookie_override: non_empty("TWITCH_COOKIES"),
             client_secret: non_empty("TWITCH_CLIENT_SECRET"),
+            revalidating: tokio::sync::Mutex::new(()),
             state: Mutex::new(State {
                 device_id: uuid::Uuid::new_v4().to_string(),
                 session_id: uuid::Uuid::new_v4().to_string(),
@@ -607,21 +634,15 @@ impl TwitchClient {
         client_id: &str,
         refresh_token: &str,
     ) -> Result<(String, Option<String>, i64, Vec<String>), RevalidateResult> {
-        let Some(secret) = &self.client_secret else {
-            return Err(RevalidateResult::RefreshUnavailable {
-                message: Some("Missing client secret".into()),
-            });
-        };
         let res = self
             .http
             .post(TOKEN_URL)
             .header("Client-Id", client_id)
-            .form(&[
-                ("client_id", client_id),
-                ("client_secret", secret),
-                ("grant_type", "refresh_token"),
-                ("refresh_token", refresh_token),
-            ])
+            .form(&refresh_form(
+                client_id,
+                self.client_secret.as_deref(),
+                refresh_token,
+            ))
             .send()
             .await
             .map_err(|e| RevalidateResult::Error {
@@ -630,11 +651,7 @@ impl TwitchClient {
         let status = res.status();
         if !status.is_success() {
             let text = res.text().await.ok().filter(|t| !t.is_empty());
-            return Err(RevalidateResult::RefreshFailed {
-                message: Some(
-                    text.unwrap_or_else(|| format!("Refresh failed ({})", status.as_u16())),
-                ),
-            });
+            return Err(refresh_failure(status.as_u16(), text));
         }
         let data: Value = res.json().await.map_err(|e| RevalidateResult::Error {
             message: Some(e.to_string()),
@@ -658,7 +675,10 @@ impl TwitchClient {
         ))
     }
 
+    /// Checks the stored token with Twitch and, when Twitch rejects it, trades
+    /// the refresh token for a new one.
     pub async fn revalidate_session(&self) -> RevalidateResult {
+        let _one_at_a_time = self.revalidating.lock().await;
         let session = self.sessions.load();
         let token = session
             .as_ref()
@@ -855,8 +875,54 @@ mod tests {
         assert!(!R::Error { message: None }.is_fatal());
         assert!(R::MissingToken.is_fatal());
         assert!(R::Unauthorized.is_fatal());
-        assert!(R::RefreshUnavailable { message: None }.is_fatal());
         assert!(R::RefreshFailed { message: None }.is_fatal());
+    }
+
+    #[test]
+    fn a_public_client_refreshes_without_a_secret() {
+        assert_eq!(
+            super::refresh_form("cid", None, "r1"),
+            vec![
+                ("client_id", "cid"),
+                ("grant_type", "refresh_token"),
+                ("refresh_token", "r1"),
+            ]
+        );
+        assert_eq!(
+            super::refresh_form("cid", Some("s3cret"), "r1"),
+            vec![
+                ("client_id", "cid"),
+                ("client_secret", "s3cret"),
+                ("grant_type", "refresh_token"),
+                ("refresh_token", "r1"),
+            ]
+        );
+    }
+
+    #[test]
+    fn only_a_refused_refresh_token_ends_the_session() {
+        use super::{refresh_failure, RevalidateResult as R};
+        // Twitch answers 400 "Invalid refresh token", or 401 once it is too old.
+        let refused = refresh_failure(400, Some("Invalid refresh token".into()));
+        assert_eq!(
+            refused,
+            R::RefreshFailed {
+                message: Some("Invalid refresh token".into())
+            }
+        );
+        assert!(refresh_failure(401, None).is_fatal());
+        assert!(refresh_failure(403, None).is_fatal());
+        // Rate limit or a Twitch outage: keep the session, try again later.
+        for status in [429, 500, 503] {
+            let kept = refresh_failure(status, None);
+            assert!(!kept.is_fatal(), "{status}");
+            assert_eq!(
+                kept,
+                R::Error {
+                    message: Some(format!("Refresh failed ({status})"))
+                }
+            );
+        }
     }
 
     use super::*;

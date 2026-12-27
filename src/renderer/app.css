@@ -58,6 +58,7 @@
   --color-dp-signal-info: var(--dp-signal-info);
   --color-dp-warn-soft: var(--dp-warn-soft);
   --color-dp-ink: var(--dp-ink);
+  --color-dp-on-signal: var(--dp-on-signal);
 
   --radius-dp-xs: var(--dp-radius-xs);
   --radius-dp-sm: var(--dp-radius-sm);
@@ -150,9 +151,11 @@
   /* Soft amber wash for "needs you" surfaces */
   --dp-warn-soft: rgba(251, 191, 36, 0.08);
 
-  /* Text on accent / signal fills (primary buttons, badges, swatch checks).
-     Same in both themes: both accent and signal shades are mid-tones. */
+  /* Text on accent fills (primary buttons, swatch checks). Same in both themes:
+     the accent fill is a mid-tone in both. */
   --dp-ink: #0a0b0d;
+  /* Text on signal fills (nav badge, destructive button). */
+  --dp-on-signal: var(--dp-ink);
 
   /* Radius hierarchy */
   --dp-radius-xs: 3px;
@@ -187,6 +190,8 @@
   --dp-signal-err: #bd1e1e;
   --dp-signal-info: #2563eb;
   --dp-warn-soft: rgba(146, 86, 10, 0.08);
+  /* The signal shades are dark here, so text on them is white (5.9:1 or more). */
+  --dp-on-signal: #ffffff;
 }
 
 /* Skeleton placeholder: the shape of content that is still loading. It shows

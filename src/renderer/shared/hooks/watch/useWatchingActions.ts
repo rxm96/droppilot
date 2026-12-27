@@ -81,7 +81,6 @@ export function useWatchingActions({ fetchInventory, isLinked, markExpired }: Pa
         const fatalRevalidate =
           revalidateStatus === "missing_token" ||
           revalidateStatus === "unauthorized" ||
-          revalidateStatus === "refresh_unavailable" ||
           revalidateStatus === "refresh_failed";
         const shouldLogout = shouldLogoutForAuthError({
           token,

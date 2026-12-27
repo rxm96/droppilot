@@ -4,15 +4,13 @@ import type { ChannelEntry, WatchingState } from "@renderer/shared/types";
 import type { ActiveDropInfo } from "@renderer/shared/hooks/inventory";
 import type { GameCooldownMap } from "./gameCooldowns";
 import { deriveWatchDecision } from "./watchDecision";
-import {
-  MANUAL_STOP_SUPPRESSION_HOLD_MS,
-  STALL_STOP_SUPPRESSION_HOLD_MS,
-  type WatchEngineState,
-} from "./watchEngine";
+import type { WatchEngineState } from "./watchEngine";
 import type { WatchStallTracker } from "@renderer/shared/platform/engineStore";
 
 type Params = {
   watchEngineState: WatchEngineState;
+  /** When the engine's hold on the suppressed game ends; null without one. */
+  suppressionHoldUntil: number | null;
   stalledGameCooldownUntil: GameCooldownMap;
   isInCooldown: (game: string, now?: number) => boolean;
   channelAllowlist: ChannelAllowlist | null;
@@ -29,6 +27,7 @@ type Params = {
 
 export function useWatchEngineSnapshot({
   watchEngineState,
+  suppressionHoldUntil,
   stalledGameCooldownUntil,
   isInCooldown,
   channelAllowlist,
@@ -47,12 +46,6 @@ export function useWatchEngineSnapshot({
     const suppressionGame = watchEngineState.suppressedTargetGame.trim();
     const suppressionReason = watchEngineState.suppressionReason;
     const suppressionAt = watchEngineState.suppressedAt;
-    const holdMs =
-      suppressionReason === "stall-stop"
-        ? STALL_STOP_SUPPRESSION_HOLD_MS
-        : suppressionReason === "manual-stop"
-          ? MANUAL_STOP_SUPPRESSION_HOLD_MS
-          : 0;
     const activeCooldowns = Object.entries(stalledGameCooldownUntil)
       .map(([rawGame, until]) => ({ game: rawGame.trim(), until }))
       .filter(
@@ -112,10 +105,7 @@ export function useWatchEngineSnapshot({
               game: suppressionGame,
               reason: suppressionReason,
               sinceAt: suppressionAt,
-              holdUntil:
-                holdMs && typeof suppressionAt === "number" && Number.isFinite(suppressionAt)
-                  ? suppressionAt + holdMs
-                  : null,
+              holdUntil: suppressionHoldUntil,
             }
           : null,
       activeCooldowns,
@@ -135,6 +125,7 @@ export function useWatchEngineSnapshot({
     isInCooldown,
     stalledGameCooldownUntil,
     stallTracker,
+    suppressionHoldUntil,
     targetGame,
     watchEngineState.suppressedAt,
     watchEngineState.suppressedTargetGame,

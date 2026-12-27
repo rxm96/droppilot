@@ -2,6 +2,7 @@ import * as React from "react";
 import type { ChannelAllowlist } from "@renderer/shared/domain/dropDomain";
 import type { ChannelEntry, ErrorInfo } from "@renderer/shared/types";
 import { Button } from "@renderer/shared/components/ui/button";
+import { DropStatusPill } from "@renderer/shared/components/DropStatusPill";
 import { Skeleton } from "@renderer/shared/components/ui/skeleton";
 import { ChevronDown, Search } from "@renderer/shared/lib/icons";
 import { cn } from "@renderer/shared/lib/utils";
@@ -218,11 +219,7 @@ export function ChannelPicker({
                       {countsDrops ? t("overview.picker.dropsOn") : t("overview.picker.dropsOff")}
                     </span>
                   </span>
-                  {isCurrent && (
-                    <span className="flex-none rounded-[var(--dp-radius-xs)] bg-[color:var(--dp-accent-soft)] px-2 py-[3px] font-mono text-[10px] text-[color:var(--dp-accent)]">
-                      {t("dropStatus.watching")}
-                    </span>
-                  )}
+                  {isCurrent && <DropStatusPill status="watching" />}
                 </button>
               ))
             )}

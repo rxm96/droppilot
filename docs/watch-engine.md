@@ -106,6 +106,9 @@ Two hold windows govern how long a game stays suppressed:
 | `MANUAL_STOP_SUPPRESSION_HOLD_MS` | `120_000` (2 min) | manual-stop |
 | `STALL_STOP_SUPPRESSION_HOLD_MS`  | `60_000` (1 min)  | stall-stop  |
 
+The windows exist only in `watch_engine.rs`. The UI counts down to `suppressionHoldUntil`, which
+the engine sends with its snapshot (`hold_expires_at`).
+
 ### manual-stop
 
 Starts immediately on `WatchStop`, which only `Command::Pause` sends. Pause also clears the

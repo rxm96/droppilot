@@ -1,37 +1,26 @@
-//! Port of `computeTargetDrops` (`hooks/inventory/useTargetDrops.ts`): the target
-//! game's drops, campaign totals, the active drop with its live progress and
-//! ETA, and whether the target is watchable at all.
+//! The target game's drops, the active drop with its live progress, and whether
+//! the target is watchable at all. The UI shows this selection as it is
+//! (`snapshot.rs`) and only adds the minutes that pass.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use serde::Serialize;
-
 use super::channels::{can_progress_on_watching, is_drop_expired, remaining_minutes};
 use super::rules::{
-    can_earn_drop, earned_minutes, has_hard_watching_blockers, is_upcoming_drop_startable,
-    required_minutes, same_game_name, Category,
+    can_earn_drop, earned_minutes, is_upcoming_drop_startable, required_minutes, same_game_name,
+    Category,
 };
 use super::stall::ActiveDropInfo;
 use super::{Watching, WithCategory};
 use crate::twitch::js::parse_iso_ms;
 use crate::twitch::service::InventoryItem;
-use crate::twitch::utils::InventoryStatus;
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct TargetDrops {
+    /// The game's drops that have not expired: earnable ones first.
     pub target_drops: Vec<InventoryItem>,
-    pub total_drops: usize,
-    pub claimed_drops: usize,
-    pub total_required_minutes: f64,
-    pub total_earned_minutes: f64,
-    pub target_progress: f64,
-    pub live_delta_applied: f64,
-    pub active_drop_eta: Option<i64>,
     pub active_drop_info: Option<ActiveDropInfo>,
     pub can_watch_target: bool,
-    pub show_no_drops_hint: bool,
 }
 
 pub struct TargetDropsInput<'a> {
@@ -101,15 +90,6 @@ fn prefer_sticky<'a>(list: &[&'a WithCategory], sticky: Option<&str>) -> Option<
         .or_else(|| list.first().copied())
 }
 
-#[derive(Default)]
-struct CampaignMinutes {
-    has_open: bool,
-    open_req: f64,
-    open_earned: f64,
-    claimed_req: f64,
-    claimed_earned: f64,
-}
-
 pub fn compute_target_drops<'a>(i: &TargetDropsInput<'a>) -> TargetDrops {
     let target = i.target_game;
     if target.is_empty() {
@@ -161,67 +141,10 @@ pub fn compute_target_drops<'a>(i: &TargetDropsInput<'a>) -> TargetDrops {
     rest.sort_by(|a, b| campaign_and_drop_cmp(a, b));
     let entries: Vec<&InventoryItem> = active_items.into_iter().chain(rest).collect();
 
-    let claimed_drops = entries
-        .iter()
-        .filter(|d| d.status == InventoryStatus::Claimed)
-        .count();
-    let has_unclaimed_target = i.with_categories.iter().filter(of_target).any(|e| {
-        let d = &e.item;
-        if is_drop_expired(d, now)
-            || d.status == InventoryStatus::Claimed
-            || required_minutes(d) <= 0.0
-            || d.blocked
-            || has_hard_watching_blockers(d)
-        {
-            return false;
-        }
-        match e.category {
-            Category::InProgress => true,
-            Category::Upcoming => is_upcoming_drop_startable(d, i.allow_unlinked_games),
-            _ => false,
-        }
-    });
     let has_watchable_target = !in_progress.is_empty()
         || upcoming
             .iter()
             .any(|e| is_upcoming_drop_startable(&e.item, i.allow_unlinked_games));
-
-    // Totals per campaign: claimed drops add up, open drops count once (their max).
-    let mut campaigns: Vec<(String, CampaignMinutes)> = Vec::new();
-    for d in &entries {
-        let key = d
-            .campaign_id
-            .clone()
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format!("drop-{}", d.id));
-        let req = required_minutes(d);
-        let earned = req.min(earned_minutes(d));
-        let idx = match campaigns.iter().position(|(k, _)| *k == key) {
-            Some(idx) => idx,
-            None => {
-                campaigns.push((key, CampaignMinutes::default()));
-                campaigns.len() - 1
-            }
-        };
-        let c = &mut campaigns[idx].1;
-        if d.status == InventoryStatus::Claimed {
-            c.claimed_req += req;
-            c.claimed_earned += earned;
-        } else {
-            c.has_open = true;
-            c.open_req = c.open_req.max(req);
-            c.open_earned = c.open_earned.max(earned);
-        }
-    }
-    let open = |c: &CampaignMinutes, v: f64| if c.has_open { v } else { 0.0 };
-    let total_required: f64 = campaigns
-        .iter()
-        .map(|(_, c)| c.claimed_req + open(c, c.open_req))
-        .sum();
-    let total_earned: f64 = campaigns
-        .iter()
-        .map(|(_, c)| c.claimed_earned + open(c, c.open_earned))
-        .sum();
 
     let watching_target = i.watching.is_some_and(|w| same_game_name(&w.game, target));
     let sticky = i.sticky_active_drop_id;
@@ -250,64 +173,33 @@ pub fn compute_target_drops<'a>(i: &TargetDropsInput<'a>) -> TargetDrops {
             .or(i.inventory_fetched_at)?;
         Some(i.watch_started_at.map_or(base, |s| base.max(s)))
     });
-    let live_delta_raw = match anchor_at {
-        Some(at) if can_predict && at != 0 => ((now - at) as f64 / 60_000.0).max(0.0),
+    let live_minutes = match anchor_at {
+        Some(at) if at != 0 => ((now - at) as f64 / 60_000.0).max(0.0),
         _ => 0.0,
     };
-    let live_delta = live_delta_raw.min((total_required - total_earned).max(0.0));
-    let active = active_entry.map(|e| &e.item);
-    let req = active.map_or(0.0, required_minutes);
-    let earned = active.map_or(0.0, earned_minutes);
-    let live_delta_applied = if active.is_some() && can_predict {
-        live_delta.min((req - earned).max(0.0))
-    } else {
-        0.0
-    };
-    let target_progress = if total_required != 0.0 {
-        (((total_earned + live_delta_applied) / total_required) * 100.0)
-            .round()
-            .min(100.0)
-    } else {
-        0.0
-    };
-    let virtual_earned = if active.is_some() {
-        req.min(earned + live_delta_applied)
-    } else {
-        0.0
-    };
-    let remaining = if active.is_some() {
-        (req - virtual_earned).max(0.0)
-    } else {
-        0.0
-    };
-    let eta = (can_predict && remaining > 0.0).then(|| now + (remaining * 60_000.0).round() as i64);
-    let active_drop_info = active.map(|d| ActiveDropInfo {
-        id: d.id.clone(),
-        title: d.title.clone(),
-        required_minutes: req,
-        earned_minutes: earned,
-        virtual_earned,
-        remaining_minutes: remaining,
-        eta,
-        progress_anchor_at: anchor_at,
-        drop_instance_id: d.drop_instance_id.clone(),
-        campaign_id: d.campaign_id.clone(),
-        allowed_channel_ids: d.allowed_channel_ids.clone(),
-        allowed_channel_logins: d.allowed_channel_logins.clone(),
+    let active_drop_info = active_entry.map(|e| &e.item).map(|d| {
+        let req = required_minutes(d);
+        let earned = earned_minutes(d);
+        ActiveDropInfo {
+            id: d.id.clone(),
+            title: d.title.clone(),
+            required_minutes: req,
+            earned_minutes: earned,
+            // Minutes watched since the anchor count until the drop is full.
+            // The UI does the same math (`liveActiveDrop` in `useTargetDrops.ts`).
+            remaining_minutes: (req - earned - live_minutes).max(0.0),
+            progress_anchor_at: anchor_at,
+            drop_instance_id: d.drop_instance_id.clone(),
+            campaign_id: d.campaign_id.clone(),
+            allowed_channel_ids: d.allowed_channel_ids.clone(),
+            allowed_channel_logins: d.allowed_channel_logins.clone(),
+        }
     });
 
     TargetDrops {
-        total_drops: entries.len(),
         target_drops: entries.into_iter().cloned().collect(),
-        claimed_drops,
-        total_required_minutes: total_required,
-        total_earned_minutes: total_earned,
-        target_progress,
-        live_delta_applied,
-        active_drop_eta: eta,
         active_drop_info,
         can_watch_target: i.allow_watching && has_watchable_target,
-        show_no_drops_hint: !has_unclaimed_target,
     }
 }
 
@@ -413,8 +305,7 @@ mod tests {
             ..Default::default()
         }
         .run();
-        assert_eq!(r.total_drops, 0);
-        assert!(!r.can_watch_target && !r.show_no_drops_hint);
+        assert_eq!(r, TargetDrops::default());
     }
 
     #[test]
@@ -432,57 +323,6 @@ mod tests {
         assert_eq!(active_id(&c.run()), Some("drop-a"));
         c.sticky = Some("drop-b");
         assert_eq!(active_id(&c.run()), Some("drop-b"));
-    }
-
-    #[test]
-    fn campaign_totals() {
-        let r = Case {
-            items: vec![
-                (
-                    item(
-                        json!({"campaignId": "camp-1", "earnedMinutes": 10, "status": "progress"}),
-                    ),
-                    InProgress,
-                ),
-                (
-                    item(
-                        json!({"id": "drop-2", "campaignId": "camp-1", "requiredMinutes": 30,
-                        "earnedMinutes": 20, "status": "progress"}),
-                    ),
-                    InProgress,
-                ),
-            ],
-            ..Default::default()
-        }
-        .run();
-        assert_eq!(
-            (r.total_required_minutes, r.total_earned_minutes),
-            (60.0, 20.0)
-        );
-
-        let r = Case {
-            items: vec![
-                (
-                    item(
-                        json!({"id": "c", "campaignId": "camp-1", "requiredMinutes": 240,
-                        "earnedMinutes": 240, "status": "claimed"}),
-                    ),
-                    Finished,
-                ),
-                (
-                    item(json!({"id": "o", "campaignId": "camp-1", "requiredMinutes": 240})),
-                    Upcoming,
-                ),
-            ],
-            allow_unlinked: true,
-            ..Default::default()
-        }
-        .run();
-        assert_eq!(
-            (r.total_required_minutes, r.total_earned_minutes),
-            (480.0, 240.0)
-        );
-        assert_eq!(r.target_progress, 50.0);
     }
 
     #[test]
@@ -513,7 +353,7 @@ mod tests {
     }
 
     #[test]
-    fn live_delta_while_watching() {
+    fn live_minutes_while_watching() {
         let now = 6_000_000;
         let r = Case {
             items: vec![(item(json!({"status": "progress"})), InProgress)],
@@ -523,9 +363,10 @@ mod tests {
             ..Default::default()
         }
         .run();
-        assert_eq!(r.live_delta_applied, 10.0);
-        assert_eq!(r.target_progress, 17.0);
         assert!(r.can_watch_target);
+        let active = r.active_drop_info.unwrap();
+        assert_eq!(active.remaining_minutes, 50.0);
+        assert_eq!(active.progress_anchor_at, Some(now - 10 * 60_000));
 
         let now = 7_000_000;
         let r = Case {
@@ -543,15 +384,41 @@ mod tests {
             ..Default::default()
         }
         .run();
-        assert_eq!(r.live_delta_applied, 1.0);
-        assert_eq!(
-            r.active_drop_info.unwrap().progress_anchor_at,
-            Some(now - 60_000)
-        );
+        let active = r.active_drop_info.unwrap();
+        assert_eq!(active.remaining_minutes, 54.0);
+        assert_eq!(active.progress_anchor_at, Some(now - 60_000));
+    }
+
+    /// The live minutes are capped by what the active drop still needs, not by
+    /// the other drops of its campaign.
+    #[test]
+    fn live_minutes_ignore_the_campaigns_other_drops() {
+        let now = 6_000_000;
+        let drop = |id: &str, earned: i64| {
+            item(
+                json!({"id": id, "campaignId": "camp-1", "earnedMinutes": earned,
+                "status": "progress"}),
+            )
+        };
+        let r = Case {
+            // "watched" is full and waits for its claim.
+            items: vec![
+                (drop("watched", 60), InProgress),
+                (drop("active", 10), InProgress),
+            ],
+            watching: Some(watching("1", "Game")),
+            fetched_at: Some(now - 10 * 60_000),
+            now,
+            ..Default::default()
+        }
+        .run();
+        let active = r.active_drop_info.unwrap();
+        assert_eq!(active.id, "active");
+        assert_eq!(active.remaining_minutes, 40.0);
     }
 
     #[test]
-    fn no_drops_hint_and_upcoming_watchability() {
+    fn watchability_of_claimed_and_upcoming_drops() {
         let r = Case {
             items: vec![(
                 item(json!({"status": "claimed", "earnedMinutes": 60})),
@@ -560,7 +427,7 @@ mod tests {
             ..Default::default()
         }
         .run();
-        assert!(!r.can_watch_target && r.show_no_drops_hint);
+        assert!(!r.can_watch_target);
 
         let r = Case {
             items: vec![(item(json!({})), Upcoming)],
@@ -568,14 +435,14 @@ mod tests {
             ..Default::default()
         }
         .run();
-        assert!(r.can_watch_target && !r.show_no_drops_hint);
+        assert!(r.can_watch_target);
 
         let linked = Case {
             items: vec![(item(json!({"linked": true})), Upcoming)],
             ..Default::default()
         }
         .run();
-        assert!(linked.can_watch_target && !linked.show_no_drops_hint);
+        assert!(linked.can_watch_target);
         let unlinked = Case {
             items: vec![(
                 item(json!({"linked": false, "blockingReasonHints": ["account_not_linked"]})),
@@ -584,7 +451,7 @@ mod tests {
             ..Default::default()
         }
         .run();
-        assert!(!unlinked.can_watch_target && unlinked.show_no_drops_hint);
+        assert!(!unlinked.can_watch_target);
     }
 
     #[test]
@@ -599,19 +466,23 @@ mod tests {
             ..Default::default()
         };
         let r = case(json!({}), false).run();
-        assert_eq!(active_id(&r), Some("drop-1"));
-        assert_eq!(r.live_delta_applied, 0.0);
-        assert_eq!(r.active_drop_info.unwrap().eta, None);
+        let active = r.active_drop_info.unwrap();
+        assert_eq!(active.id, "drop-1");
+        // An upcoming drop gains nothing live.
+        assert_eq!(
+            (active.remaining_minutes, active.progress_anchor_at),
+            (60.0, None)
+        );
 
         let r = case(
             json!({"blockingReasonHints": ["preconditions_not_met"]}),
             true,
         )
         .run();
-        assert!(r.active_drop_info.is_none() && !r.can_watch_target && r.show_no_drops_hint);
+        assert!(r.active_drop_info.is_none() && !r.can_watch_target);
 
         let r = case(json!({"blockingReasonHints": ["account_not_linked"]}), true).run();
-        assert!(r.can_watch_target && !r.show_no_drops_hint);
+        assert!(r.can_watch_target);
         assert_eq!(active_id(&r), Some("drop-1"));
 
         let r = case(
@@ -619,7 +490,7 @@ mod tests {
             true,
         )
         .run();
-        assert!(r.active_drop_info.is_none() && !r.can_watch_target && r.show_no_drops_hint);
+        assert!(r.active_drop_info.is_none() && !r.can_watch_target);
     }
 
     #[test]
@@ -660,7 +531,6 @@ mod tests {
         }
         .run();
         assert!(r.active_drop_info.is_none());
-        assert_eq!(r.live_delta_applied, 0.0);
 
         let r = Case {
             items: vec![(
@@ -673,7 +543,7 @@ mod tests {
             ..Default::default()
         }
         .run();
-        assert!(r.active_drop_info.is_none() && !r.can_watch_target && !r.show_no_drops_hint);
+        assert!(r.active_drop_info.is_none() && !r.can_watch_target);
     }
 
     #[test]

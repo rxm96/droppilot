@@ -301,9 +301,21 @@ async fn run_login(app: &AppHandle) -> Result<Value, TwitchError> {
 }
 
 /// Signs the login window out of twitch.tv (explicit logout / account switch).
+/// Deletes a whole browser profile, so it must not run on the event loop.
 pub fn forget_web_login(app: &AppHandle) {
-    if let Some(win) = app.get_webview_window(LOGIN_LABEL) {
-        let _ = win.destroy();
+    // The window has to be gone before its folder. Only the event loop
+    // destroys it at once; from here `destroy` would merely be queued.
+    let (done, destroyed) = std::sync::mpsc::channel();
+    let handle = app.clone();
+    let queued = app.run_on_main_thread(move || {
+        if let Some(win) = handle.get_webview_window(LOGIN_LABEL) {
+            let _ = win.destroy();
+        }
+        let _ = done.send(());
+    });
+    if queued.is_ok() {
+        // An error means the event loop is gone, and the window with it.
+        let _ = destroyed.recv();
     }
     let state = app.state::<AppState>();
     let _ = std::fs::remove_dir_all(login_webview_dir(&state));

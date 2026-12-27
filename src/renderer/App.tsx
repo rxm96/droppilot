@@ -17,25 +17,11 @@ import { Settings } from "@renderer/shared/lib/icons";
 import { cn } from "@renderer/shared/lib/utils";
 import { useAppModel } from "@renderer/shared/hooks";
 import { I18nProvider, useI18n } from "@renderer/shared/i18n";
-import { DevPrimitivesView } from "@renderer/features/dev-primitives";
 import { formatClockSince, formatRelative } from "@renderer/features/overview/formatters";
 import { TimeText } from "@renderer/shared/components/TimeText";
 
 function App() {
   const model = useAppModel();
-
-  // Dev-only primitives showcase. Phase 1 introduced this route.
-  if (
-    import.meta.env.DEV &&
-    typeof window !== "undefined" &&
-    window.location.hash === "#dev-primitives"
-  ) {
-    return (
-      <I18nProvider language={model.language}>
-        <DevPrimitivesView />
-      </I18nProvider>
-    );
-  }
 
   return (
     <I18nProvider language={model.language}>

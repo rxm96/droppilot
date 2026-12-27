@@ -100,20 +100,19 @@ export const EngineWhy = React.memo(function EngineWhy({
         />
       </button>
       {expanded && (
-        <div id={detailsId} className="mt-2.5 grid gap-1.5 pl-4 text-[12px] leading-snug">
-          <div className="flex gap-3">
-            <span className="w-14 flex-none font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
-              {t("control.engineStatus.why")}
-            </span>
-            <span className="flex-1 text-[color:var(--dp-text-dim)]">{details.why}</span>
-          </div>
-          <div className="flex gap-3">
-            <span className="w-14 flex-none font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
-              {t("control.engineStatus.next")}
-            </span>
-            <span className="flex-1 text-[color:var(--dp-text-dim)]">{details.next}</span>
-          </div>
-        </div>
+        <dl
+          id={detailsId}
+          className="mt-2.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 pl-4 text-[12px] leading-snug"
+        >
+          <dt className="font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
+            {t("control.engineStatus.why")}
+          </dt>
+          <dd className="text-[color:var(--dp-text-dim)]">{details.why}</dd>
+          <dt className="font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
+            {t("control.engineStatus.next")}
+          </dt>
+          <dd className="text-[color:var(--dp-text-dim)]">{details.next}</dd>
+        </dl>
       )}
       {errorText && (
         <div className="mt-2.5 flex gap-3 border-t border-[color:var(--dp-border)] pt-2.5 font-mono text-[11px]">
