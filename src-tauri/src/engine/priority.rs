@@ -3,7 +3,9 @@
 //! and which game the engine targets next. Demo mode is a renderer concern and
 //! has no counterpart here.
 
-use super::rules::{can_earn_drop, normalize_game_name, same_game_name, Category};
+use super::rules::{
+    can_earn_drop, earned_minutes, normalize_game_name, required_minutes, same_game_name, Category,
+};
 use super::WithCategory;
 use crate::twitch::service::{InventoryItem, PriorityPlan};
 use crate::twitch::utils::InventoryStatus;
@@ -178,6 +180,40 @@ pub fn compute_best_actionable_game(
         .unwrap_or_default()
 }
 
+/// Whether the user ranked `game` above `other`: `game` is on the list, and `other`
+/// is below it or not on it. Games the user did not rank are never "above".
+pub fn is_ranked_above(priority_games: &[String], game: &str, other: &str) -> bool {
+    let rank = |g: &str| priority_games.iter().position(|p| same_game_name(p, g));
+    match (rank(game), rank(other)) {
+        (Some(a), Some(b)) => a < b,
+        (Some(_), None) => true,
+        (None, _) => false,
+    }
+}
+
+/// Whether the engine stands between two drops of `game`: the drop it was farming
+/// (`last_active_drop_id`) is fully watched, claimable, claimed or gone.
+pub fn is_at_drop_boundary(
+    items: &[InventoryItem],
+    game: &str,
+    last_active_drop_id: Option<&str>,
+) -> bool {
+    let Some(id) = last_active_drop_id else {
+        return false;
+    };
+    match items.iter().find(|i| i.id == id) {
+        Some(i) if same_game_name(&i.game, game) => {
+            let required = required_minutes(i);
+            i.status == InventoryStatus::Claimed
+                || i.is_claimable
+                || (required > 0.0 && earned_minutes(i) >= required)
+        }
+        // Another game's drop says nothing about this one.
+        Some(_) => false,
+        None => true,
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct NextTargetInput<'a> {
     pub inventory_ready: bool,
@@ -189,6 +225,10 @@ pub struct NextTargetInput<'a> {
     pub allow_upcoming: bool,
     pub allow_strict_preemption_while_watching: bool,
     pub allow_priority_list_preemption: bool,
+    /// The user's list, to tell whether the best game is ranked above the target.
+    pub priority_games: &'a [String],
+    /// The drop the engine was farming on the target is done (`is_at_drop_boundary`).
+    pub at_drop_boundary: bool,
 }
 
 pub fn compute_next_active_target_game(i: &NextTargetInput) -> String {
@@ -211,20 +251,25 @@ pub fn compute_next_active_target_game(i: &NextTargetInput) -> String {
     if current.is_empty() || !current_has_drops {
         return best.to_string();
     }
+    if best == current {
+        return current.to_string();
+    }
+    // A game the user ranked higher that can be farmed again (its cooldown ended,
+    // its campaign started) takes over when nothing is watched, and between two
+    // drops. Never in the middle of a drop: that would bounce.
+    let watching_current = !i.watching_game.is_empty() && i.watching_game == current;
+    let ranking_applies = is_ranked_above(i.priority_games, best, current)
+        && (!watching_current || i.at_drop_boundary);
     if !i.obey_priority {
-        return if i.allow_priority_list_preemption && best != current {
+        return if i.allow_priority_list_preemption || ranking_applies {
             best.to_string()
         } else {
             current.to_string()
         };
     }
-    // Don't preempt a watched, still-actionable target because a higher game
-    // reappeared; switch after this session ends (unless the list was reordered).
-    if !i.watching_game.is_empty()
-        && i.watching_game == current
-        && best != current
-        && !i.allow_strict_preemption_while_watching
-    {
+    // Strict mode: a watched target stays until its drop is done (unless the list
+    // was reordered).
+    if watching_current && !i.allow_strict_preemption_while_watching && !ranking_applies {
         return current.to_string();
     }
     best.to_string()
@@ -416,6 +461,118 @@ mod tests {
                 ..base
             }),
             "A"
+        );
+    }
+
+    #[test]
+    fn ranking_helpers() {
+        let list = s(&["A", "B"]);
+        assert!(is_ranked_above(&list, "A", "B"));
+        assert!(is_ranked_above(&list, " a ", "b"));
+        assert!(!is_ranked_above(&list, "B", "A"));
+        assert!(!is_ranked_above(&list, "A", "A"));
+        // A ranked game is above an unranked one, never the other way round.
+        assert!(is_ranked_above(&list, "B", "Unranked"));
+        assert!(!is_ranked_above(&list, "Unranked", "B"));
+        assert!(!is_ranked_above(&list, "Unranked", "Other"));
+
+        let items = vec![
+            item(
+                "mid",
+                "B",
+                json!({"status": "progress", "earnedMinutes": 30}),
+            ),
+            item(
+                "full",
+                "B",
+                json!({"status": "progress", "earnedMinutes": 60}),
+            ),
+            item("ready", "B", json!({"isClaimable": true})),
+            item("claimed", "B", json!({"status": "claimed"})),
+            item("other", "A", json!({"status": "claimed"})),
+        ];
+        let boundary = |id| is_at_drop_boundary(&items, "B", id);
+        assert!(!boundary(None));
+        assert!(!boundary(Some("mid")));
+        assert!(boundary(Some("full")));
+        assert!(boundary(Some("ready")));
+        assert!(boundary(Some("claimed")));
+        assert!(boundary(Some("gone")));
+        assert!(!boundary(Some("other")));
+    }
+
+    /// Ranked [A, B]: the engine is on B (A stalled or had not started) and A can
+    /// be farmed again.
+    #[test]
+    fn a_higher_ranked_game_takes_over_between_drops() {
+        let list = vec![
+            wc(started("a1", "A"), InProgress),
+            wc(started("b1", "B"), InProgress),
+        ];
+        let ranked = s(&["A", "B"]);
+        for obey_priority in [false, true] {
+            let base = NextTargetInput {
+                with_categories: &list,
+                active_target_game: "B",
+                best_actionable_game: "A",
+                priority_games: &ranked,
+                obey_priority,
+                ..Default::default()
+            };
+            // Nothing watched: A at once.
+            assert_eq!(next(base.clone()), "A");
+            // In the middle of a drop of B: stay.
+            let watching = NextTargetInput {
+                watching_game: "B",
+                ..base.clone()
+            };
+            assert_eq!(next(watching.clone()), "B");
+            // The drop of B is done: A.
+            assert_eq!(
+                next(NextTargetInput {
+                    at_drop_boundary: true,
+                    ..watching
+                }),
+                "A"
+            );
+        }
+    }
+
+    #[test]
+    fn the_ranking_never_pulls_the_engine_down_or_to_an_unranked_game() {
+        let list = vec![
+            wc(started("a1", "A"), InProgress),
+            wc(started("b1", "B"), InProgress),
+            wc(started("u1", "Unranked"), InProgress),
+        ];
+        let ranked = s(&["A", "B"]);
+        let on = |current: &'static str, best: &'static str| {
+            next(NextTargetInput {
+                with_categories: &list,
+                active_target_game: current,
+                best_actionable_game: best,
+                priority_games: &ranked,
+                at_drop_boundary: true,
+                ..Default::default()
+            })
+        };
+        // On A while A cools down elsewhere is not a case; on A, B never wins.
+        assert_eq!(on("A", "B"), "A");
+        // Unranked games keep the old rule: finish what was started.
+        assert_eq!(on("Unranked", "Unranked"), "Unranked");
+        assert_eq!(on("B", "Unranked"), "B");
+        // A ranked game wins over an unranked target.
+        assert_eq!(on("Unranked", "B"), "B");
+        // Without a list nothing preempts.
+        assert_eq!(
+            next(NextTargetInput {
+                with_categories: &list,
+                active_target_game: "B",
+                best_actionable_game: "A",
+                at_drop_boundary: true,
+                ..Default::default()
+            }),
+            "B"
         );
     }
 

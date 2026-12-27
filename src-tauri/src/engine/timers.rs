@@ -14,7 +14,7 @@
 
 use serde_json::json;
 
-use super::effects::{request_inventory_fetch, Io, Settled};
+use super::effects::{inventory_backing_off, request_inventory_fetch, Io, Settled};
 use super::policy::next_cooldown_expiry;
 use super::stall::{NO_FARMABLE_DROP_GRACE_MS, WATCH_INTERVAL_MS};
 use super::state::{Derived, EngineState};
@@ -97,7 +97,7 @@ impl Timers {
         WATCH_INTERVAL_MS - WATCH_JITTER_MS + self.rand_below(2 * WATCH_JITTER_MS as u64 + 1) as i64
     }
 
-    fn refresh_bounds(settings: &super::state::EngineSettings) -> (i64, i64) {
+    pub fn refresh_bounds(settings: &super::state::EngineSettings) -> (i64, i64) {
         let min = MIN_INVENTORY_REFRESH_MS.max(settings.refresh_min_ms);
         (min, min.max(settings.refresh_max_ms))
     }
@@ -224,7 +224,7 @@ pub fn timer_effects(
     }
 
     // --- PubSub reconcile
-    if s.reconciler.take_due(now) {
+    if s.reconciler.take_due(now) && !inventory_backing_off(s) {
         request_inventory_fetch(s, out);
     }
 

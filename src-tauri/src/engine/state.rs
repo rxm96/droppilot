@@ -13,7 +13,7 @@ use super::inventory::{InventoryState, PubSubReconciler};
 use super::policy::{filter_for_orchestration, GameCooldownMap};
 use super::priority::{
     compute_best_actionable_game, compute_fallback_order, compute_priority_order,
-    effective_priority_plan, priority_list_key, resolve_priority_game_names,
+    effective_priority_plan, is_at_drop_boundary, priority_list_key, resolve_priority_game_names,
 };
 use super::rules::{get_category, unlock_chained_drops};
 use super::stall::{NoFarmableMarker, WatchConfirmationProbe, WatchStallTracker};
@@ -217,6 +217,9 @@ pub struct EngineState {
     pub inventory_fetch_in_flight: bool,
     /// A fetch was requested while one was in flight.
     pub inventory_fetch_queued: bool,
+    /// Failed inventory fetches in a row (reset on success and on logout). While
+    /// above 0, only the retry timer and the user fetch (`inventory_backing_off`).
+    pub inventory_failures: u32,
 }
 
 impl EngineState {
@@ -255,6 +258,9 @@ pub struct Derived {
     pub priority_list_changed: bool,
     pub priority_order: Vec<String>,
     pub best_actionable_game: String,
+    /// The drop the engine was farming on the target is done: the point where a
+    /// higher-ranked game may take over while watching.
+    pub at_drop_boundary: bool,
     /// Target after suppression ("" while suppressed).
     pub target_game: String,
     /// Target whose channels and drops are shown (keeps a manually stopped game).
@@ -321,6 +327,12 @@ pub fn derive(s: &EngineState, now: i64) -> Derived {
         allow_unlinked,
     );
 
+    let at_drop_boundary = is_at_drop_boundary(
+        items,
+        &s.active_target_game,
+        s.sticky_active_drop_id.as_deref(),
+    );
+
     let target_game = visible_target_game(&s.suppression, &s.active_target_game);
     let display_target_game = if !target_game.trim().is_empty() {
         target_game.trim().to_string()
@@ -359,6 +371,7 @@ pub fn derive(s: &EngineState, now: i64) -> Derived {
         priority_list_changed,
         priority_order,
         best_actionable_game,
+        at_drop_boundary,
         target_game,
         display_target_game,
         should_clear_suppressed_watching,

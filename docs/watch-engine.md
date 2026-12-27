@@ -55,6 +55,25 @@ For games the user did **not** rank, games that already have watch progress are 
 before games with only fresh drops (`prefer_started_games` in `priority.rs`), so auto-selection finishes what it
 started before opening a new campaign. The user's ranking always wins over this.
 
+## When a higher-ranked game can be farmed again
+
+The engine leaves a ranked game by design: a stall cooldown, a campaign that has not started
+yet, a new campaign found by the hourly refresh. It must come back once that game can be
+farmed again, or one stall on the top game costs hours on a lower one.
+`compute_next_active_target_game` (`priority.rs`) therefore lets the best actionable game take
+over a target that still has drops when the user ranked it above the target
+(`is_ranked_above`: on the list and higher, or on the list while the target is not) and either
+
+- nothing of the target is watched (idle, paused, the channel went offline), or
+- the engine stands between two drops (`is_at_drop_boundary`): the drop it was farming, the
+  last active drop, is fully watched, claimable, claimed or gone from the inventory.
+
+In the middle of a drop the target stays, in both modes, so a game that comes and goes cannot
+make the engine bounce. Without a ranking between the two games nothing changes: unranked
+games are still finished one after the other. A reordered list switches at once, as before.
+Every way the engine leaves a game sets a cooldown on it, so the game it just left is not the
+best one and it does not flip back.
+
 ## Suppression state
 
 `WatchEngineState` (in `watch_engine.rs`):
@@ -194,6 +213,14 @@ on, with a `NO_FARMABLE_GAME_COOLDOWN_MS` cooldown, a retarget and a stall-stop:
 Both wait while the list is loading or is still the list of another game. Once the cooldown ends
 the game is a candidate again.
 
+The channel list is the game's directory: its 20 biggest drops streams. The channels of a
+restricted campaign are often not among them. When the target has an allowlist and the
+directory page has none of its channels, `TwitchService::channels_for_game` also asks for the
+allowed channels by login (the first `MAX_ALLOWED_CHANNEL_LOOKUPS`, 100, in batches of 20) and
+adds those that are live with the game. So "none of those channels is live" is true for the
+allowed channels and not only for the top 20. If that lookup fails, the directory list is used
+as it is.
+
 ### When the channel list cannot be fetched
 
 A failed channel fetch (no network, a Twitch error, a game without a directory slug) sets a
@@ -210,6 +237,17 @@ auto-select on and no older channel list for the target, `decide_channel_fetch_f
 cooldown, a retarget to the next priority game and a stall-stop. Network errors never move the
 target: every game would fail alike, and the user's ranking would be lost. Without a next game
 the target stays and the fetch keeps retrying with the pause.
+
+### When the inventory cannot be fetched
+
+A failed inventory fetch is tried again after `INVENTORY_RETRY_MS` (2 minutes), and the pause
+doubles with every failure in a row up to the normal refresh interval
+(`inventory_retry_delay` in `inputs.rs`): 2, 4, 8, 16, 32, 60 minutes. A success resets it. A 429
+from Twitch is its own error (`TwitchError::RateLimited`) and carries the `Retry-After` header:
+the next inventory fetch, and the next channel fetch after a failed one, wait at least that
+long. While the last inventory fetch failed, the engine's own probes (claim probe, stall
+confirmation, PubSub reconcile) do not fetch (`inventory_backing_off`); the retry does, and so
+does a refresh the user asks for.
 
 The watch ping loop lives in `timers.rs` (every `WATCH_INTERVAL_MS = 20_000`, ± 2 s jitter); each successful ping is what advances
 watch-time, so "no progress" is measured against it. Stats credit one minute per

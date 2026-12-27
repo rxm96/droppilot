@@ -64,6 +64,7 @@ pub fn apply_command(s: &mut EngineState, cmd: Command, now: i64, out: &mut Sett
                 // useInventory: logged out -> idle inventory; the claim engine forgets.
                 s.inventory = InventoryState::Idle;
                 s.inventory_fetched_at = None;
+                s.inventory_failures = 0;
                 s.campaigns.clear();
                 s.claim_engine
                     .lock()

@@ -11,7 +11,7 @@ use super::client::{TwitchClient, TwitchUser};
 use super::errors::{codes, TwitchError, TwitchResult};
 use super::js::{arr, at, is_truthy_flag, js_number, now_ms, parse_iso_ms, str_at, trimmed};
 use super::playlist;
-use super::utils::{self, CampaignInfo, InventoryStatus};
+use super::utils::{self, CampaignInfo, ChannelFilters, InventoryStatus};
 
 const DIRECTORY_PAGE_GAME_HASHES: &[&str] = &[
     "86bcceb4e8b1a51256ff8eed8bd8aae4acacf80d737efe904f84f3aeadf8cafd",
@@ -31,6 +31,9 @@ const VIEWER_DROPS_DASHBOARD_HASH: &str =
     "c16bb890cc8ce7647a96ee69cd313d423a378a3dedadf630a1017cde18975feb";
 const AVAILABLE_DROPS_HASH: &str =
     "782dad0f032942260171d2d80a654f88bdd0c5a9dddc392e9bc92218a0f42d20";
+const STREAM_INFO_HASH: &str = "198492e0857f6aedead9665c81c5a06d67b25b58034649687124083ff288597d";
+/// How many allowed channels of a restricted campaign are asked for directly.
+pub const MAX_ALLOWED_CHANNEL_LOOKUPS: usize = 100;
 const WATCH_FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_CAMPAIGN_PAGES: usize = 20;
 const CHUNK: usize = 20;
@@ -165,6 +168,80 @@ pub fn parse_directory_channels(res: &Value, game_name: &str) -> Vec<ChannelInfo
         })
         .filter(|c| !c.id.is_empty() && !c.login.is_empty())
         .collect()
+}
+
+fn same_login(a: &str, b: &str) -> bool {
+    let a = a.trim();
+    !a.is_empty() && a.eq_ignore_ascii_case(b.trim())
+}
+
+/// Whether the list has a channel the campaign allows (by id or login).
+pub fn has_allowed_channel(channels: &[ChannelInfo], allowed: &ChannelFilters) -> bool {
+    channels.iter().any(|c| {
+        allowed.ids.iter().any(|id| id.trim() == c.id)
+            || allowed.logins.iter().any(|l| same_login(l, &c.login))
+    })
+}
+
+/// The allowed channels to ask Twitch about one by one. The directory page only
+/// has the biggest streams of a game, so the channels of a restricted campaign
+/// are often not on it. Nothing to ask when the campaign allows every channel or
+/// the page already has an allowed one; else the first
+/// `MAX_ALLOWED_CHANNEL_LOOKUPS` allowed logins.
+pub fn allowed_logins_to_look_up(
+    channels: &[ChannelInfo],
+    allowed: &ChannelFilters,
+) -> Vec<String> {
+    if has_allowed_channel(channels, allowed) {
+        return vec![];
+    }
+    let mut logins: Vec<String> = Vec::new();
+    for login in allowed.logins.iter().map(|l| l.trim().to_lowercase()) {
+        if !login.is_empty() && !logins.contains(&login) {
+            logins.push(login);
+        }
+        if logins.len() == MAX_ALLOWED_CHANNEL_LOOKUPS {
+            break;
+        }
+    }
+    logins
+}
+
+/// Parses one `VideoPlayerStreamInfoOverlayChannel` answer: the channel, when it
+/// is live with `game_name`. Offline channels and other games give `None`.
+pub fn parse_stream_info(entry: &Value, game_name: &str) -> Option<ChannelInfo> {
+    let user = at(entry, &["data", "user"])?;
+    let stream = at(user, &["stream"]).filter(|s| s.is_object())?;
+    let wanted = game_name.trim().to_lowercase();
+    let same_game = ["displayName", "name"].iter().any(|k| {
+        str_at(user, &["broadcastSettings", "game", k])
+            .is_some_and(|g| !wanted.is_empty() && g.trim().to_lowercase() == wanted)
+    });
+    let id = str_at(user, &["id"]).filter(|s| !s.is_empty())?;
+    let login = str_at(user, &["login"]).filter(|s| !s.is_empty())?;
+    same_game.then(|| ChannelInfo {
+        id: id.to_string(),
+        stream_id: str_at(stream, &["id"]).map(str::to_string),
+        display_name: str_at(user, &["displayName"]).unwrap_or(login).to_string(),
+        login: login.to_string(),
+        title: str_at(user, &["broadcastSettings", "title"])
+            .unwrap_or("")
+            .to_string(),
+        viewers: js_number(stream.get("viewersCount")).unwrap_or(0.0) as i64,
+        language: Some(String::new()),
+        thumbnail: None,
+        game: game_name.to_string(),
+    })
+}
+
+/// `list` plus the channels of `extra` that are not in it yet (by id).
+pub fn merge_channels(mut list: Vec<ChannelInfo>, extra: Vec<ChannelInfo>) -> Vec<ChannelInfo> {
+    for c in extra {
+        if !list.iter().any(|x| x.id == c.id) {
+            list.push(c);
+        }
+    }
+    list
 }
 
 /// Claim answers that count as success.
@@ -539,7 +616,31 @@ impl TwitchService {
             .map(str::to_string))
     }
 
-    pub async fn channels_for_game(&self, game_name: &str) -> TwitchResult<Vec<ChannelInfo>> {
+    /// The live drops channels of a game: the 20 biggest streams of its directory
+    /// and, for a campaign restricted to `allowed` channels that are not among
+    /// them, the allowed channels that are live with the game.
+    pub async fn channels_for_game(
+        &self,
+        game_name: &str,
+        allowed: &ChannelFilters,
+    ) -> TwitchResult<Vec<ChannelInfo>> {
+        let channels = self.directory_channels(game_name).await?;
+        let logins = allowed_logins_to_look_up(&channels, allowed);
+        if logins.is_empty() {
+            return Ok(channels);
+        }
+        match self.live_allowed_channels(game_name, &logins).await {
+            Ok(extra) => Ok(merge_channels(channels, extra)),
+            Err(err) if err.is_auth() => Err(err),
+            // The directory list is still good: better that than no list at all.
+            Err(err) => {
+                eprintln!("[channels] allowed channel lookup failed for {game_name}: {err}");
+                Ok(channels)
+            }
+        }
+    }
+
+    async fn directory_channels(&self, game_name: &str) -> TwitchResult<Vec<ChannelInfo>> {
         let slug = self
             .resolve_game_slug(game_name)
             .await?
@@ -597,18 +698,62 @@ impl TwitchService {
                 ))
             }
         };
-        let channels = parse_directory_channels(&res, game_name);
-        // Extra eligibility check: keep only channels that really have drop campaigns.
+        Ok(self
+            .keep_drop_channels(parse_directory_channels(&res, game_name))
+            .await)
+    }
+
+    /// Extra eligibility check: keep only channels that really have drop campaigns.
+    /// When the check fails or finds none, the list stays as it is.
+    async fn keep_drop_channels(&self, channels: Vec<ChannelInfo>) -> Vec<ChannelInfo> {
         let ids: Vec<String> = channels.iter().map(|c| c.id.clone()).collect();
-        if let Ok(eligible) = self.channels_with_available_drops(&ids).await {
-            if !eligible.is_empty() {
-                return Ok(channels
-                    .into_iter()
-                    .filter(|c| eligible.contains(&c.id))
-                    .collect());
-            }
+        match self.channels_with_available_drops(&ids).await {
+            Ok(eligible) if !eligible.is_empty() => channels
+                .into_iter()
+                .filter(|c| eligible.contains(&c.id))
+                .collect(),
+            _ => channels,
         }
-        Ok(channels)
+    }
+
+    /// Asks for each login's stream and keeps the channels that are live with the game.
+    async fn live_allowed_channels(
+        &self,
+        game_name: &str,
+        logins: &[String],
+    ) -> TwitchResult<Vec<ChannelInfo>> {
+        let mut live = Vec::new();
+        for chunk in logins.chunks(CHUNK) {
+            let payload: Vec<Value> = chunk
+                .iter()
+                .map(|login| {
+                    utils::persisted_query(
+                        "VideoPlayerStreamInfoOverlayChannel",
+                        STREAM_INFO_HASH,
+                        json!({ "channel": login }),
+                    )
+                })
+                .collect();
+            let res = self
+                .gql_batch(
+                    &Value::Array(payload),
+                    "VideoPlayerStreamInfoOverlayChannel",
+                )
+                .await?;
+            let entries: Vec<&Value> = match &res {
+                Value::Array(a) => a.iter().collect(),
+                other => vec![other],
+            };
+            let found = entries
+                .into_iter()
+                .filter_map(|e| parse_stream_info(e, game_name))
+                .collect();
+            live = merge_channels(live, found);
+        }
+        if live.is_empty() {
+            return Ok(live);
+        }
+        Ok(self.keep_drop_channels(live).await)
     }
 
     async fn channels_with_available_drops(&self, ids: &[String]) -> TwitchResult<HashSet<String>> {
@@ -967,6 +1112,85 @@ mod tests {
         let v = serde_json::to_value(&ch[0]).unwrap();
         assert_eq!(v["displayName"], "A");
         assert_eq!(v["streamId"], "s1");
+    }
+
+    fn live(id: &str, login: &str) -> ChannelInfo {
+        ChannelInfo {
+            id: id.into(),
+            login: login.into(),
+            ..Default::default()
+        }
+    }
+
+    fn filters(ids: &[&str], logins: &[&str]) -> ChannelFilters {
+        ChannelFilters {
+            ids: ids.iter().map(|s| s.to_string()).collect(),
+            logins: logins.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn allowed_channels_are_asked_for_only_when_the_directory_has_none() {
+        let top = vec![live("1", "big"), live("2", "bigger")];
+        // Unrestricted campaign: no extra request.
+        assert!(allowed_logins_to_look_up(&top, &ChannelFilters::default()).is_empty());
+        // An allowed channel is on the page already (by id or by login).
+        assert!(allowed_logins_to_look_up(&top, &filters(&["2"], &["small"])).is_empty());
+        assert!(allowed_logins_to_look_up(&top, &filters(&[], &["small", " BIG "])).is_empty());
+        // None of them is: ask for the allowed logins, each once.
+        assert_eq!(
+            allowed_logins_to_look_up(&top, &filters(&["9"], &["Small", "small ", "", "tiny"])),
+            ["small", "tiny"]
+        );
+        // Ids alone cannot be asked for.
+        assert!(allowed_logins_to_look_up(&top, &filters(&["9"], &[])).is_empty());
+        let many: Vec<String> = (0..250).map(|n| format!("c{n}")).collect();
+        let many: Vec<&str> = many.iter().map(String::as_str).collect();
+        let asked = allowed_logins_to_look_up(&[], &filters(&[], &many));
+        assert_eq!(asked.len(), MAX_ALLOWED_CHANNEL_LOOKUPS);
+        assert_eq!(asked[0], "c0");
+    }
+
+    #[test]
+    fn stream_info_gives_only_channels_live_with_the_game() {
+        let user = |stream: Value, game: Value| {
+            json!({"data": {"user": {"id": "7", "login": "small", "displayName": "Small",
+                "broadcastSettings": {"title": "Hi", "game": game}, "stream": stream}}})
+        };
+        let on_air = json!({"id": "s7", "viewersCount": 12});
+        let rust = json!({"id": "g", "name": "rust", "displayName": "Rust"});
+        let c = parse_stream_info(&user(on_air.clone(), rust.clone()), "Rust").expect("live");
+        assert_eq!((c.id.as_str(), c.login.as_str()), ("7", "small"));
+        assert_eq!(c.stream_id.as_deref(), Some("s7"));
+        assert_eq!(
+            (c.viewers, c.title.as_str(), c.game.as_str()),
+            (12, "Hi", "Rust")
+        );
+        assert_eq!(c.display_name, "Small");
+        // Offline, another game, no game, an unknown login.
+        assert_eq!(parse_stream_info(&user(Value::Null, rust), "Rust"), None);
+        let dota = json!({"id": "d", "name": "Dota 2", "displayName": "Dota 2"});
+        assert_eq!(parse_stream_info(&user(on_air.clone(), dota), "Rust"), None);
+        assert_eq!(parse_stream_info(&user(on_air, Value::Null), "Rust"), None);
+        assert_eq!(
+            parse_stream_info(&json!({"data": {"user": null}}), "Rust"),
+            None
+        );
+    }
+
+    #[test]
+    fn merged_channels_keep_the_list_and_add_new_ones_once() {
+        let merged = merge_channels(
+            vec![live("1", "big"), live("2", "bigger")],
+            vec![live("2", "bigger"), live("7", "small"), live("7", "small")],
+        );
+        let ids: Vec<&str> = merged.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["1", "2", "7"]);
+        assert!(has_allowed_channel(&merged, &filters(&[], &["small"])));
+        assert!(!has_allowed_channel(
+            &merged[..2],
+            &filters(&["7"], &["small"])
+        ));
     }
 
     #[test]

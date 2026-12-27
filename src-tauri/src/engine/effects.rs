@@ -13,7 +13,8 @@ use serde_json::{json, Value};
 use super::channels::{
     allowlist_key, build_channel_diff, compute_auto_switch, is_fresh_cache,
     is_manual_priority_override_active, pick_auto_select_channel, prioritize_channels_by_allowlist,
-    should_auto_select_channel, AutoSwitch, SwitchReason, MANUAL_PRIORITY_OVERRIDE_MS,
+    should_auto_select_channel, AutoSwitch, ChannelAllowlist, SwitchReason,
+    MANUAL_PRIORITY_OVERRIDE_MS,
 };
 use super::policy::{
     is_game_in_cooldown, rotate_to_next_priority_target, upsert_cooldown, GameCooldownMap,
@@ -58,6 +59,9 @@ pub enum Io {
         game: String,
         request_id: u64,
         force: bool,
+        /// The channels the target's drops are restricted to: the fetch also asks
+        /// for those, as the game's directory only lists its biggest streams.
+        allowlist: Option<ChannelAllowlist>,
     },
     ClearTracker,
     WatchPing {
@@ -303,6 +307,8 @@ fn priority_effects(
         allow_upcoming: s.settings.allow_unlinked_games,
         allow_strict_preemption_while_watching: s.settings.obey_priority && d.priority_list_changed,
         allow_priority_list_preemption: d.priority_list_changed,
+        priority_games: &s.settings.priority_games,
+        at_drop_boundary: d.at_drop_boundary,
     });
     if next != active_target {
         s.active_target_game = next;
@@ -343,8 +349,16 @@ pub fn should_track_channels(
 }
 
 /// `fetchChannels`: queues a fetch unless one is in flight, the cache is fresh, or
-/// the last fetch failed and its retry pause is not over.
-pub fn fetch_channels(s: &mut EngineState, game: &str, force: bool, now: i64, out: &mut Settled) {
+/// the last fetch failed and its retry pause is not over. `allowlist` is the
+/// target's channel restriction (`Derived::channel_allowlist`).
+pub fn fetch_channels(
+    s: &mut EngineState,
+    game: &str,
+    allowlist: Option<&ChannelAllowlist>,
+    force: bool,
+    now: i64,
+    out: &mut Settled,
+) {
     if !s.is_linked() || game.is_empty() || s.channels.in_flight.iter().any(|g| g == game) {
         return;
     }
@@ -376,6 +390,7 @@ pub fn fetch_channels(s: &mut EngineState, game: &str, force: bool, now: i64, ou
         game: game.to_string(),
         request_id: c.request_seq,
         force,
+        allowlist: allowlist.cloned(),
     });
 }
 
@@ -448,12 +463,12 @@ fn channel_effects(
         );
         s.channels.allowlist_key = key;
         if track && !target.is_empty() && s.is_linked() {
-            fetch_channels(s, &target, true, now, out);
+            fetch_channels(s, &target, allowlist, true, now, out);
         }
     }
     // Fetch when needed (respects the cache; the runtime wakes at cache expiry).
     if track && !target.is_empty() {
-        fetch_channels(s, &target, false, now, out);
+        fetch_channels(s, &target, allowlist, false, now, out);
     }
 }
 
@@ -540,11 +555,22 @@ fn claim_probe(
     if elapsed - remaining_base < CLAIM_PROBE_OVERDUE_MINUTES {
         return;
     }
-    if s.inventory_fetch_in_flight || now - s.claim_probe_last_at < CLAIM_PROBE_INTERVAL_MS {
+    if s.inventory_fetch_in_flight
+        || inventory_backing_off(s)
+        || now - s.claim_probe_last_at < CLAIM_PROBE_INTERVAL_MS
+    {
         return;
     }
     s.claim_probe_last_at = now;
     request_inventory_fetch(s, out);
+}
+
+/// After a failed inventory fetch the engine's own probes (claim probe, stall
+/// confirmation, PubSub reconcile) wait for the retry that `inventory_fetched`
+/// schedules with a growing pause. They would only repeat the same heavy request
+/// set while Twitch fails or limits the rate. A refresh the user asks for still runs.
+pub fn inventory_backing_off(s: &EngineState) -> bool {
+    s.inventory_failures > 0
 }
 
 /// `fetchInventory`: one fetch at a time, a request during a fetch is queued.
@@ -588,6 +614,7 @@ fn stall_effects(
         }
     }
 
+    let allowlist = d.channel_allowlist.as_ref();
     // The stall decisions read the cooldowns as rendered this round.
     let cooldowns = s.cooldowns.clone();
     let allow_unlinked = s.settings.allow_unlinked_games;
@@ -608,7 +635,7 @@ fn stall_effects(
             });
             if !give_up.is_empty() {
                 s.no_farmable = None;
-                run_stall_actions(s, give_up, now, out);
+                run_stall_actions(s, give_up, allowlist, now, out);
                 return;
             }
             let decision = decide_idle_no_farmable(&IdleNoFarmableInput {
@@ -676,10 +703,17 @@ fn stall_effects(
             decision.actions
         }
     };
-    run_stall_actions(s, actions, now, out);
+    run_stall_actions(s, actions, allowlist, now, out);
 }
 
-fn run_stall_actions(s: &mut EngineState, actions: Vec<StallAction>, now: i64, out: &mut Settled) {
+/// `allowlist`: the target's channel restriction, for a channel refresh.
+fn run_stall_actions(
+    s: &mut EngineState,
+    actions: Vec<StallAction>,
+    allowlist: Option<&ChannelAllowlist>,
+    now: i64,
+    out: &mut Settled,
+) {
     for action in actions {
         match action {
             StallAction::Log { message, data } => out.log(message, data),
@@ -717,10 +751,12 @@ fn run_stall_actions(s: &mut EngineState, actions: Vec<StallAction>, now: i64, o
                     },
                 );
             }
-            StallAction::RefreshChannels(game) => fetch_channels(s, &game, true, now, out),
+            StallAction::RefreshChannels(game) => {
+                fetch_channels(s, &game, allowlist, true, now, out)
+            }
             // The claim probe may have asked in this very round.
             StallAction::RefreshInventory => {
-                if !s.inventory_fetch_in_flight {
+                if !s.inventory_fetch_in_flight && !inventory_backing_off(s) {
                     request_inventory_fetch(s, out)
                 }
             }
@@ -760,7 +796,7 @@ mod tests {
         let mut s = EngineState::new(EngineSettings::default());
         let switch = |s: &mut EngineState, c: &ChannelInfo, now: i64| {
             let action = StallAction::SwitchChannel(Box::new(c.clone()));
-            run_stall_actions(s, vec![action], now, &mut Settled::default());
+            run_stall_actions(s, vec![action], None, now, &mut Settled::default());
         };
         // Not watching before: a start, not a switch.
         switch(&mut s, &channel("a", "G"), 1);
@@ -952,6 +988,111 @@ mod tests {
         assert!(is_game_in_cooldown(&s.cooldowns, "A", t));
         settle(&mut s, t);
         assert_eq!(s.watching.as_ref().map(|w| w.game.as_str()), Some("B"));
+    }
+
+    /// Ranked [A, B]: A is on a cooldown and the engine farms B. When A can be
+    /// farmed again it takes over, but only once the drop of B is done.
+    #[test]
+    fn a_higher_ranked_game_returns_after_the_current_drop() {
+        const MINUTE: i64 = 60_000;
+        let items = vec![item("a", "A", 10), item("b1", "B", 10), item("b2", "B", 0)];
+        let mut s = engine(items.clone(), &["A", "B"]);
+        set_cooldown(&mut s, "A", 10 * MINUTE, 0);
+        let step = |s: &mut EngineState, now: i64| {
+            let out = settle(s, now);
+            for io in &out.io {
+                if let Io::FetchChannels {
+                    game, request_id, ..
+                } = io
+                {
+                    let id = if game == "A" { "x" } else { "y" };
+                    apply_channels_for_test(s, game, *request_id, vec![channel(id, game)], now);
+                }
+            }
+            settle(s, now);
+        };
+        let watched = |s: &EngineState| s.watching.as_ref().map(|w| w.game.clone());
+        step(&mut s, 0);
+        assert_eq!(s.active_target_game, "B");
+        assert_eq!(watched(&s).as_deref(), Some("B"));
+
+        // The cooldown of A is over in the middle of the drop: B goes on.
+        step(&mut s, 11 * MINUTE);
+        assert!(!is_game_in_cooldown(&s.cooldowns, "A", 11 * MINUTE));
+        assert_eq!(s.active_target_game, "B");
+        assert_eq!(watched(&s).as_deref(), Some("B"));
+
+        // The drop of B is fully watched: A takes over, although B has more drops.
+        let mut done = items;
+        done[1].earned_minutes = 60.0;
+        s.inventory = InventoryState::Ready { items: done };
+        step(&mut s, 12 * MINUTE);
+        assert_eq!(s.active_target_game, "A");
+        step(&mut s, 12 * MINUTE + 1);
+        assert_eq!(watched(&s).as_deref(), Some("A"));
+        step(&mut s, 13 * MINUTE);
+        assert_eq!(s.active_target_game, "A");
+    }
+
+    /// A campaign restricted to channels that are not among the game's biggest
+    /// streams: the fetch is told which channels to ask for, and the allowed
+    /// channel it brings back is watched instead of the game being skipped.
+    #[test]
+    fn a_restricted_campaign_asks_for_its_channels_and_watches_the_allowed_one() {
+        let mut restricted = item("a", "A", 10);
+        restricted.allowed_channel_ids = Some(vec!["7".to_string()].into());
+        restricted.allowed_channel_logins = Some(vec!["small".to_string()].into());
+        let mut s = engine(vec![restricted, item("b", "B", 10)], &["A", "B"]);
+        let out = settle(&mut s, 0);
+        let asked = out.io.iter().find_map(|io| match io {
+            Io::FetchChannels {
+                game, allowlist, ..
+            } if game == "A" => allowlist.clone(),
+            _ => None,
+        });
+        let asked = asked.expect("the fetch knows the allowed channels");
+        assert_eq!(
+            (asked.ids, asked.logins),
+            (vec!["7".to_string()], vec!["small".to_string()])
+        );
+
+        // The directory's big streams plus the allowed channel the lookup found.
+        let mut small = channel("7", "A");
+        small.login = "small".into();
+        small.viewers = 3;
+        let list = vec![channel("big", "A"), channel("bigger", "A"), small];
+        let mut applied = Settled::default();
+        for io in &out.io {
+            if let Io::FetchChannels {
+                game, request_id, ..
+            } = io
+            {
+                let result = Ok(list.clone());
+                crate::engine::inputs::channels_fetched(
+                    &mut s,
+                    game,
+                    *request_id,
+                    result,
+                    0,
+                    &mut applied,
+                );
+            }
+        }
+        assert_eq!(
+            s.channels.channels[0].id, "7",
+            "the allowed channel comes first"
+        );
+        settle(&mut s, 0);
+        assert_eq!(s.watching.as_ref().map(|w| w.id.as_str()), Some("7"));
+        assert_eq!(s.active_target_game, "A");
+        assert!(!is_game_in_cooldown(&s.cooldowns, "A", 0));
+
+        // An unrestricted target sends no list of channels to ask for.
+        let mut s = engine(vec![item("b", "B", 10)], &[]);
+        let out = settle(&mut s, 0);
+        assert!(out.io.iter().any(
+            |io| matches!(io, Io::FetchChannels { game, allowlist: None, .. } if game == "B")
+        ));
     }
 
     #[test]

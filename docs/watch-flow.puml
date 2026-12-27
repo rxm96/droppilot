@@ -14,10 +14,11 @@ participant "twitch/" as Twitch
 == Target + Priority ==
 App -> Prio: compute_next_active_target_game(...)
 note right of Prio
-Strict priority guard:
-if current target is actively watched
-and still actionable, do not preempt
-immediately.
+A watched, still actionable target is
+not preempted in the middle of a drop.
+A game the user ranked higher takes
+over when nothing is watched and when
+the watched drop is done.
 end note
 note left of Prio
 Games on a cooldown or under a
@@ -31,8 +32,14 @@ App -> Drops: compute_target_drops(...)
 Drops --> App: activeDropInfo + canWatchTarget
 
 == Channels ==
-App -> Channels: fetch_channels(target_game)
+App -> Channels: fetch_channels(target_game, allowlist)
 Channels -> Twitch: tracker channels request
+note right of Twitch
+The game's 20 biggest drops streams.
+For a restricted campaign with none of
+its channels among them: also the
+allowed channels, asked for by login.
+end note
 Twitch --> Channels: channel list
 Channels --> App: prioritized channels + auto-switch decision
 App -> Channels: set_watching_from_channel(...)

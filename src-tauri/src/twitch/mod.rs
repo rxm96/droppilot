@@ -59,7 +59,10 @@ async fn live_probe() {
         return;
     };
     let tracker = tracker::ChannelTracker::new(service.clone(), tracker::TrackerOptions::default());
-    let channels = tracker.channels_for_game(&game).await.expect("channels");
+    let channels = tracker
+        .channels_for_game(&game, &utils::ChannelFilters::default())
+        .await
+        .expect("channels");
     println!("channels for {game}: {}", channels.len());
     if let Some(ch) = channels.first() {
         println!(
