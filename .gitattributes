@@ -20,3 +20,11 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+
+# GitHub's language bar counts code only. Texts, sample data and tests are
+# left out of it (https://github.com/github-linguist/linguist/blob/main/docs/overrides.md).
+src/renderer/shared/i18n.tsx -linguist-detectable
+src/renderer/shared/demoData.ts -linguist-detectable
+*.test.ts -linguist-detectable
+*.test.tsx -linguist-detectable
+*.test.mjs -linguist-detectable
