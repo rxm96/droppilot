@@ -246,6 +246,7 @@ export function useAppModel() {
   });
   const watchEngineSnapshot = useWatchEngineSnapshot({
     watchEngineState,
+    suppressionHoldUntil: snap.suppressionHoldUntil,
     stalledGameCooldownUntil,
     isInCooldown: isGameInStallCooldown,
     channelAllowlist,

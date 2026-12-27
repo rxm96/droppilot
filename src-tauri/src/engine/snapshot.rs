@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 
 use super::state::{Derived, EngineState};
 use super::target::TargetDrops;
+use super::watch_engine::hold_expires_at;
 use crate::twitch::utils::InventoryStatus;
 
 /// The target's drops as the overview shows them. The active drop goes out
@@ -56,6 +57,7 @@ pub fn engine_snapshot(s: &EngineState, d: &Derived) -> Value {
         "watchingSince": s.watching_since.since,
         "autoSelectEnabled": s.auto_select_enabled,
         "watchEngine": s.suppression,
+        "suppressionHoldUntil": hold_expires_at(&s.suppression),
         "cooldowns": s.cooldowns,
         "manualPickChannelId": s.manual_pick_channel_id,
         "activeTargetGame": s.active_target_game,
@@ -89,6 +91,9 @@ mod tests {
     use crate::engine::inventory::InventoryState;
     use crate::engine::rules::test_support::raw_item;
     use crate::engine::state::{derive, AuthStatus, EngineSettings};
+    use crate::engine::watch_engine::{
+        reduce, WatchEngineEvent, MANUAL_STOP_SUPPRESSION_HOLD_MS, STALL_STOP_SUPPRESSION_HOLD_MS,
+    };
     use crate::engine::Watching;
 
     #[test]
@@ -103,6 +108,7 @@ mod tests {
             v["watchEngine"],
             json!({"suppressedTargetGame": "", "suppressionReason": null, "suppressedAt": null})
         );
+        assert_eq!(v["suppressionHoldUntil"], Value::Null);
         assert_eq!(v["channels"]["channels"], json!([]));
         assert_eq!(v["inventoryRefreshNextAt"], json!(0));
         assert_eq!(v["targetGame"], json!(""));
@@ -111,6 +117,35 @@ mod tests {
         assert_eq!(
             v["targetDrops"],
             json!({"totalDrops": 0, "claimedDrops": 0, "canWatchTarget": false, "activeDrop": null})
+        );
+    }
+
+    /// The overview counts down to the end of a hold. Only the engine knows how
+    /// long a hold is.
+    #[test]
+    fn a_suppression_goes_out_with_the_end_of_its_hold() {
+        let mut s = EngineState::new(EngineSettings::default());
+        let hold_until =
+            |s: &EngineState| engine_snapshot(s, &derive(s, 2_000))["suppressionHoldUntil"].clone();
+        let stop = |at| WatchEngineEvent::WatchStop {
+            active_target_game: "A".into(),
+            at,
+        };
+        s.suppression = reduce(&s.suppression, &stop(1_000));
+        assert_eq!(
+            hold_until(&s),
+            json!(1_000 + MANUAL_STOP_SUPPRESSION_HOLD_MS)
+        );
+        s.suppression = reduce(
+            &s.suppression,
+            &WatchEngineEvent::WatchStallStop {
+                active_target_game: "A".into(),
+                at: 1_000,
+            },
+        );
+        assert_eq!(
+            hold_until(&s),
+            json!(1_000 + STALL_STOP_SUPPRESSION_HOLD_MS)
         );
     }
 

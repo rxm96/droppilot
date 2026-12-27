@@ -60,6 +60,8 @@ export type EngineSnapshot = {
   watchingSince: number | null;
   autoSelectEnabled: boolean;
   watchEngine: WatchEngineState;
+  /** When the hold on the suppressed game ends; null while nothing is suppressed. */
+  suppressionHoldUntil: number | null;
   cooldowns: Record<string, number>;
   manualPickChannelId: string | null;
   activeTargetGame: string;
@@ -110,6 +112,7 @@ export const EMPTY_SNAPSHOT: EngineSnapshot = {
   watchingSince: null,
   autoSelectEnabled: true,
   watchEngine: { suppressedTargetGame: "", suppressionReason: null, suppressedAt: null },
+  suppressionHoldUntil: null,
   cooldowns: {},
   manualPickChannelId: null,
   activeTargetGame: "",
