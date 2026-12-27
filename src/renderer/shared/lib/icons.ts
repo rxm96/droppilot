@@ -4,16 +4,10 @@
 
 export {
   // Navigation
-  LayoutGrid,
-  LineChart,
-  Package,
   Play,
-  ListOrdered,
   Settings,
-  Bug,
 
   // Window chrome
-  Monitor,
   Minus,
   Square,
   Copy,
@@ -23,27 +17,15 @@ export {
   Check,
 
   // Status & feedback
-  Circle,
-  CircleDot,
   AlertTriangle,
-  Info,
 
   // Actions
   Pause,
   RotateCw,
-  Upload,
-  ArrowRight,
-  ArrowLeft,
   ExternalLink,
   Search,
-  Filter,
   Plus,
 
   // Domain
-  User,
-  Eye,
-  Clock,
-  Trophy,
-  Gift,
   GripVertical,
 } from "lucide-react";

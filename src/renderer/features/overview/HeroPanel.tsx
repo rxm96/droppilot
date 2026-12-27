@@ -1,4 +1,3 @@
-import * as React from "react";
 import { Button } from "@renderer/shared/components/ui/button";
 import { Skeleton } from "@renderer/shared/components/ui/skeleton";
 import { ExternalLink } from "@renderer/shared/lib/icons";
