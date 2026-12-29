@@ -28,6 +28,7 @@ export const translations: Translations = {
     "overview.hero.kicker.nothingToFarm": "○ nothing to farm",
     "overview.hero.kicker.starting": "○ starting",
     "overview.hero.kicker.hold": "○ on hold",
+    "overview.hero.kicker.dropsError": "○ drops unavailable",
     "overview.hold.cooldown":
       "No stream of {game} is earning drop minutes right now; DropPilot tries again in {time}.",
     "overview.hold.manualStop": "You stopped watching {game}; DropPilot picks it again in {time}.",
@@ -48,7 +49,8 @@ export const translations: Translations = {
     "overview.hero.sub.off": "Sign in with Twitch to start farming drops.",
     "overview.hero.sub.noDrop":
       "Watching {channel}, but none of your drops count here. The autopilot moves on by itself.",
-    "overview.hero.sub.noTarget": "No game has drops to farm right now.",
+    "overview.hero.sub.noTarget": "None of your games has a drop you can farm right now.",
+    "overview.hero.sub.dropsError": "DropPilot tries again in a few minutes.",
     "overview.hero.sub.nothingToFarm":
       "Nothing to farm for {game} right now. Its drops are done, blocked or not started yet.",
     "overview.hero.sub.noChannels":
@@ -61,9 +63,10 @@ export const translations: Translations = {
     "overview.hero.headline.recovering": "{drop} is not making progress",
     "overview.hero.headline.paused": "{drop} is paused",
     "overview.hero.minLeft": "{min} min left",
+    "overview.hero.timeLeft": "{time} left",
     "overview.hero.kicker.recovering": "● live · no progress",
     "overview.hero.sub.recovering":
-      "No minutes were counted for a while. DropPilot is checking other channels.",
+      "No minutes were counted for a while. DropPilot reconnects and tries other channels if that does not help.",
     "overview.hero.readyPaused": "continues when you resume",
     "overview.hero.readyUnknown": "no ready time yet",
     "overview.hero.progressAria": "{title} progress",
@@ -106,7 +109,7 @@ export const translations: Translations = {
     "overview.plan.header": "Plan · today",
     "overview.plan.doneBy": "all done by {time} at the earliest",
     "overview.plan.reorder": "reorder games",
-    "overview.plan.empty": "Nothing to plan. Add games with drops to your games list.",
+    "overview.plan.empty": "Nothing to plan right now.",
     "overview.plan.signedOut": "Sign in to see your plan here.",
     "overview.plan.col.ready": "ready",
     "overview.plan.col.drop": "drop",
@@ -245,10 +248,11 @@ export const translations: Translations = {
 
     "statusbar.engine.running": "engine: running",
     "statusbar.engine.paused": "engine: paused",
+    "statusbar.engine.hold": "engine: on hold",
     "statusbar.engine.idle": "engine: idle",
     "statusbar.engine.standby": "engine: standby",
     "statusbar.engine.starting": "engine: starting",
-    "statusbar.drops": "drops · {claimed}/{total}",
+    "statusbar.drops": "{game} · {claimed}/{total} drops",
     "statusbar.dropsLoading": "drops · –",
     "statusbar.sync": "last sync · {time}",
     "statusbar.syncWarn": "Twitch unreachable · last sync {time}",
@@ -765,6 +769,7 @@ export const translations: Translations = {
     "overview.hero.kicker.nothingToFarm": "○ nichts zu farmen",
     "overview.hero.kicker.starting": "○ startet",
     "overview.hero.kicker.hold": "○ zurückgestellt",
+    "overview.hero.kicker.dropsError": "○ Drops nicht verfügbar",
     "overview.hold.cooldown":
       "Bei {game} bringt gerade kein Stream Drop-Minuten; DropPilot versucht es in {time} erneut.",
     "overview.hold.manualStop": "Du hast {game} gestoppt; DropPilot nimmt es in {time} wieder auf.",
@@ -786,7 +791,8 @@ export const translations: Translations = {
     "overview.hero.sub.off": "Melde dich mit Twitch an, um Drops zu farmen.",
     "overview.hero.sub.noDrop":
       "Schaut {channel}, aber keiner deiner Drops zählt hier. Der Autopilot wechselt von selbst.",
-    "overview.hero.sub.noTarget": "Gerade hat kein Game Drops zum Farmen.",
+    "overview.hero.sub.noTarget": "Keins deiner Games hat gerade einen Drop zum Farmen.",
+    "overview.hero.sub.dropsError": "DropPilot versucht es in ein paar Minuten erneut.",
     "overview.hero.sub.nothingToFarm":
       "Für {game} gibt es gerade nichts zu farmen. Seine Drops sind fertig, blockiert oder noch nicht gestartet.",
     "overview.hero.sub.noChannels":
@@ -799,9 +805,10 @@ export const translations: Translations = {
     "overview.hero.headline.recovering": "{drop} kommt gerade nicht voran",
     "overview.hero.headline.paused": "{drop} ist pausiert",
     "overview.hero.minLeft": "noch {min} Min.",
+    "overview.hero.timeLeft": "noch {time}",
     "overview.hero.kicker.recovering": "● live · kein Fortschritt",
     "overview.hero.sub.recovering":
-      "Seit einer Weile wurden keine Minuten gezählt. DropPilot prüft andere Kanäle.",
+      "Seit einer Weile wurden keine Minuten gezählt. DropPilot verbindet neu und probiert sonst andere Kanäle.",
     "overview.hero.readyPaused": "läuft weiter, wenn du fortsetzt",
     "overview.hero.readyUnknown": "Fertig-Zeit noch offen",
     "overview.hero.progressAria": "Fortschritt: {title}",
@@ -847,7 +854,7 @@ export const translations: Translations = {
     "overview.plan.header": "Plan · heute",
     "overview.plan.doneBy": "frühestens fertig um {time}",
     "overview.plan.reorder": "Games sortieren",
-    "overview.plan.empty": "Nichts zu planen. Füge Games mit Drops zu deiner Liste hinzu.",
+    "overview.plan.empty": "Gerade nichts zu planen.",
     "overview.plan.signedOut": "Melde dich an, dann siehst du hier deinen Plan.",
     "overview.plan.col.ready": "fertig",
     "overview.plan.col.drop": "Drop",
@@ -987,10 +994,11 @@ export const translations: Translations = {
 
     "statusbar.engine.running": "Engine: läuft",
     "statusbar.engine.paused": "Engine: pausiert",
+    "statusbar.engine.hold": "Engine: wartet",
     "statusbar.engine.idle": "Engine: bereit",
     "statusbar.engine.standby": "Engine: Standby",
     "statusbar.engine.starting": "Engine: startet",
-    "statusbar.drops": "Drops · {claimed}/{total}",
+    "statusbar.drops": "{game} · {claimed}/{total} Drops",
     "statusbar.dropsLoading": "Drops · –",
     "statusbar.sync": "letzter Sync · {time}",
     "statusbar.syncWarn": "Twitch nicht erreichbar · letzter Sync {time}",

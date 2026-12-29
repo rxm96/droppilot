@@ -18,6 +18,20 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Fixed
 
+- Overview: while Twitch counts no minutes, the card no longer adds minutes by the clock or shows a
+  ready time. After 4 minutes without a counted minute it says that the drop is not making progress.
+- Overview: when the first drop check fails, the card says that the drops could not be loaded and
+  that DropPilot tries again, instead of "Nothing to farm right now".
+- Overview: with nothing to farm, the card says that none of your games has a drop to farm, and the
+  plan no longer asks you to add games.
+- Overview: while paused, the line under the card stays at "Paused by you" instead of changing to
+  "Ready to watch" after two minutes.
+- Overview: a long drop name no longer cuts the ready time out of the headline.
+- Overview: from one hour up, the time left reads as hours and minutes (1h 40m left).
+- Status bar: a break the autopilot takes by itself is called "on hold", not "paused". The drop
+  count names the game it is about and is hidden while no game is farmed.
+- Viewer counts and the daily average in Stats use the number format of the app language, not of
+  Windows.
 - The plan shows the return to a game you ranked higher at the right time: after the drop DropPilot is on, not after every drop of the lower game. The later times and "all done by" are right again, and the rule text in the Games view says the same.
 - Drop details name the real reason a drop is not farmed. A missing account link is no longer explained as "not in your games"; that sentence only shows with the rule "Wait".
 - Drop details no longer say a drop is claimed automatically when "Claim drops automatically" is off.

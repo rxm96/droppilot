@@ -49,7 +49,7 @@ export function ChannelPicker({
   onPick,
   onBackToAuto,
 }: ChannelPickerProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [query, setQuery] = React.useState("");
   const containerRef = React.useRef<HTMLDivElement>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
@@ -215,8 +215,10 @@ export function ChannelPicker({
                       {channel.displayName}
                     </span>
                     <span className="block font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
-                      {t("overview.hero.viewers", { count: channel.viewers.toLocaleString() })} ·{" "}
-                      {countsDrops ? t("overview.picker.dropsOn") : t("overview.picker.dropsOff")}
+                      {t("overview.hero.viewers", {
+                        count: channel.viewers.toLocaleString(language),
+                      })}{" "}
+                      · {countsDrops ? t("overview.picker.dropsOn") : t("overview.picker.dropsOff")}
                     </span>
                   </span>
                   {isCurrent && <DropStatusPill status="watching" />}

@@ -258,6 +258,12 @@ describe("formatHoursShort", () => {
     expect(formatHoursShort(125)).toBe("2.1h");
   });
 
+  it("writes the decimal in the app language", () => {
+    expect(formatHoursShort(216, "de")).toBe("3,6h");
+    expect(formatHoursShort(216, "en")).toBe("3.6h");
+    expect(formatHoursShort(60, "de")).toBe("1h");
+  });
+
   it("whole hours from ten hours", () => {
     expect(formatHoursShort(600)).toBe("10h");
     expect(formatHoursShort(20_816)).toBe("347h");
