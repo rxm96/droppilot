@@ -19,6 +19,7 @@ export type WhyVar =
 
 export type WhyKey =
   | "drops.details.why.watching"
+  | "drops.details.why.watchingManual"
   | "drops.details.why.farming"
   | "drops.details.why.afterSwitch"
   | "drops.details.why.endsFirst"
@@ -26,6 +27,7 @@ export type WhyKey =
   | "drops.details.why.notCredited"
   | "drops.details.why.later"
   | "drops.details.why.waitingClaim"
+  | "drops.details.why.waitingClaimManual"
   | "drops.details.why.claim"
   | "drops.details.why.needsLink"
   | "drops.details.why.blocked"
@@ -62,7 +64,17 @@ export type DropAction =
 
 export type DropDetails = { why: WhyPart[]; facts: DropFacts; actions: DropAction[] };
 
-export type DropDetailsContext = {
+/** The settings the "why" sentence depends on. */
+export type DropRules = {
+  /** The rule "Wait": only the user's games are farmed. */
+  obeyPriority: boolean;
+  /** Drops of unlinked accounts may be started. */
+  allowUnlinkedGames: boolean;
+  /** DropPilot claims finished drops; off means the user claims. */
+  autoClaim: boolean;
+};
+
+export type DropDetailsContext = DropRules & {
   campaigns: CampaignSummary[];
   /** The user's ranked games (resolvePriorityGameNames). */
   rankedGames: string[];
@@ -97,23 +109,27 @@ const accountNotLinked = (row: DropsRow): boolean =>
 
 function whyParts(
   row: DropsRow,
-  ctx: {
-    game: string;
-    ranked: boolean;
-    farmingGame: string | null;
-    startsAt: number | null;
-    now: number;
-  },
+  ctx: DropDetailsContext & { game: string; ranked: boolean; startsAt: number | null },
 ): WhyPart[] {
   const { note } = row;
   const { game } = ctx;
-  if (note?.kind === "waiting-claim") return [{ key: "drops.details.why.waitingClaim" }];
+  if (note?.kind === "waiting-claim") {
+    return [
+      {
+        key: ctx.autoClaim
+          ? "drops.details.why.waitingClaim"
+          : "drops.details.why.waitingClaimManual",
+      },
+    ];
+  }
   switch (row.status) {
     case "watching":
       return note?.kind === "on-channel" && row.ready
         ? [
             {
-              key: "drops.details.why.watching",
+              key: ctx.autoClaim
+                ? "drops.details.why.watching"
+                : "drops.details.why.watchingManual",
               vars: { channel: note.channel, clock: clockText(row.ready) },
             },
           ]
@@ -150,11 +166,15 @@ function whyParts(
       const parts: WhyPart[] = [];
       if (note?.kind === "no-watch") parts.push({ key: "drops.details.why.noWatch" });
       else {
-        parts.push(
-          ctx.ranked
-            ? { key: "drops.details.why.notFarmed" }
-            : { key: "drops.details.why.notRanked", vars: { game } },
-        );
+        // Games outside the list are farmed, too, unless the rule is "Wait".
+        // Without that rule a missing account link is what keeps a drop out.
+        if (!ctx.ranked && ctx.obeyPriority) {
+          parts.push({ key: "drops.details.why.notRanked", vars: { game } });
+        } else if (accountNotLinked(row) && !ctx.allowUnlinkedGames) {
+          parts.push({ key: "drops.details.why.needsLink", vars: { game } });
+        } else {
+          parts.push({ key: "drops.details.why.notFarmed" });
+        }
         if (row.watched > 0) parts.push({ key: "drops.details.why.watchedSelf" });
       }
       if (ctx.startsAt !== null && ctx.startsAt > ctx.now) {
@@ -219,7 +239,7 @@ export function buildDropDetails(row: DropsRow, ctx: DropDetailsContext): DropDe
   if (campaignId) actions.push({ kind: "campaign", url: campaignUrl(campaignId) });
 
   return {
-    why: whyParts(row, { game, ranked, farmingGame: ctx.farmingGame, startsAt, now: ctx.now }),
+    why: whyParts(row, { ...ctx, game, ranked, startsAt }),
     facts: {
       watched: {
         watched: row.watched,

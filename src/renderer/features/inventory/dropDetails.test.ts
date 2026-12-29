@@ -54,6 +54,9 @@ const ctx = (over: Partial<DropDetailsContext> = {}): DropDetailsContext => ({
   campaigns: [campaign],
   rankedGames: ["Valorant"],
   farmingGame: "Valorant",
+  obeyPriority: false,
+  allowUnlinkedGames: false,
+  autoClaim: true,
   now,
   ...over,
 });
@@ -176,17 +179,61 @@ describe("buildDropDetails: why", () => {
     ]);
   });
 
-  it("not-farmed: not ranked names the game, ranked says not farmed right now", () => {
+  it("not-farmed: blames the games list only when the rule is 'Wait'", () => {
     const notFarmed = { status: "not-farmed" as const, bucket: "not-farmed" as const, watched: 0 };
-    expect(buildDropDetails(row(notFarmed, { game: "Counter-Strike 2" }), ctx()).why).toEqual([
+    const unlisted = row(notFarmed, { game: "Counter-Strike 2" });
+    expect(buildDropDetails(unlisted, ctx({ obeyPriority: true })).why).toEqual([
       { key: "drops.details.why.notRanked", vars: { game: "Counter-Strike 2" } },
     ]);
-    expect(keys(row(notFarmed))).toEqual(["drops.details.why.notFarmed"]);
+    // Other games are farmed meanwhile: the list is not the reason.
+    expect(keys(unlisted)).toEqual(["drops.details.why.notFarmed"]);
+    expect(keys(row(notFarmed), ctx({ obeyPriority: true }))).toEqual([
+      "drops.details.why.notFarmed",
+    ]);
+  });
+
+  it("not-farmed: an unlinked account is the reason, in the list or not", () => {
+    const notFarmed = { status: "not-farmed" as const, bucket: "not-farmed" as const, watched: 0 };
+    const unlinked = row(notFarmed, { game: "Rust", linked: false });
+    expect(buildDropDetails(unlinked, ctx()).why).toEqual([
+      { key: "drops.details.why.needsLink", vars: { game: "Rust" } },
+    ]);
+    const hinted = row(notFarmed, { blockingReasonHints: ["account_not_linked"] });
+    expect(keys(hinted)).toEqual(["drops.details.why.needsLink"]);
+    // Unlinked drops are allowed: the link does not keep it out.
+    expect(keys(unlinked, ctx({ allowUnlinkedGames: true }))).toEqual([
+      "drops.details.why.notFarmed",
+    ]);
+    // With the rule "Wait" an unlisted game is not farmed, linked or not.
+    expect(keys(unlinked, ctx({ obeyPriority: true }))).toEqual(["drops.details.why.notRanked"]);
   });
 
   it("not-farmed with watched minutes appends the self-watching sentence", () => {
     const r = row({ status: "not-farmed", bucket: "not-farmed", watched: 45 }, { game: "CS2" });
-    expect(keys(r)).toEqual(["drops.details.why.notRanked", "drops.details.why.watchedSelf"]);
+    expect(keys(r, ctx({ obeyPriority: true }))).toEqual([
+      "drops.details.why.notRanked",
+      "drops.details.why.watchedSelf",
+    ]);
+  });
+
+  it("says who claims: DropPilot with auto-claim, the user without", () => {
+    const manual = ctx({ autoClaim: false });
+    const watching = row({
+      status: "watching",
+      note: { kind: "on-channel", channel: "agentzero" },
+      ready: { clock: "14:34", dayOffset: 0 },
+      readyAt: at(14, 34),
+    });
+    expect(keys(watching)).toEqual(["drops.details.why.watching"]);
+    expect(buildDropDetails(watching, manual).why).toEqual([
+      {
+        key: "drops.details.why.watchingManual",
+        vars: { channel: "agentzero", clock: "14:34" },
+      },
+    ]);
+    const watched = row({ status: "queued", note: { kind: "waiting-claim" }, watched: 60 });
+    expect(keys(watched)).toEqual(["drops.details.why.waitingClaim"]);
+    expect(keys(watched, manual)).toEqual(["drops.details.why.waitingClaimManual"]);
   });
 
   it("not-farmed no-watch drops are not earned by watching", () => {

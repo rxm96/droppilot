@@ -334,6 +334,36 @@ describe("buildDropsView", () => {
     expect(noEnd.note).toEqual({ kind: "after-switch", at: { clock: "16:34", dayOffset: 0 } });
   });
 
+  it("notes the switch only on drops that wait for it", () => {
+    // Valorant is left for Apex after v1 and comes back for v2.
+    const split: FarmPlan = {
+      rows: [
+        planRow({ dropId: "v1", status: "watching", readyAt: at(14, 34) }),
+        { kind: "switch", game: "Apex Legends", at: at(14, 34) },
+        planRow({ dropId: "a1", game: "Apex Legends", status: "next", readyAt: at(15, 4) }),
+        { kind: "switch", game: "Valorant", at: at(15, 4) },
+        planRow({ dropId: "v2", readyAt: at(16, 34) }),
+      ],
+      doneAt: at(16, 34),
+    };
+    const far = iso(at(12, 0, 9));
+    const view = buildDropsView({
+      ...base,
+      plan: split,
+      watchingChannel: null,
+      items: [
+        item({ id: "v1", status: "progress", earnedMinutes: 40, endsAt: far }),
+        item({ id: "v2", endsAt: far }),
+        item({ id: "a1", game: "Apex Legends", endsAt: far }),
+      ],
+    });
+    const note = (id: string) =>
+      view.groups.flatMap((g) => g.rows).find((r) => r.id === id)?.note ?? null;
+    expect(note("v1")).toBeNull();
+    expect(note("a1")).toEqual({ kind: "after-switch", at: { clock: "14:34", dayOffset: 0 } });
+    expect(note("v2")).toEqual({ kind: "after-switch", at: { clock: "15:04", dayOffset: 0 } });
+  });
+
   it("marks groups that need a link with the campaign's link url", () => {
     const rust = buildDropsView(base).groups[2];
     expect(rust).toMatchObject({ needsLink: true, linkUrl: "https://link/rust", rank: 3 });

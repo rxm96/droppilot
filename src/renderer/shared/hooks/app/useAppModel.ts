@@ -544,6 +544,9 @@ export function useAppModel() {
     rankedGames,
     activeDrop: planActiveDrop,
     watchingChannel: watching?.name ?? null,
+    obeyPriority,
+    allowUnlinkedGames,
+    autoClaim,
     onAddPriorityGame: actions.addGameByName,
     onOpenAccountLink: openAccountLink,
   };
