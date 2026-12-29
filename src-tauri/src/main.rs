@@ -106,12 +106,9 @@ fn log_panics(data_dir: &std::path::Path) {
 }
 
 /// The tray icon. Its labels follow the language set at startup.
-fn build_tray(app: &tauri::App, german: bool) -> tauri::Result<()> {
-    let (open_label, quit_label) = if german {
-        ("Öffnen", "Beenden")
-    } else {
-        ("Open", "Quit")
-    };
+fn build_tray(app: &tauri::App, language: &str) -> tauri::Result<()> {
+    let open_label = app::texts::get(language, "tray.open");
+    let quit_label = app::texts::get(language, "tray.quit");
     let open = MenuItem::with_id(app, "open", open_label, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", quit_label, true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
@@ -182,7 +179,7 @@ fn main() {
             app::power::set_efficient(true);
             let settings = state.settings.load().unwrap_or_default();
             app.manage(state);
-            build_tray(app, app::alerts::is_german(&settings))?;
+            build_tray(app, app::texts::language(&settings))?;
             app::updates::start(app.handle());
             // Re-point "start with Windows" at this exe (it also takes over the
             // Electron app's entry after the bridge update).

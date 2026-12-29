@@ -114,7 +114,7 @@ Coming from version 4? It's a normal update: your login, settings and stats move
 
 - **Stats.** Drops claimed, hours watched for you, streaks and a calendar of your activity.
 - **Light and dark theme.** Pick your own accent color and font pair.
-- **English and German.**
+- **Nine languages.** English, German, Spanish, French, Italian, Polish, Portuguese (Brazil), Russian and Turkish.
 - **Updates.** Automatic updates, with a stable and a preview channel.
 
 <p align="center"><img src="docs/screenshots/settings.png" width="80%" alt="Settings on one page, in plain language" /></p>

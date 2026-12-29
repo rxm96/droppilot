@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
-use super::{now_ms, webhook, AppState};
+use super::{now_ms, texts, webhook, AppState};
 use crate::engine::alerts::Alert;
 use crate::twitch::errors::codes;
 
@@ -129,86 +129,59 @@ pub fn session_expired() -> Alert {
     }
 }
 
-/// `language` setting; the schema default is German.
-pub fn is_german(settings: &Value) -> bool {
-    settings["language"].as_str() != Some("en")
-}
-
-/// Same texts as `alerts.*`, `error.*` and `overview.needsYou.session.*` in `i18n.tsx`.
-fn text(alert: &Alert, de: bool) -> (&'static str, String) {
-    let pick = |german: &'static str, english: &'static str| if de { german } else { english };
+/// The alert in the app's language. The texts are the UI's (`texts.rs`).
+fn text(alert: &Alert, language: &str) -> (&'static str, String) {
+    let t = |key| texts::get(language, key);
     match alert {
         Alert::WatchError {
             code: Some(SESSION_EXPIRED),
             ..
         } => (
-            pick(
-                "Deine Twitch-Sitzung ist abgelaufen",
-                "Your Twitch session expired",
-            ),
-            pick(
-                "Bis du dich neu anmeldest, wird nichts gefarmt.",
-                "Nothing is farmed until you sign in again.",
-            )
-            .to_string(),
+            t("overview.needsYou.session.title"),
+            t("overview.needsYou.session.body").to_string(),
         ),
-        Alert::DropClaimed { title, game } => (
-            pick("Drop eingelöst", "Drop claimed"),
-            format!("{title} ({game})"),
-        ),
+        Alert::DropClaimed { title, game } => {
+            (t("alerts.title.dropClaimed"), format!("{title} ({game})"))
+        }
         Alert::DropEndingSoon {
             title,
             remaining_minutes,
             ..
-        } => (
-            pick("Drop fast fertig", "Drop almost done"),
-            format!(
-                "{title} in {} {}",
-                remaining_minutes.round().max(1.0),
-                pick("Min", "min")
-            ),
-        ),
-        Alert::WatchError { code, message } => {
-            let known = match *code {
-                Some(codes::WATCH_OFFLINE) => pick("Stream ist offline", "Stream is offline"),
-                Some(codes::WATCH_MISSING_LOGIN) => {
-                    pick("Streamer-Login fehlt", "Missing streamer login")
-                }
-                Some(codes::WATCH_MISSING_IDS) => {
-                    pick("Stream-IDs fehlen", "Missing stream identifiers")
-                }
-                Some(codes::WATCH_PING_FAILED) => {
-                    pick("Watch-Ping fehlgeschlagen", "Watch ping failed")
-                }
-                Some(codes::GQL_FAILED) => pick("Twitch-API-Fehler", "Twitch API error"),
-                _ => message,
-            };
+        } => {
+            let minutes = remaining_minutes.round().max(1.0).to_string();
+            let vars = [("title", title.as_str()), ("minutes", minutes.as_str())];
             (
-                pick("Watch-Ping Fehler", "Watch ping error"),
-                known.to_string(),
+                t("alerts.title.dropEndingSoon"),
+                texts::fill(language, "alerts.body.dropEndingSoon", &vars),
             )
         }
+        Alert::WatchError { code, message } => {
+            let known = match *code {
+                Some(codes::WATCH_OFFLINE) => t("error.watch.offline"),
+                Some(codes::WATCH_MISSING_LOGIN) => t("error.watch.missing_login"),
+                Some(codes::WATCH_MISSING_IDS) => t("error.watch.missing_ids"),
+                Some(codes::WATCH_PING_FAILED) => t("error.watch.ping_failed"),
+                Some(codes::GQL_FAILED) => t("error.gql.failed"),
+                _ => message,
+            };
+            (t("alerts.title.watchError"), known.to_string())
+        }
         Alert::AutoSwitch { from, to, .. } => {
-            let unknown = pick("Unbekannter Stream", "Unknown stream");
-            (
-                pick("Stream gewechselt", "Auto-switched stream"),
-                format!("{} -> {to}", from.as_deref().unwrap_or(unknown)),
-            )
+            let from = from.as_deref().unwrap_or(t("alerts.body.unknownStream"));
+            (t("alerts.title.autoSwitch"), format!("{from} -> {to}"))
         }
         Alert::NewDrops { count, games } => {
             let label = match games.as_slice() {
-                [] => pick("mehrere Games", "multiple games").to_string(),
+                [] => t("alerts.body.multipleGames").to_string(),
                 [a] => a.clone(),
                 [a, b] => format!("{a}, {b}"),
                 [a, b, rest @ ..] => format!("{a}, {b} +{}", rest.len()),
             };
+            let count = count.to_string();
+            let vars = [("count", count.as_str()), ("games", label.as_str())];
             (
-                pick("Neue Drops verfügbar", "New drops available"),
-                if de {
-                    format!("{count} neue Drops für {label}")
-                } else {
-                    format!("{count} new drops for {label}")
-                },
+                t("alerts.title.newDrops"),
+                texts::fill(language, "alerts.body.newDrops", &vars),
             )
         }
     }
@@ -245,7 +218,7 @@ pub fn send(app: &AppHandle, alert: &Alert) {
         .is_some_and(|w| w.is_focused().unwrap_or(false));
     let targets = route(alert, &settings, focused);
     let (key, kind) = (key(alert), kind(alert));
-    let (title, body) = text(alert, is_german(&settings));
+    let (title, body) = text(alert, texts::language(&settings));
     let sent = app.state::<AlertState>();
     if targets.os && pass(&sent.os, &key, kind.window_ms) {
         if let Err(err) = show(app, title, &body) {
@@ -269,31 +242,25 @@ pub fn send(app: &AppHandle, alert: &Alert) {
 
 /// Updates are announced whatever the alert switches say, as in the Electron app.
 pub fn announce_update(app: &AppHandle, version: &str, downloaded: bool) {
-    let (title, body) = update_text(version, downloaded, is_german(&settings(app)));
+    let (title, body) = update_text(version, downloaded, texts::language(&settings(app)));
     if let Err(err) = show(app, title, &body) {
         super::logs::note("alerts", format!("notification failed: {err}"));
     }
 }
 
-fn update_text(version: &str, downloaded: bool, de: bool) -> (&'static str, String) {
-    match (downloaded, de) {
-        (false, true) => (
-            "Update verfügbar",
-            format!("DropPilot {version} kann geladen werden."),
-        ),
-        (false, false) => (
-            "Update available",
-            format!("DropPilot {version} is ready to download."),
-        ),
-        (true, true) => (
-            "Update bereit",
-            format!("Starte DropPilot neu, um {version} zu installieren."),
-        ),
-        (true, false) => (
-            "Update ready",
-            format!("Restart DropPilot to install {version}."),
-        ),
-    }
+fn update_text(version: &str, downloaded: bool, language: &str) -> (&'static str, String) {
+    let (title, body) = if downloaded {
+        ("alerts.title.updateReady", "alerts.body.updateReady")
+    } else {
+        (
+            "alerts.title.updateAvailable",
+            "alerts.body.updateAvailable",
+        )
+    };
+    (
+        texts::get(language, title),
+        texts::fill(language, body, &[("version", version)]),
+    )
 }
 
 #[cfg(test)]
@@ -369,25 +336,25 @@ mod tests {
     #[test]
     fn texts_follow_the_language() {
         let expected = ("Drop fast fertig", "Hat in 1 Min".to_string());
-        assert_eq!(text(&ending(0.4), true), expected);
-        assert_eq!(text(&ending(0.4), false).0, "Drop almost done");
+        assert_eq!(text(&ending(0.4), "de"), expected);
+        assert_eq!(text(&ending(0.4), "en").0, "Drop almost done");
         let offline = Alert::WatchError {
             code: Some(codes::WATCH_OFFLINE),
             message: "raw".into(),
         };
-        assert_eq!(text(&offline, true).1, "Stream ist offline");
-        assert_eq!(text(&offline, false).1, "Stream is offline");
+        assert_eq!(text(&offline, "de").1, "Stream ist offline");
+        assert_eq!(text(&offline, "en").1, "Stream is offline");
         let other = Alert::WatchError {
             code: None,
             message: "raw".into(),
         };
-        assert_eq!(text(&other, true).1, "raw");
+        assert_eq!(text(&other, "de").1, "raw");
         let games = |n: usize| Alert::NewDrops {
             count: 7,
             games: (0..n).map(|i| format!("G{i}")).collect(),
         };
-        assert_eq!(text(&games(4), true).1, "7 neue Drops für G0, G1 +2");
-        assert_eq!(text(&games(0), false).1, "7 new drops for multiple games");
+        assert_eq!(text(&games(4), "de").1, "7 neue Drops für G0, G1 +2");
+        assert_eq!(text(&games(0), "en").1, "7 new drops for multiple games");
     }
 
     #[test]
@@ -403,14 +370,14 @@ mod tests {
         assert!(log.pass(&key(&alert), kind(&alert).window_ms, 0));
         assert!(!log.pass(&key(&session_expired()), kind(&alert).window_ms, MINUTE_MS));
         assert_eq!(
-            text(&alert, false),
+            text(&alert, "en"),
             (
                 "Your Twitch session expired",
                 "Nothing is farmed until you sign in again.".to_string()
             )
         );
         assert_eq!(
-            text(&alert, true),
+            text(&alert, "de"),
             (
                 "Deine Twitch-Sitzung ist abgelaufen",
                 "Bis du dich neu anmeldest, wird nichts gefarmt.".to_string()

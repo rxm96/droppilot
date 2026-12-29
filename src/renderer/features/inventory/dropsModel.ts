@@ -169,9 +169,12 @@ export function gameCode(name: string): string {
     .toUpperCase();
 }
 
-/** "1st" / "2nd" in English, "1." in German. */
+/**
+ * "1st" / "2nd" in English. Every other language gets the bare number and
+ * writes its own mark around it in `drops.group.rank` ("1." in German).
+ */
 export function formatRank(n: number, language: string): string {
-  if (language === "de") return `${n}.`;
+  if (language !== "en") return String(n);
   const lastTwo = n % 100;
   if (lastTwo >= 11 && lastTwo <= 13) return `${n}th`;
   switch (n % 10) {

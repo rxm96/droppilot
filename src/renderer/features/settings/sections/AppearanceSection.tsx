@@ -7,8 +7,9 @@ import {
   SelectValue,
 } from "@renderer/shared/components/ui/select";
 import type { FontPairId } from "@renderer/shared/fontPairs";
-import { useI18n } from "@renderer/shared/i18n";
+import { useI18n, type Language } from "@renderer/shared/i18n";
 import type { ThemePreference } from "@renderer/shared/theme";
+import { LANGUAGES } from "../../../../shared/languages";
 import { AccentPicker } from "../AccentPicker";
 import { ChoiceButtons } from "../ChoiceButtons";
 import { FontPicker } from "../FontPicker";
@@ -23,8 +24,8 @@ export type AppearanceSectionProps = {
   setAccent: (val: string | null) => void;
   fontPair: FontPairId;
   setFontPair: (val: FontPairId) => void;
-  language: "de" | "en";
-  setLanguage: (val: "de" | "en") => void;
+  language: Language;
+  setLanguage: (val: Language) => void;
 };
 
 /** Theme, accent, font pair and language. */
@@ -63,18 +64,18 @@ export function AppearanceSection(props: AppearanceSectionProps) {
       <SettingRow
         label={t("settings.language")}
         control={
-          <div className="w-[160px]">
-            <Select
-              value={props.language}
-              onValueChange={(v) => props.setLanguage(v as "de" | "en")}
-            >
+          <div className="w-[220px]">
+            <Select value={props.language} onValueChange={(v) => props.setLanguage(v as Language)}>
               <SelectTrigger tone="dp" className="w-full" aria-label={t("settings.aria.language")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent tone="dp">
                 <SelectGroup>
-                  <SelectItem value="en">English</SelectItem>
-                  <SelectItem value="de">Deutsch</SelectItem>
+                  {LANGUAGES.map(({ code, name }) => (
+                    <SelectItem key={code} value={code}>
+                      {name}
+                    </SelectItem>
+                  ))}
                 </SelectGroup>
               </SelectContent>
             </Select>

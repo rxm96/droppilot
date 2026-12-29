@@ -182,10 +182,7 @@ export function DebugView({ snapshot }: DebugViewProps) {
     }
   }, [highlightTerm]);
 
-  const numberFormatter = useMemo(
-    () => new Intl.NumberFormat(language === "de" ? "de-DE" : "en-US"),
-    [language],
-  );
+  const numberFormatter = useMemo(() => new Intl.NumberFormat(language), [language]);
   const formatNumber = useCallback(
     (val: number) => numberFormatter.format(Math.max(0, val ?? 0)),
     [numberFormatter],
@@ -193,7 +190,7 @@ export function DebugView({ snapshot }: DebugViewProps) {
 
   const relativeTimeFormatter = useMemo(
     () =>
-      new Intl.RelativeTimeFormat(language === "de" ? "de-DE" : "en-US", {
+      new Intl.RelativeTimeFormat(language, {
         numeric: "auto",
       }),
     [language],

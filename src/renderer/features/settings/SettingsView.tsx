@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { FontPairId } from "@renderer/shared/fontPairs";
+import type { Language } from "@renderer/shared/i18n";
 import type { ThemePreference } from "@renderer/shared/theme";
 import type { ProfileState } from "@renderer/shared/types";
 import type { UpdateChannel } from "../../../shared/updateChannels";
@@ -25,8 +26,8 @@ type SettingsProps = {
   onLogin: () => void;
   version: string;
   onOpenGames: () => void;
-  language: "de" | "en";
-  setLanguage: (val: "de" | "en") => void;
+  language: Language;
+  setLanguage: (val: Language) => void;
   theme: ThemePreference;
   setTheme: (val: ThemePreference) => void;
   accent: string | null;

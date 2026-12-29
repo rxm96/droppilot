@@ -10,6 +10,7 @@ pub mod login;
 pub mod logs;
 pub mod power;
 pub mod stats;
+pub mod texts;
 pub mod updates;
 pub mod webhook;
 
