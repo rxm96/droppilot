@@ -120,6 +120,13 @@ pub struct ClaimResult {
     pub claim_id: String,
 }
 
+impl ClaimResult {
+    /// Twitch had the drop as claimed before this call: the call claimed nothing.
+    pub fn already_claimed(&self) -> bool {
+        is_already_claimed(&self.status)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DropProgress {
@@ -253,10 +260,12 @@ pub fn claim_status(res: &Value) -> Option<String> {
 }
 
 pub fn is_claim_ok(status: Option<&str>) -> bool {
-    matches!(
-        status,
-        Some("ELIGIBLE_FOR_ALL" | "DROP_INSTANCE_ALREADY_CLAIMED" | "ALREADY_CLAIMED")
-    )
+    status.is_some_and(|s| s == "ELIGIBLE_FOR_ALL" || is_already_claimed(s))
+}
+
+/// Claim answers for a drop that was claimed before the call.
+pub fn is_already_claimed(status: &str) -> bool {
+    matches!(status, "DROP_INSTANCE_ALREADY_CLAIMED" | "ALREADY_CLAIMED")
 }
 
 pub fn parse_drop_progress(res: &Value) -> Option<DropProgress> {
@@ -1214,6 +1223,11 @@ mod tests {
         assert!(!is_claim_ok(
             claim_status(&json!({"data": {"claimDropRewards": null}})).as_deref()
         ));
+        // Only ELIGIBLE_FOR_ALL is a claim made by this call.
+        assert!(!is_already_claimed("ELIGIBLE_FOR_ALL"));
+        for status in ["DROP_INSTANCE_ALREADY_CLAIMED", "ALREADY_CLAIMED"] {
+            assert!(is_claim_ok(Some(status)) && is_already_claimed(status));
+        }
     }
 
     #[test]
