@@ -4,12 +4,6 @@ import type { InventoryItem } from "@renderer/shared/types";
 
 export type WithCategory = { item: InventoryItem; category: string };
 
-const isActionableInventoryItem = (
-  item: InventoryItem,
-  category: string,
-  allowUpcoming = false,
-): boolean => canEarnDrop(item, { category, allowUpcoming });
-
 /**
  * Stable partition: games that already have watch progress come before games whose drops
  * are all fresh (0 minutes). Since linked fresh campaigns are watch targets too, this keeps
@@ -21,16 +15,12 @@ export const preferStartedGames = (games: string[], startedGames: Set<string>): 
   ...games.filter((game) => !startedGames.has(game)),
 ];
 
-export const computeFallbackOrder = (
-  withCategories: WithCategory[],
-  opts?: { allowUpcoming?: boolean },
-): string[] => {
-  const allowUpcoming = opts?.allowUpcoming === true;
+export const computeFallbackOrder = (withCategories: WithCategory[]): string[] => {
   const seen = new Set<string>();
   const order: string[] = [];
   const startedGames = new Set<string>();
   for (const { item, category } of withCategories) {
-    if (!isActionableInventoryItem(item, category, allowUpcoming)) continue;
+    if (!canEarnDrop(item, category)) continue;
     const game = item.game;
     if (!game) continue;
     if (category === "in-progress") startedGames.add(game);

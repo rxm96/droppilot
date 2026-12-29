@@ -182,18 +182,12 @@ fn set_cooldown(s: &mut EngineState, game: &str, duration_ms: i64, now: i64) {
     upsert_cooldown(&mut s.cooldowns, game, now + duration_ms);
 }
 
-fn next_target_game(
-    cooldowns: &GameCooldownMap,
-    allow_unlinked: bool,
-    d: &Derived,
-    current: &str,
-    now: i64,
-) -> String {
+fn next_target_game(cooldowns: &GameCooldownMap, d: &Derived, current: &str, now: i64) -> String {
     rotate_to_next_priority_target(
         &d.priority_order,
         current,
         |g| is_game_in_cooldown(cooldowns, g, now),
-        |g| is_game_actionable(g, &d.orchestration_categories, allow_unlinked),
+        |g| is_game_actionable(g, &d.orchestration_categories),
     )
 }
 
@@ -304,7 +298,6 @@ fn priority_effects(
         obey_priority: s.settings.obey_priority,
         with_categories: &d.orchestration_categories,
         watching_game: watching.map_or("", |w| w.game.as_str()),
-        allow_upcoming: s.settings.allow_unlinked_games,
         allow_strict_preemption_while_watching: s.settings.obey_priority && d.priority_list_changed,
         allow_priority_list_preemption: d.priority_list_changed,
         priority_games: &s.settings.priority_games,
@@ -596,13 +589,7 @@ fn stall_effects(
     if s.suppression.suppression_reason == Some(SuppressionReason::StallStop) {
         let suppressed = s.suppression.suppressed_target_game.clone();
         if !suppressed.is_empty() && active_target == suppressed {
-            let next = next_target_game(
-                &s.cooldowns,
-                s.settings.allow_unlinked_games,
-                d,
-                &suppressed,
-                now,
-            );
+            let next = next_target_game(&s.cooldowns, d, &suppressed, now);
             if !next.is_empty() {
                 out.log(
                     "watch-engine: retarget",
@@ -617,8 +604,7 @@ fn stall_effects(
     let allowlist = d.channel_allowlist.as_ref();
     // The stall decisions read the cooldowns as rendered this round.
     let cooldowns = s.cooldowns.clone();
-    let allow_unlinked = s.settings.allow_unlinked_games;
-    let next_target = |game: &str| next_target_game(&cooldowns, allow_unlinked, d, game, now);
+    let next_target = |game: &str| next_target_game(&cooldowns, d, game, now);
     let actions = match watching {
         None => {
             s.stall_tracker = None;
@@ -651,9 +637,7 @@ fn stall_effects(
                 channels_fetched_at: s.channels.fetched_at,
                 no_farmable: s.no_farmable.as_ref(),
                 next_target_game: &next_target,
-                is_game_actionable: &|g| {
-                    is_game_actionable(g, &d.orchestration_categories, allow_unlinked)
-                },
+                is_game_actionable: &|g| is_game_actionable(g, &d.orchestration_categories),
                 now,
             });
             s.no_farmable = decision.no_farmable;

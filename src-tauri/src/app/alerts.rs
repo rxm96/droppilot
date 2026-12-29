@@ -115,15 +115,43 @@ fn route(alert: &Alert, settings: &Value, focused: bool) -> Targets {
     }
 }
 
+/// Not a code of the Twitch layer: the UI never gets it.
+const SESSION_EXPIRED: &str = "auth.session_expired";
+
+/// Twitch no longer accepts the session, and the app signed out: nothing is farmed
+/// until the user signs in again. The engine cannot report this itself, it only
+/// forwards auth errors and the app asks Twitch. Sent as a watch error, so it follows
+/// that switch, goes to the webhook too and is not repeated within its window.
+pub fn session_expired() -> Alert {
+    Alert::WatchError {
+        code: Some(SESSION_EXPIRED),
+        message: "Twitch session expired".into(),
+    }
+}
+
 /// `language` setting; the schema default is German.
 pub fn is_german(settings: &Value) -> bool {
     settings["language"].as_str() != Some("en")
 }
 
-/// Same texts as `alerts.*` and `error.*` in `i18n.tsx`.
+/// Same texts as `alerts.*`, `error.*` and `overview.needsYou.session.*` in `i18n.tsx`.
 fn text(alert: &Alert, de: bool) -> (&'static str, String) {
     let pick = |german: &'static str, english: &'static str| if de { german } else { english };
     match alert {
+        Alert::WatchError {
+            code: Some(SESSION_EXPIRED),
+            ..
+        } => (
+            pick(
+                "Deine Twitch-Sitzung ist abgelaufen",
+                "Your Twitch session expired",
+            ),
+            pick(
+                "Bis du dich neu anmeldest, wird nichts gefarmt.",
+                "Nothing is farmed until you sign in again.",
+            )
+            .to_string(),
+        ),
         Alert::DropClaimed { title, game } => (
             pick("Drop eingelöst", "Drop claimed"),
             format!("{title} ({game})"),
@@ -133,7 +161,7 @@ fn text(alert: &Alert, de: bool) -> (&'static str, String) {
             remaining_minutes,
             ..
         } => (
-            pick("Drop endet bald", "Drop ending soon"),
+            pick("Drop fast fertig", "Drop almost done"),
             format!(
                 "{title} in {} {}",
                 remaining_minutes.round().max(1.0),
@@ -340,8 +368,9 @@ mod tests {
 
     #[test]
     fn texts_follow_the_language() {
-        let expected = ("Drop endet bald", "Hat in 1 Min".to_string());
+        let expected = ("Drop fast fertig", "Hat in 1 Min".to_string());
         assert_eq!(text(&ending(0.4), true), expected);
+        assert_eq!(text(&ending(0.4), false).0, "Drop almost done");
         let offline = Alert::WatchError {
             code: Some(codes::WATCH_OFFLINE),
             message: "raw".into(),
@@ -359,6 +388,34 @@ mod tests {
         };
         assert_eq!(text(&games(4), true).1, "7 neue Drops für G0, G1 +2");
         assert_eq!(text(&games(0), false).1, "7 new drops for multiple games");
+    }
+
+    #[test]
+    fn an_expired_session_is_told_like_a_watch_error() {
+        let alert = session_expired();
+        // Windows notification by default, and the webhook once it is set up.
+        assert!(route(&alert, &Value::Null, false).os);
+        assert!(!route(&alert, &json!({"alertsWatchError": false}), false).os);
+        let hook = json!({"webhookEnabled": true, "webhookUrl": "https://x.y/z"});
+        assert!(route(&alert, &hook, false).webhook.is_some());
+        // A burst of auth errors is one notification.
+        let mut log = SentLog::default();
+        assert!(log.pass(&key(&alert), kind(&alert).window_ms, 0));
+        assert!(!log.pass(&key(&session_expired()), kind(&alert).window_ms, MINUTE_MS));
+        assert_eq!(
+            text(&alert, false),
+            (
+                "Your Twitch session expired",
+                "Nothing is farmed until you sign in again.".to_string()
+            )
+        );
+        assert_eq!(
+            text(&alert, true),
+            (
+                "Deine Twitch-Sitzung ist abgelaufen",
+                "Bis du dich neu anmeldest, wird nichts gefarmt.".to_string()
+            )
+        );
     }
 
     #[test]

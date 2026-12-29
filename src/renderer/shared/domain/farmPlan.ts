@@ -58,7 +58,6 @@ export type FarmPlanInput = {
   obeyPriority: boolean;
   activeTargetGame: string;
   activeDrop: { id: string; eta: number | null } | null;
-  allowUpcoming: boolean;
   now: number;
   /**
    * Games the engine will not pick until the given time: stall cooldowns, and
@@ -151,8 +150,7 @@ export function buildFarmPlan(input: FarmPlanInput): FarmPlan {
         !isFinished(item) &&
         !hints(item).includes("campaign_expired"),
     );
-    const canEarn = ({ item, category }: Entry) =>
-      canEarnDrop(item, { category, allowUpcoming: input.allowUpcoming });
+    const canEarn = ({ item, category }: Entry) => canEarnDrop(item, category);
 
     const readyAt = new Map<string, number>();
     const earnable = entries.filter(canEarn);

@@ -26,23 +26,23 @@ describe("priority orchestration helpers", () => {
   it("computes fallback order from actionable drops", () => {
     const withCategories: WithCategory[] = [
       { item: makeItem({ id: "a1", game: "A" }), category: "in-progress" },
-      { item: makeItem({ id: "b1", game: "B" }), category: "upcoming" },
+      { item: makeItem({ id: "b1", game: "B" }), category: "not-linked" },
       { item: makeItem({ id: "a2", game: "A" }), category: "upcoming" },
       { item: makeItem({ id: "c1", game: "C" }), category: "finished" },
     ];
     expect(computeFallbackOrder(withCategories)).toEqual(["A"]);
   });
 
-  it("includes upcoming games in fallback when allowed", () => {
+  it("includes games with only upcoming drops in the fallback order", () => {
     const withCategories: WithCategory[] = [
       { item: makeItem({ id: "a1", game: "A" }), category: "in-progress" },
       { item: makeItem({ id: "b1", game: "B", status: "locked" }), category: "upcoming" },
     ];
-    expect(computeFallbackOrder(withCategories, { allowUpcoming: true })).toEqual(["A", "B"]);
+    expect(computeFallbackOrder(withCategories)).toEqual(["A", "B"]);
   });
 });
 
-describe("fresh linked campaigns (default settings, no unlinked opt-in)", () => {
+describe("fresh linked campaigns", () => {
   // Active, account-connected campaign the user never watched: locked, 0 minutes, no blockers.
   const fresh = (id: string, game: string, overrides: Partial<InventoryItem> = {}) =>
     makeItem({ id, game, status: "locked", earnedMinutes: 0, linked: true, ...overrides });

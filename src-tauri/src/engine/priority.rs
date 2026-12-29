@@ -10,15 +10,10 @@ use super::WithCategory;
 use crate::twitch::service::{InventoryItem, PriorityPlan};
 use crate::twitch::utils::InventoryStatus;
 
-pub fn is_game_actionable(
-    game: &str,
-    with_categories: &[WithCategory],
-    allow_upcoming: bool,
-) -> bool {
-    with_categories.iter().any(|e| {
-        same_game_name(&e.item.game, game)
-            && can_earn_drop(&e.item, Some(e.category), allow_upcoming)
-    })
+pub fn is_game_actionable(game: &str, with_categories: &[WithCategory]) -> bool {
+    with_categories
+        .iter()
+        .any(|e| same_game_name(&e.item.game, game) && can_earn_drop(&e.item, e.category))
 }
 
 /// Stable partition: games with watch progress first. Keeps auto-selection
@@ -31,8 +26,7 @@ pub fn prefer_started_games(games: Vec<String>, started: &[String]) -> Vec<Strin
 }
 
 fn is_started_drop(item: &InventoryItem) -> bool {
-    item.status == InventoryStatus::Progress
-        && can_earn_drop(item, Some(Category::InProgress), false)
+    item.status == InventoryStatus::Progress && can_earn_drop(item, Category::InProgress)
 }
 
 fn push_unique(list: &mut Vec<String>, value: &str) {
@@ -41,14 +35,11 @@ fn push_unique(list: &mut Vec<String>, value: &str) {
     }
 }
 
-pub fn compute_fallback_order(
-    with_categories: &[WithCategory],
-    allow_upcoming: bool,
-) -> Vec<String> {
+pub fn compute_fallback_order(with_categories: &[WithCategory]) -> Vec<String> {
     let mut order = Vec::new();
     let mut started = Vec::new();
     for e in with_categories {
-        if !can_earn_drop(&e.item, Some(e.category), allow_upcoming) || e.item.game.is_empty() {
+        if !can_earn_drop(&e.item, e.category) || e.item.game.is_empty() {
             continue;
         }
         if e.category == Category::InProgress {
@@ -164,9 +155,8 @@ pub fn compute_best_actionable_game(
     fallback_order: &[String],
     with_categories: &[WithCategory],
     obey_priority: bool,
-    allow_upcoming: bool,
 ) -> String {
-    let actionable = |g: &&String| is_game_actionable(g, with_categories, allow_upcoming);
+    let actionable = |g: &&String| is_game_actionable(g, with_categories);
     if let Some(g) = priority_order.iter().find(actionable) {
         return g.clone();
     }
@@ -222,7 +212,6 @@ pub struct NextTargetInput<'a> {
     pub obey_priority: bool,
     pub with_categories: &'a [WithCategory],
     pub watching_game: &'a str,
-    pub allow_upcoming: bool,
     pub allow_strict_preemption_while_watching: bool,
     pub allow_priority_list_preemption: bool,
     /// The user's list, to tell whether the best game is ranked above the target.
@@ -237,8 +226,7 @@ pub fn compute_next_active_target_game(i: &NextTargetInput) -> String {
     if !i.inventory_ready {
         return current.to_string();
     }
-    let current_has_drops =
-        !current.is_empty() && is_game_actionable(current, i.with_categories, i.allow_upcoming);
+    let current_has_drops = !current.is_empty() && is_game_actionable(current, i.with_categories);
     if best.is_empty() {
         // Strict mode with nothing allowed: keeping the old target causes
         // clear/reselect loops.
@@ -335,16 +323,16 @@ mod tests {
     fn fallback_order_from_actionable_drops() {
         let list = vec![
             wc(item("a1", "A", json!({})), InProgress),
-            wc(item("b1", "B", json!({})), Upcoming),
+            wc(item("b1", "B", json!({})), NotLinked),
             wc(item("a2", "A", json!({})), Upcoming),
             wc(item("c1", "C", json!({})), Finished),
         ];
-        assert_eq!(compute_fallback_order(&list, false), ["A"]);
+        assert_eq!(compute_fallback_order(&list), ["A"]);
         let list = vec![
             wc(item("a1", "A", json!({})), InProgress),
             wc(item("b1", "B", json!({})), Upcoming),
         ];
-        assert_eq!(compute_fallback_order(&list, true), ["A", "B"]);
+        assert_eq!(compute_fallback_order(&list), ["A", "B"]);
     }
 
     #[test]
@@ -377,18 +365,18 @@ mod tests {
     fn best_actionable_game() {
         let list = vec![
             wc(item("a1", "A", json!({})), InProgress),
-            wc(item("b1", "B", json!({})), Upcoming),
+            wc(item("b1", "B", json!({})), NotLinked),
         ];
         assert_eq!(
-            compute_best_actionable_game(&s(&["B", "A"]), &s(&["A"]), &list, false, false),
+            compute_best_actionable_game(&s(&["B", "A"]), &s(&["A"]), &list, false),
             "A"
         );
         assert_eq!(
-            compute_best_actionable_game(&s(&["C"]), &s(&["B", "A"]), &list, false, false),
+            compute_best_actionable_game(&s(&["C"]), &s(&["B", "A"]), &list, false),
             "A"
         );
         assert_eq!(
-            compute_best_actionable_game(&s(&["C"]), &s(&["A"]), &list[..1], true, false),
+            compute_best_actionable_game(&s(&["C"]), &s(&["A"]), &list[..1], true),
             ""
         );
     }
@@ -595,21 +583,16 @@ mod tests {
     #[test]
     fn upcoming_actionability() {
         let up = |over| vec![wc(item("a1", "A", over), Upcoming)];
+        assert!(is_game_actionable("A", &up(json!({}))));
+        assert!(!is_game_actionable("A", &up(json!({"requiredMinutes": 0}))));
         assert!(!is_game_actionable(
             "A",
-            &up(json!({"startsAt": "2026-02-14T00:00:00Z"})),
-            false
+            &up(json!({"blockingReasonHints": ["preconditions_not_met"]}))
         ));
-        assert!(is_game_actionable("A", &up(json!({})), true));
+        // An unlinked campaign that no setting allows.
         assert!(!is_game_actionable(
             "A",
-            &up(json!({"requiredMinutes": 0})),
-            true
-        ));
-        assert!(!is_game_actionable(
-            "A",
-            &up(json!({"blockingReasonHints": ["preconditions_not_met"]})),
-            true
+            &[wc(item("a1", "A", json!({})), NotLinked)]
         ));
     }
 
@@ -631,10 +614,10 @@ mod tests {
     fn fresh_linked_campaigns() {
         let list = vec![
             wc(fresh("a1", "A", json!({})), Upcoming),
-            wc(fresh("b1", "B", json!({"linked": false})), Upcoming),
+            wc(fresh("b1", "B", json!({"linked": false})), NotLinked),
         ];
-        assert!(is_game_actionable("A", &list, false));
-        assert!(!is_game_actionable("B", &list, false));
+        assert!(is_game_actionable("A", &list));
+        assert!(!is_game_actionable("B", &list));
 
         let list = vec![
             wc(
@@ -654,19 +637,19 @@ mod tests {
                 Upcoming,
             ),
         ];
-        assert!(!is_game_actionable("A", &list, false));
-        assert!(!is_game_actionable("B", &list, false));
+        assert!(!is_game_actionable("A", &list));
+        assert!(!is_game_actionable("B", &list));
 
         let list = vec![
             wc(fresh("u1", "Unlisted", json!({})), Upcoming),
             wc(fresh("l1", "Listed", json!({})), Upcoming),
         ];
         assert_eq!(
-            compute_best_actionable_game(&s(&["Listed"]), &s(&["Unlisted"]), &list, true, false),
+            compute_best_actionable_game(&s(&["Listed"]), &s(&["Unlisted"]), &list, true),
             "Listed"
         );
         assert_eq!(
-            compute_best_actionable_game(&s(&["Other"]), &s(&["Unlisted"]), &list, true, false),
+            compute_best_actionable_game(&s(&["Other"]), &s(&["Unlisted"]), &list, true),
             ""
         );
 
@@ -674,7 +657,7 @@ mod tests {
             wc(fresh("a1", "A", json!({})), Upcoming),
             wc(started("b1", "B"), InProgress),
         ];
-        let best = compute_best_actionable_game(&s(&["A", "B"]), &[], &list, true, false);
+        let best = compute_best_actionable_game(&s(&["A", "B"]), &[], &list, true);
         assert_eq!(best, "A");
         assert_eq!(
             next(NextTargetInput {
@@ -706,10 +689,10 @@ mod tests {
             wc(items[1].clone(), InProgress),
             wc(items[3].clone(), Upcoming),
         ];
-        let fallback = compute_fallback_order(&list, false);
+        let fallback = compute_fallback_order(&list);
         assert_eq!(fallback, ["Started", "Fresh", "Fresh2"]);
         assert_eq!(
-            compute_best_actionable_game(&s(&["Fresh", "Started"]), &fallback, &list, false, false),
+            compute_best_actionable_game(&s(&["Fresh", "Started"]), &fallback, &list, false),
             "Fresh"
         );
     }
@@ -732,9 +715,9 @@ mod tests {
         let stale = build_live_priority_plan(&items, &s(&["A", "B"]));
         let games = s(&["B", "A"]);
         let effective = effective_priority_plan(true, &items, &games, Some(&stale));
-        let fallback = compute_fallback_order(&list, false);
+        let fallback = compute_fallback_order(&list);
         let order = compute_priority_order(false, effective.as_ref(), &games, &fallback, &games);
-        let best = compute_best_actionable_game(&order, &fallback, &list, false, false);
+        let best = compute_best_actionable_game(&order, &fallback, &list, false);
         assert_eq!(
             next(NextTargetInput {
                 with_categories: &list,
@@ -776,8 +759,7 @@ mod tests {
         assert!(plan.missing_priority.is_empty());
         assert!(is_game_actionable(
             "valorant",
-            &[wc(items[0].clone(), InProgress)],
-            false
+            &[wc(items[0].clone(), InProgress)]
         ));
     }
 }

@@ -12,6 +12,17 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+### Changed
+
+- Settings: "Pick a stream automatically" and "Move on from stuck streams" now say what happens when they are off.
+- The notification shortly before a drop is ready is titled "Drop almost done" instead of "Drop ending soon", like its setting.
+
+### Fixed
+
+- When Twitch no longer accepts your login while DropPilot runs in the tray, you get a notification that the session expired. Before, farming stopped without a word. It follows the "Watching ran into an error" switch and also goes to your webhook.
+- "Farm unlinked badge and emote campaigns" now also starts a campaign you have never watched. Before, it only worked for campaigns that already had minutes, and the Overview kept asking you to link the account.
+- The activity list no longer says "higher-priority game live" when DropPilot only moved to another channel of the same game. It now says that the previous stream earned no drop minutes.
+
 ## [5.0.2] - 2026-12-27
 
 ### Changed

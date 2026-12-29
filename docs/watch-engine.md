@@ -33,11 +33,13 @@ re-selects A, you stop it again, forever. The suppression reducer encodes three 
 still earn minutes toward a drop; priority orchestration, target drops, the channel
 allowlist and stall-recovery retargeting all go through it.
 
-- **in-progress** drops (watch progress > 0, minutes remaining) are always earnable.
-- **upcoming** drops (locked, 0 minutes — e.g. a campaign never watched before) are earnable
-  when the campaign is account-connected (`linked` is `Some(true)`). Unlinked upcoming drops need
-  the "Allow unlinked campaigns" opt-in (`allow_upcoming`). See
-  `is_upcoming_drop_startable`.
+- **in-progress** drops (watch progress > 0, minutes remaining) and **upcoming** drops (locked,
+  0 minutes, e.g. a campaign never watched before) are earnable alike.
+- Whether an **unlinked** campaign counts is decided in one place, the drop's category
+  (`get_category`): a drop whose game account is not linked is `NotLinked`, and never earnable,
+  unless "Farm games you haven't linked" (`allow_unlinked_games`) is on, or "Farm unlinked badge
+  and emote campaigns" (`enable_badges_emotes`) is on and the campaign has such a reward.
+  `can_earn_drop` therefore always gets the category from `get_category`.
 - Campaigns that haven't started or have expired, and chained drops whose prerequisites
   aren't claimed yet, are excluded by hard blockers (`campaign_not_started`,
   `campaign_expired`, `missing_prerequisite_drops:*`, `preconditions_not_met`,
@@ -268,7 +270,13 @@ The engine writes its decisions to `logs/engine.log` in the data folder
 - `watch-engine: retarget`
 
 A channel switch made by stall recovery is reported as an auto-switch with reason `recovery`
-(alert, activity history and snapshot). That is display only: no rule reads it.
+(alert, activity history and snapshot). So is the switch away from a live channel that cannot
+earn the drop to another channel of the same game (`compute_auto_switch`); `priority` is only
+for a switch to another game. The reason is display only: no rule reads it.
+
+When Twitch no longer accepts the session, the app signs out and sends one notification
+(`alerts::session_expired`, told like a watch error), because in the tray no window gets the
+`auth-error` event.
 
 ## Tests
 

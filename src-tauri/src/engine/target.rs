@@ -6,10 +6,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use super::channels::{can_progress_on_watching, is_drop_expired, remaining_minutes};
-use super::rules::{
-    can_earn_drop, earned_minutes, is_upcoming_drop_startable, required_minutes, same_game_name,
-    Category,
-};
+use super::rules::{can_earn_drop, earned_minutes, required_minutes, same_game_name, Category};
 use super::stall::ActiveDropInfo;
 use super::{Watching, WithCategory};
 use crate::twitch::js::parse_iso_ms;
@@ -28,7 +25,6 @@ pub struct TargetDropsInput<'a> {
     pub inventory_items: &'a [InventoryItem],
     pub with_categories: &'a [WithCategory],
     pub allow_watching: bool,
-    pub allow_unlinked_games: bool,
     pub watching: Option<&'a Watching>,
     pub inventory_fetched_at: Option<i64>,
     pub progress_anchor_by_drop_id: Option<&'a BTreeMap<String, i64>>,
@@ -103,7 +99,7 @@ pub fn compute_target_drops<'a>(i: &TargetDropsInput<'a>) -> TargetDrops {
         i.with_categories
             .iter()
             .filter(of_target)
-            .filter(|e| can_earn_drop(&e.item, Some(e.category), i.allow_unlinked_games))
+            .filter(|e| can_earn_drop(&e.item, e.category))
             .collect(),
     );
     let in_progress = sorted(
@@ -113,7 +109,7 @@ pub fn compute_target_drops<'a>(i: &TargetDropsInput<'a>) -> TargetDrops {
             .filter(|e| {
                 e.category == Category::InProgress
                     && !is_drop_expired(&e.item, now)
-                    && can_earn_drop(&e.item, Some(Category::InProgress), false)
+                    && can_earn_drop(&e.item, Category::InProgress)
             })
             .collect(),
     );
@@ -122,8 +118,7 @@ pub fn compute_target_drops<'a>(i: &TargetDropsInput<'a>) -> TargetDrops {
             .iter()
             .filter(of_target)
             .filter(|e| {
-                e.category == Category::Upcoming
-                    && can_earn_drop(&e.item, Some(Category::Upcoming), true)
+                e.category == Category::Upcoming && can_earn_drop(&e.item, Category::Upcoming)
             })
             .collect(),
     );
@@ -141,10 +136,7 @@ pub fn compute_target_drops<'a>(i: &TargetDropsInput<'a>) -> TargetDrops {
     rest.sort_by(|a, b| campaign_and_drop_cmp(a, b));
     let entries: Vec<&InventoryItem> = active_items.into_iter().chain(rest).collect();
 
-    let has_watchable_target = !in_progress.is_empty()
-        || upcoming
-            .iter()
-            .any(|e| is_upcoming_drop_startable(&e.item, i.allow_unlinked_games));
+    let has_watchable_target = !in_progress.is_empty() || !upcoming.is_empty();
 
     let watching_target = i.watching.is_some_and(|w| same_game_name(&w.game, target));
     let sticky = i.sticky_active_drop_id;
@@ -243,7 +235,6 @@ mod tests {
     struct Case {
         items: Vec<(InventoryItem, Category)>,
         target: &'static str,
-        allow_unlinked: bool,
         watching: Option<Watching>,
         fetched_at: Option<i64>,
         anchors: Option<BTreeMap<String, i64>>,
@@ -256,7 +247,6 @@ mod tests {
             Self {
                 items: vec![],
                 target: "Game",
-                allow_unlinked: false,
                 watching: None,
                 fetched_at: None,
                 anchors: None,
@@ -282,7 +272,6 @@ mod tests {
                 inventory_items: &inventory,
                 with_categories: &wc,
                 allow_watching: true,
-                allow_unlinked_games: self.allow_unlinked,
                 watching: self.watching.as_ref(),
                 inventory_fetched_at: self.fetched_at,
                 progress_anchor_by_drop_id: self.anchors.as_ref(),
@@ -429,43 +418,38 @@ mod tests {
         .run();
         assert!(!r.can_watch_target);
 
-        let r = Case {
-            items: vec![(item(json!({})), Upcoming)],
-            allow_unlinked: true,
-            ..Default::default()
-        }
-        .run();
-        assert!(r.can_watch_target);
-
         let linked = Case {
             items: vec![(item(json!({"linked": true})), Upcoming)],
             ..Default::default()
         }
         .run();
         assert!(linked.can_watch_target);
-        let unlinked = Case {
-            items: vec![(
-                item(json!({"linked": false, "blockingReasonHints": ["account_not_linked"]})),
-                Upcoming,
-            )],
-            ..Default::default()
-        }
-        .run();
-        assert!(!unlinked.can_watch_target);
+        // Unlinked: the category says whether a setting allows the campaign.
+        let unlinked = |category| {
+            Case {
+                items: vec![(
+                    item(json!({"linked": false, "blockingReasonHints": ["account_not_linked"]})),
+                    category,
+                )],
+                ..Default::default()
+            }
+            .run()
+        };
+        assert!(unlinked(Upcoming).can_watch_target);
+        assert!(!unlinked(NotLinked).can_watch_target);
     }
 
     #[test]
     fn upcoming_drop_while_watching_target() {
         let now = 8_000_000;
-        let case = |over: Value, allow_unlinked| Case {
+        let case = |over: Value| Case {
             items: vec![(item(over), Upcoming)],
-            allow_unlinked,
             watching: Some(watching("1", "Game")),
             fetched_at: Some(now - 5 * 60_000),
             now,
             ..Default::default()
         };
-        let r = case(json!({}), false).run();
+        let r = case(json!({})).run();
         let active = r.active_drop_info.unwrap();
         assert_eq!(active.id, "drop-1");
         // An upcoming drop gains nothing live.
@@ -474,22 +458,15 @@ mod tests {
             (60.0, None)
         );
 
-        let r = case(
-            json!({"blockingReasonHints": ["preconditions_not_met"]}),
-            true,
-        )
-        .run();
+        let r = case(json!({"blockingReasonHints": ["preconditions_not_met"]})).run();
         assert!(r.active_drop_info.is_none() && !r.can_watch_target);
 
-        let r = case(json!({"blockingReasonHints": ["account_not_linked"]}), true).run();
+        let r = case(json!({"blockingReasonHints": ["account_not_linked"]})).run();
         assert!(r.can_watch_target);
         assert_eq!(active_id(&r), Some("drop-1"));
 
-        let r = case(
-            json!({"requiredMinutes": 0, "blockingReasonHints": ["account_not_linked"]}),
-            true,
-        )
-        .run();
+        let r = case(json!({"requiredMinutes": 0, "blockingReasonHints": ["account_not_linked"]}))
+            .run();
         assert!(r.active_drop_info.is_none() && !r.can_watch_target);
     }
 

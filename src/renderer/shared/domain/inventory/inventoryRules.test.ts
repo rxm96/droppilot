@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { InventoryItem } from "@renderer/shared/types";
-import { canEarnDrop, isUpcomingDropStartable } from "./inventoryRules";
+import { getCategory } from "@renderer/shared/utils";
+import { canEarnDrop } from "./inventoryRules";
 
 const makeItem = (overrides: Partial<InventoryItem> = {}): InventoryItem => ({
   id: "drop-1",
@@ -16,24 +17,20 @@ const makeItem = (overrides: Partial<InventoryItem> = {}): InventoryItem => ({
 
 describe("canEarnDrop", () => {
   it("allows in-progress drops with remaining watch minutes", () => {
-    expect(canEarnDrop(makeItem(), { category: "in-progress" })).toBe(true);
+    expect(canEarnDrop(makeItem(), "in-progress")).toBe(true);
   });
 
   it("blocks claimed, claimable, and zero-minute drops", () => {
-    expect(canEarnDrop(makeItem({ status: "claimed" }), { category: "in-progress" })).toBe(false);
-    expect(canEarnDrop(makeItem({ isClaimable: true }), { category: "in-progress" })).toBe(false);
+    expect(canEarnDrop(makeItem({ status: "claimed" }), "in-progress")).toBe(false);
+    expect(canEarnDrop(makeItem({ isClaimable: true }), "in-progress")).toBe(false);
     expect(
-      canEarnDrop(makeItem({ requiredMinutes: 0, earnedMinutes: 0, status: "locked" }), {
-        category: "upcoming",
-        allowUpcoming: true,
-      }),
+      canEarnDrop(makeItem({ requiredMinutes: 0, earnedMinutes: 0, status: "locked" }), "upcoming"),
     ).toBe(false);
   });
 
-  it("requires allowUpcoming for upcoming drops and rejects hard blockers", () => {
+  it("allows upcoming drops and rejects hard blockers", () => {
     const upcoming = makeItem({ status: "locked", earnedMinutes: 0 });
-    expect(canEarnDrop(upcoming, { category: "upcoming" })).toBe(false);
-    expect(canEarnDrop(upcoming, { category: "upcoming", allowUpcoming: true })).toBe(true);
+    expect(canEarnDrop(upcoming, "upcoming")).toBe(true);
     expect(
       canEarnDrop(
         makeItem({
@@ -41,31 +38,24 @@ describe("canEarnDrop", () => {
           earnedMinutes: 0,
           blockingReasonHints: ["preconditions_not_met"],
         }),
-        { category: "upcoming", allowUpcoming: true },
+        "upcoming",
       ),
     ).toBe(false);
   });
 
   it("treats a missing subscription as a hard watching blocker", () => {
     const item = makeItem({ blockingReasonHints: ["subscription_required"] });
-    expect(canEarnDrop(item, { category: "in-progress" })).toBe(false);
+    expect(canEarnDrop(item, "in-progress")).toBe(false);
   });
 
-  it("keeps soft blocker upcoming drops earnable when upcoming is enabled", () => {
-    expect(
-      canEarnDrop(
-        makeItem({
-          status: "locked",
-          earnedMinutes: 0,
-          blockingReasonHints: ["account_not_linked"],
-        }),
-        { category: "upcoming", allowUpcoming: true },
-      ),
-    ).toBe(true);
+  it("only earns in the two watchable categories", () => {
+    for (const category of ["finished", "not-linked", "expired", "excluded"]) {
+      expect(canEarnDrop(makeItem(), category)).toBe(false);
+    }
   });
 });
 
-describe("fresh linked campaigns", () => {
+describe("fresh campaigns", () => {
   // A DropCampaignDetails drop of an active, account-connected campaign: no `self`, so
   // status "locked" with 0 earned minutes — category "upcoming".
   const fresh = (overrides: Partial<InventoryItem> = {}) =>
@@ -79,27 +69,17 @@ describe("fresh linked campaigns", () => {
       ...overrides,
     });
 
-  it("treats only linked upcoming drops as startable without the unlinked opt-in", () => {
-    expect(isUpcomingDropStartable(fresh())).toBe(true);
-    expect(isUpcomingDropStartable(fresh({ linked: false }))).toBe(false);
-    expect(isUpcomingDropStartable(fresh({ linked: undefined }))).toBe(false);
-    expect(isUpcomingDropStartable(fresh({ linked: false }), true)).toBe(true);
+  it("makes an active, linked, unblocked 0-minute drop earnable", () => {
+    expect(canEarnDrop(fresh(), "upcoming")).toBe(true);
   });
 
-  it("makes an active, linked, unblocked 0-minute drop earnable with default settings", () => {
-    expect(canEarnDrop(fresh(), { category: "upcoming" })).toBe(true);
-    expect(canEarnDrop(fresh(), { category: "upcoming", allowUpcoming: false })).toBe(true);
-    // category derived from status ("locked" → "upcoming")
-    expect(canEarnDrop(fresh())).toBe(true);
-  });
-
-  it("keeps unlinked fresh drops behind the unlinked opt-in", () => {
+  it("leaves unlinked campaigns to the category: the soft hint does not block", () => {
     const unlinked = fresh({ linked: false, blockingReasonHints: ["account_not_linked"] });
-    expect(canEarnDrop(unlinked, { category: "upcoming" })).toBe(false);
-    expect(canEarnDrop(unlinked, { category: "upcoming", allowUpcoming: true })).toBe(true);
+    expect(canEarnDrop(unlinked, "upcoming")).toBe(true);
+    expect(canEarnDrop(unlinked, "not-linked")).toBe(false);
   });
 
-  it("keeps not-started, expired and chained linked drops excluded", () => {
+  it("keeps not-started, expired and chained drops excluded", () => {
     const blockedCases: Array<Partial<InventoryItem>> = [
       { blocked: true, blockingReasonHints: ["campaign_not_started"] },
       { blocked: true, blockingReasonHints: ["campaign_expired"] },
@@ -110,16 +90,47 @@ describe("fresh linked campaigns", () => {
       { blockingReasonHints: ["missing_prerequisite_drops:drop-0"] },
     ];
     for (const overrides of blockedCases) {
-      expect(canEarnDrop(fresh(overrides), { category: "upcoming" })).toBe(false);
-      expect(canEarnDrop(fresh(overrides), { category: "upcoming", allowUpcoming: true })).toBe(
-        false,
-      );
+      expect(canEarnDrop(fresh(overrides), "upcoming")).toBe(false);
     }
   });
 
   it("does not turn non-watchable linked drops earnable", () => {
-    expect(canEarnDrop(fresh({ requiredMinutes: 0 }), { category: "upcoming" })).toBe(false);
-    expect(canEarnDrop(fresh(), { category: "not-linked" })).toBe(false);
-    expect(canEarnDrop(fresh(), { category: "expired" })).toBe(false);
+    expect(canEarnDrop(fresh({ requiredMinutes: 0 }), "upcoming")).toBe(false);
+  });
+
+  // From the two settings to "is farmed", the way the app goes (getCategory, then canEarnDrop).
+  describe("unlinked campaigns are farmed only with their setting", () => {
+    const farmed = (item: InventoryItem, badges: boolean, games: boolean) =>
+      canEarnDrop(item, getCategory(item, true, badges, games));
+    const unlinked = { linked: false, blockingReasonHints: ["account_not_linked"] };
+    const states: Array<[string, Partial<InventoryItem>]> = [
+      ["never watched (0 minutes)", {}],
+      ["already started", { status: "progress", earnedMinutes: 10 }],
+    ];
+
+    for (const [name, state] of states) {
+      it(`${name}: the badge and emote setting`, () => {
+        const badge = fresh({ ...unlinked, ...state, campaignHasBadgeOrEmote: true });
+        expect(farmed(badge, false, false)).toBe(false);
+        expect(farmed(badge, true, false)).toBe(true);
+        expect(farmed(badge, false, true)).toBe(true);
+      });
+
+      it(`${name}: the badge setting is only for badge and emote campaigns`, () => {
+        const plain = fresh({ ...unlinked, ...state });
+        expect(farmed(plain, true, false)).toBe(false);
+        expect(farmed(plain, false, true)).toBe(true);
+      });
+    }
+
+    it("a campaign that has not started is never farmed", () => {
+      const notStarted = fresh({
+        ...unlinked,
+        campaignHasBadgeOrEmote: true,
+        blocked: true,
+        blockingReasonHints: ["campaign_not_started"],
+      });
+      expect(farmed(notStarted, true, true)).toBe(false);
+    });
   });
 });

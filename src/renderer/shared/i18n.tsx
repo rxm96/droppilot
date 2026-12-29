@@ -399,10 +399,10 @@ export const translations: Translations = {
     "settings.row.autoClaim.description": "Collects a drop as soon as Twitch lets you claim it.",
     "settings.row.autoSelect.label": "Pick a stream automatically",
     "settings.row.autoSelect.description":
-      "Starts a live channel with drops when nothing is playing.",
+      "Starts a live channel with drops when nothing is playing. Off: DropPilot waits until you pick a channel or resume the autopilot. After that it runs by itself.",
     "settings.row.autoSwitch.label": "Move on from stuck streams",
     "settings.row.autoSwitch.description":
-      "When the stream you watch goes offline or turns its drops off, DropPilot switches to another live channel with drops.",
+      "When the stream you watch goes offline or turns its drops off, DropPilot switches to another live channel with drops. Off: DropPilot waits first and only moves on after several minutes without drop progress.",
     "settings.row.allowUnlinked.label": "Farm games you haven't linked",
     "settings.row.badgesEmotes.label": "Farm unlinked badge and emote campaigns",
     "settings.autopilot.gamesHint": "which games, in what order:",
@@ -1137,10 +1137,10 @@ export const translations: Translations = {
     "settings.row.autoClaim.description": "Löst einen Drop ein, sobald Twitch es erlaubt.",
     "settings.row.autoSelect.label": "Stream automatisch wählen",
     "settings.row.autoSelect.description":
-      "Startet einen Live-Kanal mit Drops, wenn gerade nichts läuft.",
+      "Startet einen Live-Kanal mit Drops, wenn gerade nichts läuft. Aus: DropPilot wartet, bis du einen Kanal wählst oder den Autopiloten fortsetzt. Danach läuft er von selbst weiter.",
     "settings.row.autoSwitch.label": "Bei toten Streams weiterziehen",
     "settings.row.autoSwitch.description":
-      "Geht der Stream offline oder schaltet seine Drops ab, wechselt DropPilot zu einem anderen Live-Kanal mit Drops.",
+      "Geht der Stream offline oder schaltet seine Drops ab, wechselt DropPilot zu einem anderen Live-Kanal mit Drops. Aus: DropPilot wartet erst ab und wechselt nur, wenn mehrere Minuten lang keine Drop-Minuten dazukommen.",
     "settings.row.allowUnlinked.label": "Nicht verknüpfte Games farmen",
     "settings.row.badgesEmotes.label": "Nicht verknüpfte Badge- und Emote-Kampagnen farmen",
     "settings.autopilot.gamesHint": "welche Games, in welcher Reihenfolge:",

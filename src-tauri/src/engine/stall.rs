@@ -746,9 +746,11 @@ pub fn decide_watching_no_farmable(input: &WatchingNoFarmableInput) -> WatchingN
     if input.channels_loading && input.channels.is_empty() {
         return wait(Some(marker.clone()));
     }
-    for drop in input.target_drops.iter().filter(|d| {
-        d.status == InventoryStatus::Progress && can_earn_drop(d, Some(Category::InProgress), false)
-    }) {
+    for drop in input
+        .target_drops
+        .iter()
+        .filter(|d| d.status == InventoryStatus::Progress && can_earn_drop(d, Category::InProgress))
+    {
         if let Some(next) = pick_stall_recovery_channel(
             input.channels,
             input.watching,
