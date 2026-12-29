@@ -99,7 +99,16 @@ export function ChannelPicker({
   );
 
   return (
-    <div ref={containerRef} className="relative">
+    <div
+      ref={containerRef}
+      className="relative"
+      // Tab out of the open picker closes it. A blur without a next element
+      // (a click on its own text, the window losing focus) does not.
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (open && next instanceof Node && !event.currentTarget.contains(next)) close(false);
+      }}
+    >
       <Button
         ref={triggerRef}
         variant="dp-outline"
@@ -194,7 +203,11 @@ export function ChannelPicker({
                   type="button"
                   disabled={!countsDrops}
                   aria-current={isCurrent ? "true" : undefined}
-                  onClick={() => (isCurrent ? close(true) : onPick(channel))}
+                  onClick={() => {
+                    if (!isCurrent) onPick(channel);
+                    // The list closes and its rows go away: keep the focus.
+                    close(true);
+                  }}
                   className={cn(
                     "flex min-h-[44px] w-full items-center gap-2.5 rounded-[var(--dp-radius-md)] px-2.5 py-1.5 text-left transition-colors",
                     isCurrent
@@ -231,7 +244,10 @@ export function ChannelPicker({
             <Button
               variant="dp-outline"
               size="dp-md"
-              onClick={onBackToAuto}
+              onClick={() => {
+                onBackToAuto();
+                close(true);
+              }}
               disabled={!isManualPick}
               title={t("overview.picker.autoTitle")}
               className="flex-none"

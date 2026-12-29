@@ -68,7 +68,7 @@ export function AppearanceSection(props: AppearanceSectionProps) {
               value={props.language}
               onValueChange={(v) => props.setLanguage(v as "de" | "en")}
             >
-              <SelectTrigger tone="dp" aria-label={t("settings.aria.language")}>
+              <SelectTrigger tone="dp" className="w-full" aria-label={t("settings.aria.language")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent tone="dp">

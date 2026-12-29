@@ -132,8 +132,9 @@
   /* Text */
   --dp-text: #e8eaed;
   --dp-text-dim: #9aa0a8;
-  /* 4.9:1 on elevated panels (WCAG AA for small text). */
-  --dp-text-dimmer: #7d838c;
+  /* 5.9:1 on elevated panels, and still 4.7:1 or more on the accent tint over
+     them (the highlighted row) with every preset accent: WCAG AA for small text. */
+  --dp-text-dimmer: #8b919a;
 
   /* Accent: Soft Violet */
   --dp-accent: #a78bfa;

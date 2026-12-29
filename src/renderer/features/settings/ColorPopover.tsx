@@ -111,6 +111,7 @@ export function ColorPopover({ color, active, onPick }: ColorPopoverProps) {
   const popRef = React.useRef<HTMLDivElement>(null);
   const svRef = React.useRef<HTMLDivElement>(null);
   const hueRef = React.useRef<HTMLDivElement>(null);
+  const hexRef = React.useRef<HTMLInputElement>(null);
   const hsvRef = React.useRef(hsv);
   const [pos, setPos] = React.useState({ top: 0, left: 0 });
 
@@ -118,12 +119,15 @@ export function ColorPopover({ color, active, onPick }: ColorPopoverProps) {
     hsvRef.current = hsv;
   }, [hsv]);
 
-  // Re-seed from the incoming color each time the popover opens.
+  // Re-seed from the incoming color each time the popover opens. Every pick
+  // comes back as `color`: leave the hex field alone while its text already
+  // means that color, or the short form "3b1" would turn into "33bb11" in the
+  // middle of typing "3b1d8f".
   React.useEffect(() => {
     if (!open) return;
     const seeded = hexToHsv(color);
     if (seeded) setHsv(seeded);
-    setHexText(color);
+    setHexText((text) => (sanitizeHex(text) === color.toLowerCase() ? text : color));
   }, [open, color]);
 
   const reposition = React.useCallback(() => {
@@ -137,6 +141,18 @@ export function ColorPopover({ color, active, onPick }: ColorPopoverProps) {
   React.useLayoutEffect(() => {
     if (open) reposition();
   }, [open, reposition]);
+
+  // The popover is a portal at the end of the page: put the focus into it, so
+  // the keyboard does not have to walk through the rest of the settings first.
+  React.useEffect(() => {
+    if (open) hexRef.current?.focus({ preventScroll: true });
+  }, [open]);
+
+  /** Closes the popover and puts the focus back on its swatch. */
+  const closeToTrigger = React.useCallback(() => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }, []);
 
   React.useEffect(() => {
     if (!open) return;
@@ -157,7 +173,7 @@ export function ColorPopover({ color, active, onPick }: ColorPopoverProps) {
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") closeToTrigger();
     };
     window.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
@@ -165,7 +181,7 @@ export function ColorPopover({ color, active, onPick }: ColorPopoverProps) {
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, closeToTrigger]);
 
   const apply = React.useCallback(
     (next: Hsv) => {
@@ -313,9 +329,17 @@ export function ColorPopover({ color, active, onPick }: ColorPopoverProps) {
               <div className="flex flex-1 items-center rounded-[var(--dp-radius-sm)] border border-[color:var(--dp-border)] bg-[color:var(--dp-bg-app)] px-2 focus-within:border-[color:var(--dp-accent)]">
                 <span className="font-mono text-[12px] text-[color:var(--dp-text-dimmer)]">#</span>
                 <input
+                  ref={hexRef}
                   value={hexText.replace(/^#/, "")}
                   onChange={onHexChange}
                   onBlur={onHexBlur}
+                  // The only field in here: Tab leaves the popover, so close it
+                  // and go on from the swatch, where the page order continues.
+                  onKeyDown={(e) => {
+                    if (e.key !== "Tab") return;
+                    e.preventDefault();
+                    closeToTrigger();
+                  }}
                   maxLength={6}
                   spellCheck={false}
                   autoCapitalize="off"

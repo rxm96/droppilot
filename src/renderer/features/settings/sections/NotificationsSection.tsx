@@ -2,6 +2,7 @@ import * as React from "react";
 import { Button } from "@renderer/shared/components/ui/button";
 import { Input } from "@renderer/shared/components/ui/input";
 import { useI18n } from "@renderer/shared/i18n";
+import { MinutesField } from "../MinutesField";
 import { SettingRow } from "../SettingRow";
 import { SettingsPanel } from "../SettingsPanel";
 import { SettingsToggle } from "../SettingsToggle";
@@ -145,17 +146,13 @@ export function NotificationsSection(props: NotificationsSectionProps) {
         props.alertsDropEndingSoon,
         props.setAlertsDropEndingSoon,
         <span className="flex items-center gap-2 font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
-          <Input
-            tone="dp"
-            type="number"
+          <MinutesField
+            value={props.alertsDropEndingMinutes}
             min={1}
             max={60}
-            value={props.alertsDropEndingMinutes}
-            onChange={(e) =>
-              props.setAlertsDropEndingMinutes(Math.max(1, Number(e.target.value) || 1))
-            }
+            onCommit={props.setAlertsDropEndingMinutes}
             disabled={off || !props.alertsDropEndingSoon}
-            aria-label={t("settings.aria.endingSoonMinutes")}
+            ariaLabel={t("settings.aria.endingSoonMinutes")}
             className="w-16"
           />
           {t("settings.row.alertsDropEndingMinutes.suffix")}
