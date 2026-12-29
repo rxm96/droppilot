@@ -72,7 +72,12 @@ The **watch engine** (auto-select / auto-switch / stall recovery / target suppre
 
 ### i18n
 
-`src/renderer/shared/i18n.tsx` holds flat key→string dictionaries for **English and German**. Add every new key to **both** locale blocks. User-facing release notes from GitHub render as-is (English) — only UI chrome is translated.
+The texts are flat key→string dictionaries, one JSON file per language in `src/shared/locales/` (`en`, `de`, `es`, `fr`, `it`, `pl`, `pt-BR`, `ru`, `tr`); `src/shared/languages.ts` lists the languages. Add every new key to **every** file, with the same placeholders (`i18n.test.ts` checks both). User-facing release notes from GitHub render as-is (English) — only UI chrome is translated.
+
+- `src/renderer/shared/i18n.tsx` bundles English (the fallback) and German (the default) and loads the others on first use (`loadLanguage`).
+- Rust shows its own texts (notifications, tray) from the same files: `src-tauri/build.rs` copies the keys it needs, `app/texts.rs` looks them up.
+- Counts have no plural rules beyond `.one` / `.other`. Where a language needs more forms (Polish, Russian), word the `.other` text so it fits any number ("dropy: {count}").
+- A new language is a new JSON file plus its entry in `languages.ts`. Check its layout in the UI: long words must fit at 900 px.
 
 ## Testing convention
 

@@ -12,6 +12,10 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+### Added
+
+- DropPilot now also speaks Spanish, French, Italian, Polish, Portuguese (Brazil), Russian and Turkish. Pick your language under Settings, Appearance. Notifications and the tray menu follow it too.
+
 ## [5.0.4] - 2026-12-29
 
 ### Fixed

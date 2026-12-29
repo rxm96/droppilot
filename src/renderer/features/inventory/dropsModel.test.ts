@@ -179,9 +179,9 @@ describe("formatRank", () => {
     ]);
   });
 
-  it("German ordinal dot", () => {
-    expect(formatRank(1, "de")).toBe("1.");
-    expect(formatRank(12, "de")).toBe("12.");
+  it("the bare number in every other language", () => {
+    expect(formatRank(1, "de")).toBe("1");
+    expect(formatRank(12, "fr")).toBe("12");
   });
 });
 

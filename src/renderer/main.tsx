@@ -8,7 +8,8 @@ import {
   reportUiReady,
 } from "@renderer/shared/platform/installAppApi";
 import { initDemoShell, isDemoShell } from "@renderer/shared/platform/demoShell";
-import { primeSettings } from "@renderer/shared/hooks/app/useSettingsStore";
+import { initialSettings, primeSettings } from "@renderer/shared/hooks/app/useSettingsStore";
+import { loadLanguage } from "@renderer/shared/i18n";
 import "./app.css";
 
 // Stale keys: the removed warmup mode, and the old first-paint cache of the UI
@@ -32,6 +33,9 @@ async function start() {
   const settings = await window.appApi.settings.get().catch(() => null);
   initUiPrefs(settings);
   primeSettings(settings);
+  // The first render is in the saved language. If its dictionary cannot be
+  // loaded, the window still opens, in English.
+  await loadLanguage(initialSettings(settings, false).language).catch(() => undefined);
   await initDemoShell(async () => settings ?? { demoMode: false });
   connectEngine(isDemoShell());
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

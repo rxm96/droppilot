@@ -21,7 +21,8 @@ describe("SETTINGS_SCHEMA descriptors", () => {
   it("enumOf (language): accepts members, falls back otherwise", () => {
     const d = SETTINGS_SCHEMA.language;
     expect(d.normalize("en", "de")).toBe("en");
-    expect(d.normalize("fr", "de")).toBe("de");
+    expect(d.normalize("pt-BR", "de")).toBe("pt-BR");
+    expect(d.normalize("xx", "de")).toBe("de");
     expect(d.normalize(42, "en")).toBe("en");
   });
 
@@ -179,7 +180,7 @@ describe("normalizeSettings (load path: fallback = default)", () => {
     const result = normalizeSettings({
       autoClaim: "yes",
       demoMode: true,
-      language: "fr",
+      language: "xx",
       priorityGames: "nope",
       theme: "blue",
       accent: 42,

@@ -1,7 +1,7 @@
 // Shared formatting helpers for the Phase 2 Overview panels.
 // No React imports — pure functions.
 
-import type { Language } from "@renderer/shared/i18n";
+import { translate, type Language } from "@renderer/shared/i18n";
 
 /**
  * The hero's "% complete" is about the active drop only. With nothing being
@@ -66,7 +66,8 @@ export function formatPercent(n: number): string {
 }
 
 /**
- * How long ago something happened, compact: "13s ago" / "vor 13 s".
+ * How long ago something happened, compact: "13s ago" / "vor 13 s". The
+ * wording is the dictionary's (`time.ago.*`).
  * "--" for a missing or idle (<= 0) timestamp.
  */
 export function formatRelative(
@@ -83,16 +84,10 @@ export function formatRelative(
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
-  if (language === "de") {
-    if (seconds < 60) return `vor ${seconds} s`;
-    if (minutes < 60) return `vor ${minutes} Min.`;
-    if (hours < 24) return `vor ${hours} Std. ${minutes % 60} Min.`;
-    return `vor ${days} T.`;
-  }
-  if (seconds < 60) return `${seconds}s ago`;
-  if (minutes < 60) return `${minutes}m ago`;
-  if (hours < 24) return `${hours}h ${minutes % 60}m ago`;
-  return `${days}d ago`;
+  if (seconds < 60) return translate(language, "time.ago.seconds", { count: seconds });
+  if (minutes < 60) return translate(language, "time.ago.minutes", { count: minutes });
+  if (hours < 24) return translate(language, "time.ago.hours", { hours, minutes: minutes % 60 });
+  return translate(language, "time.ago.days", { count: days });
 }
 
 /**

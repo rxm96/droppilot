@@ -20,11 +20,9 @@ import type { DropsRow } from "./dropsModel";
 
 type Translator = (key: string, vars?: Record<string, string | number>) => string;
 
-// en-GB for English: "Sat 9 Nov, 18:00" with the 24h clock the app uses everywhere.
-const DATE_LOCALE: Record<Language, string> = { en: "en-GB", de: "de-DE" };
-
 function dateFormatter(language: Language): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat(DATE_LOCALE[language] ?? "en-GB", {
+  // en-GB for English: "Sat 9 Nov, 18:00" with the 24h clock the app uses everywhere.
+  return new Intl.DateTimeFormat(language === "en" ? "en-GB" : language, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -41,10 +39,10 @@ function whyText(
   formatDate: (ts: number) => string,
 ): string {
   // Blocking reasons are written as labels ("Account not linked"); mid-sentence
-  // English wants them lowercase. German keeps the case (nouns stay capitalised).
+  // they are lowercase. Only German keeps the case (nouns stay capitalised).
   const reasonText = (hint: string) => {
     const text = formatBlockingReason(hint, t);
-    return language === "en" ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+    return language === "de" ? text : text.charAt(0).toLowerCase() + text.slice(1);
   };
   return parts
     .map((part) => {
