@@ -165,34 +165,33 @@ export function Titlebar({
           </Pill>
         )}
         {typeof apiLatencyMs === "number" && <Pill tone="dim">api {apiLatencyMs}ms</Pill>}
+      </div>
 
-        {/* Window controls.
-            self-stretch overrides the parent's items-center so this wrapper
-            spans the full 36px titlebar height; each button below then uses
-            h-full to render a proper 46x36 hit-target like the OS controls. */}
-        <div className="flex items-stretch self-stretch ml-1.5 -mr-1" style={noDrag}>
-          <WindowButton
-            ariaLabel={t("chrome.window.minimize")}
-            onClick={() => sendWindowControl("minimize")}
-          >
-            <Minus size={13} strokeWidth={1.7} />
-          </WindowButton>
-          <WindowButton
-            ariaLabel={isMaximized ? t("chrome.window.restore") : t("chrome.window.maximize")}
-            onClick={handleMaxRestore}
-          >
-            {/* Always the single-square (windowed) glyph for visual consistency —
-                  the button still toggles maximize/restore; only the label changes. */}
-            <Square size={11} strokeWidth={1.8} />
-          </WindowButton>
-          <WindowButton
-            ariaLabel={t("chrome.window.close")}
-            onClick={() => sendWindowControl("close")}
-            danger
-          >
-            <X size={14} strokeWidth={1.8} />
-          </WindowButton>
-        </div>
+      {/* Window controls. A direct child of the titlebar: self-stretch only
+          reaches the titlebar's full height from here, and each button below
+          then fills it with h-full, like the OS controls. */}
+      <div className="-mr-1 flex items-stretch self-stretch" style={noDrag}>
+        <WindowButton
+          ariaLabel={t("chrome.window.minimize")}
+          onClick={() => sendWindowControl("minimize")}
+        >
+          <Minus size={13} strokeWidth={1.7} />
+        </WindowButton>
+        <WindowButton
+          ariaLabel={isMaximized ? t("chrome.window.restore") : t("chrome.window.maximize")}
+          onClick={handleMaxRestore}
+        >
+          {/* Always the single-square (windowed) glyph for visual consistency —
+              the button still toggles maximize/restore; only the label changes. */}
+          <Square size={11} strokeWidth={1.8} />
+        </WindowButton>
+        <WindowButton
+          ariaLabel={t("chrome.window.close")}
+          onClick={() => sendWindowControl("close")}
+          danger
+        >
+          <X size={14} strokeWidth={1.8} />
+        </WindowButton>
       </div>
     </div>
   );

@@ -20,6 +20,7 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Fixed
 
+- Title bar: hovering over minimize, maximize or close now highlights the whole button instead of a thin strip.
 - Overview: while Twitch counts no minutes, the card no longer adds minutes by the clock or shows a
   ready time. After 4 minutes without a counted minute it says that the drop is not making progress.
 - Overview: when the first drop check fails, the card says that the drops could not be loaded and
