@@ -63,7 +63,6 @@ export type FarmPlanInput = {
   obeyPriority: boolean;
   activeTargetGame: string;
   activeDrop: { id: string; eta: number | null } | null;
-  allowUpcoming: boolean;
   now: number;
   /**
    * Games the engine will not pick until the given time: stall cooldowns, and
@@ -148,8 +147,7 @@ export function buildFarmPlan(input: FarmPlanInput): FarmPlan {
   // The engine's is_ranked_above: on the user's list, and `other` is below it or not on it.
   const rankedAbove = (game: string, other: string): boolean =>
     rank(game) >= 0 && (rank(other) < 0 || rank(game) < rank(other));
-  const canEarn = ({ item, category }: Entry) =>
-    canEarnDrop(item, { category, allowUpcoming: input.allowUpcoming });
+  const canEarn = ({ item, category }: Entry) => canEarnDrop(item, category);
   // A game left early comes back later: the drops that already have a row,
   // and what the others still needed when the game was left.
   const listed = new Map<string, number | null>();

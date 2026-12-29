@@ -21,11 +21,18 @@ function item(partial: Partial<InventoryItem> & { id: string; game: string }): I
   };
 }
 
+// Like getCategory with both "unlinked" settings off.
 function withCategories(items: InventoryItem[]): FarmPlanInput["withCategories"] {
   return items.map((it) => ({
     item: it,
     category:
-      it.status === "progress" ? "in-progress" : it.status === "locked" ? "upcoming" : "finished",
+      it.linked === false
+        ? "not-linked"
+        : it.status === "progress"
+          ? "in-progress"
+          : it.status === "locked"
+            ? "upcoming"
+            : "finished",
   }));
 }
 
@@ -37,7 +44,6 @@ function plan(items: InventoryItem[], overrides: Partial<FarmPlanInput> = {}) {
     obeyPriority: false,
     activeTargetGame: "Valorant",
     activeDrop: null,
-    allowUpcoming: false,
     now,
     ...overrides,
   });

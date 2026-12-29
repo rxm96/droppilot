@@ -139,6 +139,7 @@ describe("buildNeedsYouItems", () => {
     rankedGames: ["Valorant", "Rust"],
     campaigns: [] as CampaignSummary[],
     allowUnlinkedGames: false,
+    allowUnlinkedBadgeEmotes: false,
     now,
   };
 
@@ -215,6 +216,29 @@ describe("buildNeedsYouItems", () => {
     expect(
       buildNeedsYouItems({ ...base, allowUnlinkedGames: true, items: [drop({ linked: false })] }),
     ).toEqual([]);
+  });
+});
+
+describe("buildNeedsYouItems with the badge and emote setting", () => {
+  const input = {
+    authExpired: false,
+    rankedGames: ["Rust"],
+    campaigns: [] as CampaignSummary[],
+    allowUnlinkedGames: false,
+    now: Date.parse("2026-11-06T12:00:00Z"),
+  };
+  const badge = drop({ id: "badge", title: "Badge", linked: false, campaignHasBadgeOrEmote: true });
+  const skin = drop({ id: "skin", linked: false });
+
+  it("asks for no link for campaigns the setting farms anyway", () => {
+    const of = (allowUnlinkedBadgeEmotes: boolean, items: InventoryItem[]) =>
+      buildNeedsYouItems({ ...input, allowUnlinkedBadgeEmotes, items });
+    expect(of(false, [badge])).toMatchObject([{ kind: "link", dropTitle: "Badge" }]);
+    expect(of(true, [badge])).toEqual([]);
+    // Other campaigns of the game still need the link.
+    expect(of(true, [badge, skin])).toMatchObject([
+      { kind: "link", dropTitle: "Metal Door Skin", moreCount: 0 },
+    ]);
   });
 });
 

@@ -310,10 +310,7 @@ export function useAppModel() {
     () => resolvePriorityGameNames(priorityGames, inventoryItems),
     [inventoryItems, priorityGames],
   );
-  const fallbackOrder = useMemo(
-    () => computeFallbackOrder(withCategories, { allowUpcoming: allowUnlinkedGames }),
-    [allowUnlinkedGames, withCategories],
-  );
+  const fallbackOrder = useMemo(() => computeFallbackOrder(withCategories), [withCategories]);
   // While paused or idle nothing is being earned: no "watching" row.
   const planActiveDropId = watching && activeDropInfo ? activeDropInfo.id : null;
   // The live ETA moves every second; the table only shows minutes. Floor,
@@ -347,12 +344,10 @@ export function useAppModel() {
               eta: planActiveEtaMinute === null ? null : planActiveEtaMinute * 60_000,
             }
           : null,
-        allowUpcoming: allowUnlinkedGames,
         now: nowMinute * 60_000,
         holds: planHolds,
       }),
     [
-      allowUnlinkedGames,
       planHolds,
       displayTargetGame,
       fallbackOrder,
@@ -396,9 +391,18 @@ export function useAppModel() {
         rankedGames,
         campaigns,
         allowUnlinkedGames,
+        allowUnlinkedBadgeEmotes: enableBadgesEmotes,
         now: nowMinute * 60_000,
       }),
-    [allowUnlinkedGames, auth.status, campaigns, inventoryItems, nowMinute, rankedGames],
+    [
+      allowUnlinkedGames,
+      auth.status,
+      campaigns,
+      enableBadgesEmotes,
+      inventoryItems,
+      nowMinute,
+      rankedGames,
+    ],
   );
   const dropsNeedingYou = needsYouItems.filter((item) => item.kind !== "session-expired").length;
 

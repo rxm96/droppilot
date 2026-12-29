@@ -136,7 +136,8 @@ const needsAccountLink = (item: InventoryItem): boolean =>
  * be claimed, and ranked games whose drops need an account link (one item per
  * game). Unranked games are left out: the user never asked for them. With
  * "allow unlinked campaigns" on, the link items are skipped, like the drops
- * view's link banner.
+ * view's link banner. With the badge and emote setting on, the drops of those
+ * campaigns are skipped: they are farmed without a link.
  */
 export function buildNeedsYouItems(input: {
   authExpired: boolean;
@@ -145,6 +146,7 @@ export function buildNeedsYouItems(input: {
   rankedGames: string[];
   campaigns: CampaignSummary[];
   allowUnlinkedGames: boolean;
+  allowUnlinkedBadgeEmotes: boolean;
   now: number;
 }): NeedsYouItem[] {
   const out: NeedsYouItem[] = [];
@@ -160,7 +162,8 @@ export function buildNeedsYouItems(input: {
         sameGameName(i.game, ranked) &&
         i.status !== "claimed" &&
         !isExpired(i, input.now) &&
-        needsAccountLink(i),
+        needsAccountLink(i) &&
+        !(input.allowUnlinkedBadgeEmotes && i.campaignHasBadgeOrEmote === true),
     );
     if (drops.length === 0) continue;
     const first = drops[0];

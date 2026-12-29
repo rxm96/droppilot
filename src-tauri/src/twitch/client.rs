@@ -86,6 +86,11 @@ impl RevalidateResult {
             Self::MissingToken | Self::Unauthorized | Self::RefreshFailed { .. }
         )
     }
+    /// Twitch no longer accepts a session that was there. `MissingToken` is not
+    /// this: the user signed out, and a late answer arrived after it.
+    pub fn is_expired(&self) -> bool {
+        matches!(self, Self::Unauthorized | Self::RefreshFailed { .. })
+    }
 }
 
 #[derive(Default)]
@@ -876,6 +881,12 @@ mod tests {
         assert!(R::MissingToken.is_fatal());
         assert!(R::Unauthorized.is_fatal());
         assert!(R::RefreshFailed { message: None }.is_fatal());
+        // Only a session Twitch turned down has expired; none at all is a sign-out.
+        assert!(R::Unauthorized.is_expired());
+        assert!(R::RefreshFailed { message: None }.is_expired());
+        assert!(!R::MissingToken.is_expired());
+        assert!(!valid.is_expired());
+        assert!(!R::Error { message: None }.is_expired());
     }
 
     #[test]
