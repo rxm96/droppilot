@@ -132,7 +132,7 @@ function DropRow({ row, durations }: { row: PlanTableDropRow; durations: boolean
       </td>
       <td
         className={cn(
-          "py-3 font-mono tabular-nums",
+          "whitespace-nowrap py-3 font-mono tabular-nums",
           blocked ? "text-[color:var(--dp-text-dimmer)]" : "text-[color:var(--dp-text-dim)]",
         )}
       >
@@ -148,6 +148,8 @@ function DropRow({ row, durations }: { row: PlanTableDropRow; durations: boolean
 /** "plan · today": when each drop will be ready, in farm order. */
 export function PlanPanel({ table, loading, signedOut, onOpenGames }: PlanPanelProps) {
   const { t } = useI18n();
+  // The clock sits inside the sentence ("all done by 08:47 at the earliest").
+  const [doneByBefore, doneByAfter = ""] = t("overview.plan.doneBy").split("{time}");
   return (
     <section
       aria-labelledby="plan-title"
@@ -161,10 +163,11 @@ export function PlanPanel({ table, loading, signedOut, onOpenGames }: PlanPanelP
         <span>
           {!loading && table.doneAt && (
             <>
-              {t("overview.plan.doneBy")}{" "}
+              {doneByBefore}
               <span className="text-[color:var(--dp-text)]">
                 <PlanClockText value={table.doneAt} />
               </span>
+              {doneByAfter}
               {" · "}
             </>
           )}

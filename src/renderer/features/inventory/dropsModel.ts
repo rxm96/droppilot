@@ -253,12 +253,18 @@ export function buildDropsView(input: {
   const query = input.search.trim().toLowerCase();
   const planRowById = new Map<string, FarmPlanDropRow>();
   const planIndex = new Map<string, number>();
-  const switchAtByGame: Array<{ game: string; at: number }> = [];
+  // The switch a drop waits for. A game left for a higher-ranked one has rows
+  // on both sides of its switch row; only the later ones wait for it.
+  const switchAtByDrop = new Map<string, number>();
+  let lastSwitch: { game: string; at: number } | null = null;
   plan.rows.forEach((row, index) => {
-    if (row.kind === "switch") switchAtByGame.push({ game: row.game, at: row.at });
+    if (row.kind === "switch") lastSwitch = row;
     else {
       planRowById.set(row.dropId, row);
       planIndex.set(row.dropId, index);
+      if (lastSwitch && sameGameName(lastSwitch.game, row.game)) {
+        switchAtByDrop.set(row.dropId, lastSwitch.at);
+      }
     }
   });
   const campaignById = new Map(input.campaigns.map((c) => [c.id, c]));
@@ -266,7 +272,7 @@ export function buildDropsView(input: {
   const rows: DropsRow[] = input.items.map((item) => {
     const planRow = planRowById.get(item.id);
     const cls = classifyDrop(item, { planRow, now });
-    const switchRow = switchAtByGame.find((s) => sameGameName(s.game, item.game));
+    const switchAt = switchAtByDrop.get(item.id);
     const live = input.activeDrop?.id === item.id ? input.activeDrop.earnedMinutes : null;
     const imageUrl = item.imageUrl?.trim();
     const readyAt = cls.bucket === "farming" ? (planRow?.readyAt ?? null) : null;
@@ -279,7 +285,7 @@ export function buildDropsView(input: {
       status: cls.status,
       note: rowNote(item, cls, {
         planRow,
-        switchAt: switchRow ? formatPlanClock(switchRow.at, now) : undefined,
+        switchAt: switchAt === undefined ? undefined : formatPlanClock(switchAt, now),
         watchingChannel: input.watchingChannel,
         now,
       }),

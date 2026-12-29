@@ -12,6 +12,10 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+### Changed
+
+- German: a few texts read better, for example "Anmeldung läuft…" while signing in and "letzter Ping" under the channel name. English: the plan says "all done by 08:47 at the earliest".
+
 ### Fixed
 
 - Overview: while Twitch counts no minutes, the card no longer adds minutes by the clock or shows a
@@ -28,6 +32,10 @@ GitHub Release (which the app's update history shows) is built from that section
   count names the game it is about and is hidden while no game is farmed.
 - Viewer counts and the daily average in Stats use the number format of the app language, not of
   Windows.
+- The plan shows the return to a game you ranked higher at the right time: after the drop DropPilot is on, not after every drop of the lower game. The later times and "all done by" are right again, and the rule text in the Games view says the same.
+- Drop details name the real reason a drop is not farmed. A missing account link is no longer explained as "not in your games"; that sentence only shows with the rule "Wait".
+- Drop details no longer say a drop is claimed automatically when "Claim drops automatically" is off.
+- The watched minutes in the plan table, like "20 / 120", stay on one line.
 
 ## [5.0.2] - 2026-12-27
 

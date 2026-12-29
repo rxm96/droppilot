@@ -11,6 +11,11 @@
  * drop is ready, skipping a game the engine still holds then (stall cooldown
  * or stall-stop).
  *
+ * Like the engine (compute_next_active_target_game), a game is left earlier
+ * when a game the user ranked above it can be farmed again: between two
+ * drops, never in the middle of one. The rest of the left game comes back at
+ * its own rank, with the minutes it already got.
+ *
  * The output is an estimate that assumes continuous watching. It reuses the
  * engine's own eligibility rules (canEarnDrop, sameGameName) so it lists the
  * same drops the engine would actually watch for.
@@ -139,20 +144,33 @@ export function buildFarmPlan(input: FarmPlanInput): FarmPlan {
 
   const holdUntil = (game: string): number =>
     Object.entries(input.holds ?? {}).find(([g]) => sameGameName(g, game))?.[1] ?? 0;
+  const rank = (game: string): number => input.gameOrder.findIndex((g) => sameGameName(g, game));
+  // The engine's is_ranked_above: on the user's list, and `other` is below it or not on it.
+  const rankedAbove = (game: string, other: string): boolean =>
+    rank(game) >= 0 && (rank(other) < 0 || rank(game) < rank(other));
+  const canEarn = ({ item, category }: Entry) =>
+    canEarnDrop(item, { category, allowUpcoming: input.allowUpcoming });
+  // A game left early comes back later: the drops that already have a row,
+  // and what the others still needed when the game was left.
+  const listed = new Map<string, number | null>();
+  const leftMs = new Map<string, number>();
+  const left = (item: InventoryItem): number => leftMs.get(item.id) ?? remainingMs(item);
+  const openEntries = (game: string): Entry[] =>
+    input.withCategories.filter(
+      ({ item }) =>
+        sameGameName(item.game, game) &&
+        !listed.has(item.id) &&
+        item.status !== "claimed" &&
+        !isFinished(item) &&
+        !hints(item).includes("campaign_expired"),
+    );
+
   const queue = [...games];
   while (queue.length > 0) {
     // Like the engine: a game still held at the cursor waits behind free ones.
     const free = queue.findIndex((g) => holdUntil(g) <= cursor);
     const [game] = queue.splice(Math.max(0, free), 1);
-    const entries: Entry[] = input.withCategories.filter(
-      ({ item }) =>
-        sameGameName(item.game, game) &&
-        item.status !== "claimed" &&
-        !isFinished(item) &&
-        !hints(item).includes("campaign_expired"),
-    );
-    const canEarn = ({ item, category }: Entry) =>
-      canEarnDrop(item, { category, allowUpcoming: input.allowUpcoming });
+    const entries = openEntries(game);
 
     const readyAt = new Map<string, number>();
     const earnable = entries.filter(canEarn);
@@ -162,15 +180,13 @@ export function buildFarmPlan(input: FarmPlanInput): FarmPlan {
     const activeEntry = earnable.find(({ item }) => item.id === input.activeDrop?.id);
     const liveEta = activeEntry ? (input.activeDrop?.eta ?? null) : null;
     const liveDeltaMs =
-      activeEntry && liveEta !== null
-        ? Math.max(0, cursor + remainingMs(activeEntry.item) - liveEta)
-        : 0;
+      activeEntry && liveEta !== null ? Math.max(0, cursor + left(activeEntry.item) - liveEta) : 0;
     for (const { item } of earnable) {
       readyAt.set(
         item.id,
         item.id === activeEntry?.item.id && liveEta !== null
           ? liveEta
-          : cursor + Math.max(0, remainingMs(item) - liveDeltaMs),
+          : cursor + Math.max(0, left(item) - liveDeltaMs),
       );
     }
 
@@ -192,9 +208,12 @@ export function buildFarmPlan(input: FarmPlanInput): FarmPlan {
     while (pending.length > 0 && progressed) {
       progressed = false;
       pending = pending.filter(({ item }) => {
-        const prereqTimes = prerequisiteIds(item).map((id) => readyAt.get(id));
+        // A prerequisite from an earlier visit of this game is ready by now.
+        const prereqTimes = prerequisiteIds(item).map(
+          (id) => readyAt.get(id) ?? (typeof listed.get(id) === "number" ? cursor : undefined),
+        );
         if (prereqTimes.some((t) => t === undefined)) return true;
-        readyAt.set(item.id, Math.max(...(prereqTimes as number[])) + remainingMs(item));
+        readyAt.set(item.id, Math.max(...(prereqTimes as number[])) + left(item));
         progressed = true;
         return false;
       });
@@ -223,23 +242,49 @@ export function buildFarmPlan(input: FarmPlanInput): FarmPlan {
         return row;
       })
       .sort((a, b) => (a.readyAt as number) - (b.readyAt as number));
+    // A drop whose campaign ends first stops counting at endsAt; the engine
+    // moves on then, so the drop is over there rather than at its readyAt.
+    const overAt = (row: FarmPlanDropRow): number =>
+      row.wontFinishInTime
+        ? endsAtMs(itemById.get(row.dropId) as InventoryItem)
+        : (row.readyAt as number);
 
-    if (timed.length > 0) {
+    // The first moment between two drops at which a game ranked above this
+    // one is free and has something to earn: the engine goes there. A watched
+    // drop is always finished first.
+    const activeRow = timed.find((r) => r.dropId === activeEntry?.item.id);
+    const takeoverAt = timed
+      .map(overAt)
+      .filter((at) => at >= (activeRow ? overAt(activeRow) : cursor))
+      .sort((a, b) => a - b)
+      .find((at) =>
+        queue.some(
+          (g) => rankedAbove(g, game) && holdUntil(g) <= at && openEntries(g).some(canEarn),
+        ),
+      );
+    const kept = takeoverAt === undefined ? timed : timed.filter((r) => overAt(r) <= takeoverAt);
+
+    if (kept.length > 0) {
       if (hadTimedGame) rows.push({ kind: "switch", game, at: cursor });
       hadTimedGame = true;
-      // A drop whose campaign ends first stops counting at endsAt; the engine
-      // moves on then, so the game ends there rather than at its readyAt.
-      cursor = Math.max(
-        ...timed.map((r) => {
-          const end = endsAtMs(itemById.get(r.dropId) as InventoryItem);
-          return r.wontFinishInTime ? end : (r.readyAt as number);
-        }),
-      );
+      cursor = Math.max(...kept.map(overAt));
       doneAt = cursor;
     }
-    rows.push(...timed);
+    rows.push(...kept);
+    for (const row of kept) listed.set(row.dropId, row.readyAt);
     for (const { item } of blocked) {
       rows.push({ ...dropRow(item, null), blockedReason: hints(item)[0] ?? "blocked" });
+      listed.set(item.id, null);
+    }
+    if (kept.length < timed.length) {
+      // The rest waits at the game's own rank and keeps the minutes it got.
+      for (const row of timed) {
+        if (kept.includes(row)) continue;
+        const item = itemById.get(row.dropId) as InventoryItem;
+        leftMs.set(item.id, Math.min(left(item), (row.readyAt as number) - cursor));
+      }
+      const behind = queue.findIndex((g) => !rankedAbove(g, game));
+      queue.splice(behind < 0 ? queue.length : behind, 0, game);
     }
   }
 

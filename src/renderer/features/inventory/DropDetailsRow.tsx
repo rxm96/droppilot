@@ -12,6 +12,7 @@ import {
   buildDropDetails,
   formatMinutesLeft,
   type DropAction,
+  type DropRules,
   type ReadyReason,
   type WhyPart,
 } from "./dropDetails";
@@ -93,6 +94,7 @@ export type DropDetailsRowProps = {
   campaigns: CampaignSummary[];
   rankedGames: string[];
   farmingGame: string | null;
+  rules: DropRules;
   onAddPriorityGame: (game: string) => void;
   onOpenAccountLink: (url?: string) => void;
 };
@@ -106,13 +108,14 @@ export function DropDetailsRow({
   campaigns,
   rankedGames,
   farmingGame,
+  rules,
   onAddPriorityGame,
   onOpenAccountLink,
 }: DropDetailsRowProps) {
   const { t, language } = useI18n();
   const details = React.useMemo(
-    () => buildDropDetails(row, { campaigns, rankedGames, farmingGame, now: Date.now() }),
-    [campaigns, farmingGame, rankedGames, row],
+    () => buildDropDetails(row, { campaigns, rankedGames, farmingGame, ...rules, now: Date.now() }),
+    [campaigns, farmingGame, rankedGames, row, rules],
   );
   const formatter = React.useMemo(() => dateFormatter(language), [language]);
   const formatDate = (ts: number) => formatter.format(ts);
