@@ -1,3 +1,4 @@
+import { LANGUAGE_CODES } from "./languages";
 import { DEFAULT_UPDATE_CHANNEL, UPDATE_CHANNELS, normalizeUpdateChannel } from "./updateChannels";
 
 /**
@@ -66,7 +67,7 @@ const stringArray = (): SettingDescriptor<string[]> => ({
 export const SETTINGS_SCHEMA = {
   priorityGames: stringArray(),
   obeyPriority: bool(false),
-  language: enumOf(["de", "en"] as const, "de"),
+  language: enumOf(LANGUAGE_CODES, "de"),
   autoStart: bool(false),
   autoClaim: bool(true),
   autoSelect: bool(true),
