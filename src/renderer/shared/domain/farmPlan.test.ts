@@ -290,6 +290,121 @@ describe("buildFarmPlan", () => {
     expect(drops(result.rows).map((r) => r.dropId)).toEqual(["pv"]);
   });
 
+  describe("a game ranked above the watched one can be farmed again", () => {
+    // The user's list is Alpha, Beta. Alpha is on a break, so Beta is watched.
+    const items = [
+      item({ id: "b1", game: "Beta", campaignId: "c1", earnedMinutes: 20 }),
+      item({ id: "b2", game: "Beta", campaignId: "c1", earnedMinutes: 20, requiredMinutes: 120 }),
+      item({ id: "b3", game: "Beta", campaignId: "c2" }),
+      item({ id: "a1", game: "Alpha" }),
+    ];
+    const base: Partial<FarmPlanInput> = {
+      gameOrder: ["Alpha", "Beta"],
+      activeTargetGame: "Beta",
+      activeDrop: { id: "b1", eta: now + 40 * MIN },
+    };
+    const outline = (rows: FarmPlanRow[]) =>
+      rows.map((r) => (r.kind === "switch" ? `> ${r.game}` : r.dropId));
+
+    it("goes back after the watched drop and returns to the rest later", () => {
+      const result = plan(items, { ...base, holds: { Alpha: now + 27 * MIN } });
+      expect(outline(result.rows)).toEqual(["b1", "> Alpha", "a1", "> Beta", "b3", "b2"]);
+      expect(result.rows[1]).toEqual({ kind: "switch", game: "Alpha", at: now + 40 * MIN });
+      expect(drop(result.rows, "a1")).toMatchObject({ readyAt: now + 100 * MIN, status: "next" });
+      expect(result.rows[3]).toEqual({ kind: "switch", game: "Beta", at: now + 100 * MIN });
+      // The 40 minutes on Beta counted for its other drops, too.
+      expect(drop(result.rows, "b3")).toMatchObject({ readyAt: now + 120 * MIN, status: "queued" });
+      expect(drop(result.rows, "b2")).toMatchObject({ readyAt: now + 160 * MIN, status: "queued" });
+      expect(result.doneAt).toBe(now + 160 * MIN);
+    });
+
+    it("stays for the next drop while the break lasts longer than the watched drop", () => {
+      const result = plan(items, { ...base, holds: { Alpha: now + 50 * MIN } });
+      // b1 is ready at +40, Alpha is free at +50: Beta is left after b3 (+60).
+      expect(outline(result.rows)).toEqual(["b1", "b3", "> Alpha", "a1", "> Beta", "b2"]);
+      expect(drop(result.rows, "a1")?.readyAt).toBe(now + 120 * MIN);
+      expect(drop(result.rows, "b2")?.readyAt).toBe(now + 160 * MIN);
+    });
+
+    it("never leaves in the middle of the watched drop", () => {
+      // Alpha is free at once, b3 would be ready before b1: b1 is finished first.
+      const quick = [...items.slice(0, 2), item({ id: "b3", game: "Beta", earnedMinutes: 50 })];
+      const result = plan([...quick, items[3]], base);
+      expect(outline(result.rows)).toEqual(["b3", "b1", "> Alpha", "a1", "> Beta", "b2"]);
+    });
+
+    it("keeps the plan when the higher game cannot be farmed", () => {
+      const whole = ["b1", "b3", "b2", "> Alpha", "a1"];
+      // Stopped after a stall: never free.
+      expect(outline(plan(items, { ...base, holds: { Alpha: Infinity } }).rows)).toEqual(whole);
+      // Free, but only after the last drop of Beta.
+      expect(outline(plan(items, { ...base, holds: { Alpha: now + 130 * MIN } }).rows)).toEqual(
+        whole,
+      );
+      // Nothing to earn there.
+      const linkOnly = [
+        ...items.slice(0, 3),
+        item({ id: "a1", game: "Alpha", blocked: true, blockingReasonHints: ["x"] }),
+      ];
+      expect(outline(plan(linkOnly, base).rows)).toEqual(["b1", "b3", "b2", "a1"]);
+    });
+
+    it("is not left for a game ranked below it or not ranked", () => {
+      const others = [
+        ...items.slice(0, 3),
+        item({ id: "g1", game: "Gamma" }),
+        item({ id: "u1", game: "Unranked" }),
+      ];
+      const result = plan(others, {
+        ...base,
+        gameOrder: ["Beta", "Gamma"],
+        fallbackOrder: ["Unranked"],
+      });
+      expect(outline(result.rows)).toEqual(["b1", "b3", "b2", "> Gamma", "g1", "> Unranked", "u1"]);
+    });
+
+    it("an unranked game comes back before the other unranked ones", () => {
+      const result = plan(
+        [
+          item({ id: "u1", game: "Unranked", earnedMinutes: 20 }),
+          item({ id: "u2", game: "Unranked", requiredMinutes: 90 }),
+          item({ id: "a1", game: "Alpha" }),
+          item({ id: "o1", game: "Other" }),
+        ],
+        {
+          gameOrder: ["Alpha"],
+          fallbackOrder: ["Other", "Unranked"],
+          activeTargetGame: "Unranked",
+          activeDrop: { id: "u1", eta: now + 40 * MIN },
+        },
+      );
+      expect(outline(result.rows)).toEqual([
+        "u1",
+        "> Alpha",
+        "a1",
+        "> Unranked",
+        "u2",
+        "> Other",
+        "o1",
+      ]);
+      expect(drop(result.rows, "u2")?.readyAt).toBe(now + 150 * MIN);
+    });
+
+    it("a chained drop keeps counting from its finished prerequisite", () => {
+      const chained = item({
+        id: "b4",
+        game: "Beta",
+        status: "locked",
+        requiredMinutes: 30,
+        blocked: true,
+        blockingReasonHints: ["missing_prerequisite_drops:b1"],
+      });
+      const result = plan([items[0], chained, items[3]], base);
+      expect(outline(result.rows)).toEqual(["b1", "> Alpha", "a1", "> Beta", "b4"]);
+      expect(drop(result.rows, "b4")?.readyAt).toBe(now + 130 * MIN);
+    });
+  });
+
   it("game names match case-insensitively", () => {
     const result = plan([item({ id: "pv", game: "Valorant", earnedMinutes: 40 })], {
       activeTargetGame: "valorant",

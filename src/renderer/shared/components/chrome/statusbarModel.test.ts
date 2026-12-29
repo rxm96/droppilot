@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { resolveStatusbarEngine, resolveStatusbarSync } from "./statusbarModel";
+import {
+  resolveStatusbarDrops,
+  resolveStatusbarEngine,
+  resolveStatusbarSync,
+} from "./statusbarModel";
 
 describe("resolveStatusbarEngine", () => {
   const base = {
@@ -31,12 +35,46 @@ describe("resolveStatusbarEngine", () => {
     expect(resolveStatusbarEngine({ ...base, decision: "watching-no-farmable" }).key).toBe(
       "statusbar.engine.standby",
     );
+    expect(resolveStatusbarEngine(base).key).toBe("statusbar.engine.idle");
+  });
+
+  it("says on hold, not paused, for a break the engine takes", () => {
     expect(resolveStatusbarEngine({ ...base, decision: "suppressed" })).toEqual({
-      key: "statusbar.engine.paused",
+      key: "statusbar.engine.hold",
       tone: "warn",
     });
-    expect(resolveStatusbarEngine({ ...base, decision: "cooldown" }).tone).toBe("dim");
-    expect(resolveStatusbarEngine(base).key).toBe("statusbar.engine.idle");
+    expect(resolveStatusbarEngine({ ...base, decision: "cooldown" })).toEqual({
+      key: "statusbar.engine.hold",
+      tone: "dim",
+    });
+    // The user's own pause keeps its word, also during a hold.
+    expect(
+      resolveStatusbarEngine({ ...base, autopilotState: "paused", decision: "suppressed" }).key,
+    ).toBe("statusbar.engine.paused");
+  });
+});
+
+describe("resolveStatusbarDrops", () => {
+  const base = { loading: false, game: "VALORANT", claimed: 1, total: 4 };
+
+  it("names the game the count is about", () => {
+    expect(resolveStatusbarDrops(base)).toEqual({
+      kind: "count",
+      game: "VALORANT",
+      claimed: 1,
+      total: 4,
+    });
+  });
+
+  it("shows nothing without a game or without drops", () => {
+    expect(resolveStatusbarDrops({ ...base, game: " ", claimed: 0, total: 0 })).toBeNull();
+    expect(resolveStatusbarDrops({ ...base, claimed: 0, total: 0 })).toBeNull();
+  });
+
+  it("is a placeholder while the first data loads", () => {
+    expect(resolveStatusbarDrops({ ...base, loading: true, game: "" })).toEqual({
+      kind: "loading",
+    });
   });
 });
 

@@ -3,6 +3,7 @@
 
 import type { CampaignSummary, InventoryItem } from "@renderer/shared/types";
 import { sameGameName } from "@renderer/shared/domain/gameName";
+import { formatMinutesLeft } from "@renderer/features/inventory/dropDetails";
 
 /** The autopilot chip's three states. */
 export type AutopilotState = "running" | "paused" | "off";
@@ -29,6 +30,7 @@ export type HeroState =
   | "off"
   | "watching-no-drop"
   | "idle-hold"
+  | "idle-drops-failed"
   | "idle-no-target"
   | "idle-nothing-to-farm"
   | "idle-no-channels"
@@ -57,6 +59,11 @@ export function resolveHeroState(input: {
    * target is empty, so without this the hero would say "no game has drops".
    */
   holding: boolean;
+  /**
+   * The drops never loaded (resolveTwitchNotice "failed"): nothing is known, so
+   * "nothing to farm" would be a guess. The engine tries again by itself.
+   */
+  dropsFailed: boolean;
 }): HeroState {
   // Nothing is known yet: never claim "nothing to farm" or "signed out".
   if (input.loading && !input.watching && input.autopilot !== "paused") return "loading";
@@ -64,6 +71,7 @@ export function resolveHeroState(input: {
   if (input.autopilot === "paused") return "paused";
   if (input.watching) return input.hasActiveDrop ? "earning" : "watching-no-drop";
   if (input.holding) return "idle-hold";
+  if (input.dropsFailed) return "idle-drops-failed";
   if (!input.activeGame.trim()) return "idle-no-target";
   // Channels are not fetched for a target with nothing watchable.
   if (!input.canWatchTarget) return "idle-nothing-to-farm";
@@ -94,6 +102,19 @@ export function resolveHeroHeadline(input: {
   if (input.state !== "earning") return "title";
   if (input.recovering) return "recovering";
   return input.hasEta ? "ready-around" : "being-earned";
+}
+
+/**
+ * The hero's big figure as text: minutes under an hour ("40 min left"), from
+ * an hour up the plan's span ("1h 40m left"), so both say it the same way.
+ */
+export function heroTimeLeft(minutes: number): {
+  key: "overview.hero.minLeft" | "overview.hero.timeLeft";
+  vars: Record<string, string | number>;
+} {
+  return minutes < 60
+    ? { key: "overview.hero.minLeft", vars: { min: minutes } }
+    : { key: "overview.hero.timeLeft", vars: { time: formatMinutesLeft(minutes) } };
 }
 
 export type NeedsYouItem =

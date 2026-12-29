@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { narrateHold, resolveEngineHold } from "./engineVoice";
+import { narrateHold, resolveEngineHold, resolveWhyVoice } from "./engineVoice";
 
 const DICT: Record<string, string> = {
   "overview.hold.cooldown":
@@ -83,5 +83,39 @@ describe("narrateHold", () => {
     expect(narrateHold({ kind: "cooldown", game: "Rust", until: NOW - 1 }, NOW, t)).toContain(
       "in a moment",
     );
+  });
+});
+
+describe("resolveWhyVoice", () => {
+  it("says 'paused by you' for a user pause, whatever the decision is", () => {
+    const paused = { decision: "suppressed", suppressionReason: "manual-stop" };
+    // The manual-stop hold ended after two minutes; auto-select stays off.
+    expect(
+      resolveWhyVoice({ autopilot: "paused", decision: "idle-ready", suppressionReason: null }),
+    ).toEqual(paused);
+    // "Move on from stuck streams" off.
+    expect(
+      resolveWhyVoice({
+        autopilot: "paused",
+        decision: "idle-no-channels",
+        suppressionReason: null,
+      }),
+    ).toEqual(paused);
+    expect(
+      resolveWhyVoice({ autopilot: "paused", decision: "cooldown", suppressionReason: null }),
+    ).toEqual(paused);
+  });
+
+  it("keeps the engine's decision while the autopilot runs or is off", () => {
+    expect(
+      resolveWhyVoice({
+        autopilot: "running",
+        decision: "suppressed",
+        suppressionReason: "stall-stop",
+      }),
+    ).toEqual({ decision: "suppressed", suppressionReason: "stall-stop" });
+    expect(
+      resolveWhyVoice({ autopilot: "off", decision: "no-target", suppressionReason: null }),
+    ).toEqual({ decision: "no-target", suppressionReason: null });
   });
 });

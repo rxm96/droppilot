@@ -14,11 +14,30 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ### Changed
 
+- German: a few texts read better, for example "Anmeldung läuft…" while signing in and "letzter Ping" under the channel name. English: the plan says "all done by 08:47 at the earliest".
 - Settings: "Pick a stream automatically" and "Move on from stuck streams" now say what happens when they are off.
 - The notification shortly before a drop is ready is titled "Drop almost done" instead of "Drop ending soon", like its setting.
 
 ### Fixed
 
+- Overview: while Twitch counts no minutes, the card no longer adds minutes by the clock or shows a
+  ready time. After 4 minutes without a counted minute it says that the drop is not making progress.
+- Overview: when the first drop check fails, the card says that the drops could not be loaded and
+  that DropPilot tries again, instead of "Nothing to farm right now".
+- Overview: with nothing to farm, the card says that none of your games has a drop to farm, and the
+  plan no longer asks you to add games.
+- Overview: while paused, the line under the card stays at "Paused by you" instead of changing to
+  "Ready to watch" after two minutes.
+- Overview: a long drop name no longer cuts the ready time out of the headline.
+- Overview: from one hour up, the time left reads as hours and minutes (1h 40m left).
+- Status bar: a break the autopilot takes by itself is called "on hold", not "paused". The drop
+  count names the game it is about and is hidden while no game is farmed.
+- Viewer counts and the daily average in Stats use the number format of the app language, not of
+  Windows.
+- The plan shows the return to a game you ranked higher at the right time: after the drop DropPilot is on, not after every drop of the lower game. The later times and "all done by" are right again, and the rule text in the Games view says the same.
+- Drop details name the real reason a drop is not farmed. A missing account link is no longer explained as "not in your games"; that sentence only shows with the rule "Wait".
+- Drop details no longer say a drop is claimed automatically when "Claim drops automatically" is off.
+- The watched minutes in the plan table, like "20 / 120", stay on one line.
 - When Twitch no longer accepts your login while DropPilot runs in the tray, you get a notification that the session expired. Before, farming stopped without a word. It follows the "Watching ran into an error" switch and also goes to your webhook.
 - "Farm unlinked badge and emote campaigns" now also starts a campaign you have never watched. Before, it only worked for campaigns that already had minutes, and the Overview kept asking you to link the account.
 - The activity list no longer says "higher-priority game live" when DropPilot only moved to another channel of the same game. It now says that the previous stream earned no drop minutes.

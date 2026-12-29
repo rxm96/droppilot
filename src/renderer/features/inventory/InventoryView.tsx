@@ -45,6 +45,10 @@ type InventoryProps = {
   /** The watched drop with its live minutes; null while paused or idle. */
   activeDrop: { id: string; earnedMinutes: number } | null;
   watchingChannel: string | null;
+  /** The rule "Wait": only the user's games are farmed. */
+  obeyPriority: boolean;
+  allowUnlinkedGames: boolean;
+  autoClaim: boolean;
   onAddPriorityGame: (game: string) => void;
   onOpenAccountLink: (url?: string) => void;
 };
@@ -145,6 +149,9 @@ export function InventoryView({
   rankedGames,
   activeDrop,
   watchingChannel,
+  obeyPriority,
+  allowUnlinkedGames,
+  autoClaim,
   onAddPriorityGame,
   onOpenAccountLink,
 }: InventoryProps) {
@@ -193,12 +200,18 @@ export function InventoryView({
   const farmingGame =
     farmPlan.rows.find((r) => r.kind === "drop" && r.status === "watching")?.game ?? null;
 
+  const rules = React.useMemo(
+    () => ({ obeyPriority, allowUnlinkedGames, autoClaim }),
+    [allowUnlinkedGames, autoClaim, obeyPriority],
+  );
+
   const groupProps = {
     openDropId: state.openDropId,
     onToggleDrop: state.toggleDrop,
     campaigns,
     rankedGames,
     farmingGame,
+    rules,
     onAddPriorityGame,
     onOpenAccountLink,
   };

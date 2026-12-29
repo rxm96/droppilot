@@ -23,7 +23,7 @@ export function WatchTimeTrend({ daily, empty }: WatchTimeTrendProps) {
   const today = new Date().setHours(0, 0, 0, 0);
   const chart = React.useMemo(() => buildWatchChart(daily, range, today), [daily, range, today]);
 
-  const total = formatHoursShort(chart.totalMinutes);
+  const total = formatHoursShort(chart.totalMinutes, language);
   const fmtDate = (key: string) => {
     const [y, m, d] = key.split("-").map(Number);
     return new Date(y, m - 1, d).toLocaleDateString(language, {
@@ -50,7 +50,7 @@ export function WatchTimeTrend({ daily, empty }: WatchTimeTrendProps) {
             {t("stats.trend.summary", {
               total,
               days: range,
-              avg: formatHoursShort(chart.avgMinutes),
+              avg: formatHoursShort(chart.avgMinutes, language),
             })}
           </div>
         </div>
@@ -100,7 +100,7 @@ export function WatchTimeTrend({ daily, empty }: WatchTimeTrendProps) {
           >
             {chart.ticks.map((tick, i) => (
               <span key={i} className="leading-none">
-                {formatHoursShort(tick)}
+                {formatHoursShort(tick, language)}
               </span>
             ))}
           </div>

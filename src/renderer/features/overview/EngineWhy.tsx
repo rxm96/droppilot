@@ -58,6 +58,9 @@ export const EngineWhy = React.memo(function EngineWhy({
     ? mapWatchEngineDecisionDetails("watching-recover", null, t)
     : mapWatchEngineDecisionDetails(decision, suppressionReason, t);
   const errorText = watchError ? resolveErrorMessage(t, watchError) : null;
+  // The drops never loaded: "none of your games has a drop" would be a guess.
+  // The notice above says what is known.
+  const unknown = twitchNotice?.kind === "failed" && decision === "no-target";
 
   return (
     <section
@@ -69,50 +72,54 @@ export const EngineWhy = React.memo(function EngineWhy({
           notice={twitchNotice}
           onRetry={onRetryTwitch}
           retrying={retryingTwitch}
-          className="mb-3"
+          className={unknown ? undefined : "mb-3"}
         />
       )}
-      <button
-        type="button"
-        onClick={() => setExpanded((open) => !open)}
-        aria-expanded={expanded}
-        aria-controls={detailsId}
-        className="flex w-full items-center gap-2.5 text-left"
-      >
-        <span
-          aria-hidden="true"
-          className="h-1.5 w-1.5 flex-none rounded-full"
-          style={{ background: TONE_DOT[tone] }}
-        />
-        <span className="min-w-0 flex-1 truncate text-[13px] text-[color:var(--dp-text)]">
-          {label}
-        </span>
-        <span className="font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
-          {t("overview.engine.why")}
-        </span>
-        <ChevronDown
-          size={14}
-          strokeWidth={1.7}
-          className={cn(
-            "flex-none text-[color:var(--dp-text-dimmer)] transition-transform",
-            expanded && "rotate-180",
+      {!unknown && (
+        <>
+          <button
+            type="button"
+            onClick={() => setExpanded((open) => !open)}
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            className="flex w-full items-center gap-2.5 text-left"
+          >
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 flex-none rounded-full"
+              style={{ background: TONE_DOT[tone] }}
+            />
+            <span className="min-w-0 flex-1 truncate text-[13px] text-[color:var(--dp-text)]">
+              {label}
+            </span>
+            <span className="font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
+              {t("overview.engine.why")}
+            </span>
+            <ChevronDown
+              size={14}
+              strokeWidth={1.7}
+              className={cn(
+                "flex-none text-[color:var(--dp-text-dimmer)] transition-transform",
+                expanded && "rotate-180",
+              )}
+            />
+          </button>
+          {expanded && (
+            <dl
+              id={detailsId}
+              className="mt-2.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 pl-4 text-[12px] leading-snug"
+            >
+              <dt className="font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
+                {t("control.engineStatus.why")}
+              </dt>
+              <dd className="text-[color:var(--dp-text-dim)]">{details.why}</dd>
+              <dt className="font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
+                {t("control.engineStatus.next")}
+              </dt>
+              <dd className="text-[color:var(--dp-text-dim)]">{details.next}</dd>
+            </dl>
           )}
-        />
-      </button>
-      {expanded && (
-        <dl
-          id={detailsId}
-          className="mt-2.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 pl-4 text-[12px] leading-snug"
-        >
-          <dt className="font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
-            {t("control.engineStatus.why")}
-          </dt>
-          <dd className="text-[color:var(--dp-text-dim)]">{details.why}</dd>
-          <dt className="font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
-            {t("control.engineStatus.next")}
-          </dt>
-          <dd className="text-[color:var(--dp-text-dim)]">{details.next}</dd>
-        </dl>
+        </>
       )}
       {errorText && (
         <div className="mt-2.5 flex gap-3 border-t border-[color:var(--dp-border)] pt-2.5 font-mono text-[11px]">

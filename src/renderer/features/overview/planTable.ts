@@ -134,7 +134,8 @@ export function buildPlanTable(
       if (shownDrops >= input.limit) continue;
       rows.push({
         kind: "switch",
-        key: `switch:${row.game}`,
+        // A game left for a higher-ranked one gets a second switch row later.
+        key: `switch:${row.game}:${row.at}`,
         game: row.game,
         ranked: input.gameOrder.some((g) => sameGameName(g, row.game)),
         at: formatPlanClock(row.at, input.now),
