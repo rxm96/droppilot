@@ -88,29 +88,39 @@ export function PriorityView({
         </p>
       </div>
 
+      {/* Two columns from lg up: order and rule on the left, other games on the
+          right. In one column the other games come second, so the games that
+          can be added with one click are not below the rule (`contents` +
+          `order`, as in OverviewView). */}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(300px,1fr)]">
-        <div className="flex min-w-0 flex-col gap-5">
-          <GamesOrderPanel
-            rows={view.rows}
-            priorityGames={priorityGames}
-            movePriorityGame={movePriorityGame}
-            removeGame={removeGame}
-            newGame={newGame}
-            setNewGame={setNewGame}
-            addGame={addGame}
-            loading={loading}
-          />
-          <FallbackRuleFieldset rule={rule} onChange={handleRuleChange} />
+        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+          <div className="order-1 min-w-0">
+            <GamesOrderPanel
+              rows={view.rows}
+              priorityGames={priorityGames}
+              movePriorityGame={movePriorityGame}
+              removeGame={removeGame}
+              newGame={newGame}
+              setNewGame={setNewGame}
+              addGame={addGame}
+              loading={loading}
+            />
+          </div>
+          <div className="order-3 min-w-0">
+            <FallbackRuleFieldset rule={rule} onChange={handleRuleChange} />
+          </div>
         </div>
-        <OtherGamesPanel
-          others={view.others}
-          rule={rule}
-          loading={loading}
-          emptyReason={resolveOthersEmptyReason({ phase, hasOpenDrops: view.hasOpenDrops })}
-          onRetry={onRefresh}
-          retrying={refreshing}
-          onAdd={addGameByName}
-        />
+        <div className="order-2 min-w-0">
+          <OtherGamesPanel
+            others={view.others}
+            rule={rule}
+            loading={loading}
+            emptyReason={resolveOthersEmptyReason({ phase, hasOpenDrops: view.hasOpenDrops })}
+            onRetry={onRefresh}
+            retrying={refreshing}
+            onAdd={addGameByName}
+          />
+        </div>
       </div>
     </div>
   );

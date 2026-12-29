@@ -41,6 +41,15 @@ GitHub Release (which the app's update history shows) is built from that section
 - When Twitch no longer accepts your login while DropPilot runs in the tray, you get a notification that the session expired. Before, farming stopped without a word. It follows the "Watching ran into an error" switch and also goes to your webhook.
 - "Farm unlinked badge and emote campaigns" now also starts a campaign you have never watched. Before, it only worked for campaigns that already had minutes, and the Overview kept asking you to link the account.
 - The activity list no longer says "higher-priority game live" when DropPilot only moved to another channel of the same game. It now says that the previous stream earned no drop minutes.
+- When saving fails, the error message now shows in every view. Before, moving, adding or removing a game or changing the fallback rule just snapped back without a word.
+- Settings: you can type the minutes for the "a drop is almost done" notification. Before, typing 30 saved 60.
+- Keyboard: the focus stays in place after you pick a channel, move a game to the top or bottom, or remove a game. The channel picker and the color picker close when you tab out of them, and the color picker takes the focus when it opens.
+- Typing a color code into the custom accent color no longer gets stuck after three characters.
+- A dark custom accent color no longer makes buttons, links and the logo hard to read. DropPilot lightens it as much as needed.
+- Dark theme: the small grey text on the highlighted row is easier to read.
+- Games in a small window: the games you can add with one click now come right after your list, above the fallback rule.
+- Settings: the Typography and Language dropdowns line up with the other controls.
+- German: screen readers announce dragging a game in German.
 
 ## [5.0.2] - 2026-12-27
 

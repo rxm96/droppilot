@@ -5,6 +5,7 @@ import { Titlebar } from "@renderer/shared/components/chrome/Titlebar";
 import { AppNav, type AppNavItem } from "@renderer/shared/components/chrome/AppNav";
 import { AutopilotChip } from "@renderer/shared/components/chrome/AutopilotChip";
 import { SessionExpiredBanner } from "@renderer/shared/components/chrome/SessionExpiredBanner";
+import { SettingsErrorBanner } from "@renderer/shared/components/chrome/SettingsErrorBanner";
 import { LoginCodePanel } from "@renderer/shared/components/chrome/LoginCodePanel";
 import { Statusbar } from "@renderer/shared/components/chrome/Statusbar";
 import {
@@ -48,6 +49,7 @@ function AppShell({ model }: { model: Model }) {
     inventoryProps,
     priorityProps,
     settingsProps,
+    settingsErrorProps,
     debugSnapshot,
     debugEnabled,
     updateDialogProps,
@@ -202,6 +204,8 @@ function AppShell({ model }: { model: Model }) {
           parent (every sr-only label) is laid out against the window: it is
           not clipped here, and a long view makes the whole window scroll. */}
       <div ref={scrollRef} className="relative flex-1 min-h-0 overflow-y-auto">
+        {/* Above every view: the games and drops views save settings too. */}
+        <SettingsErrorBanner {...settingsErrorProps} />
         <AppContent
           navProps={navProps}
           overviewProps={overviewProps}

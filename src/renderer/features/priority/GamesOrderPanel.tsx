@@ -23,6 +23,7 @@ import { Button } from "@renderer/shared/components/ui/button";
 import { ChevronDown, ChevronUp, GripVertical, X } from "@renderer/shared/lib/icons";
 import { cn } from "@renderer/shared/lib/utils";
 import { useI18n } from "@renderer/shared/i18n";
+import { gameDragAccessibility } from "./dragAnnouncements";
 import { FarmingPill, GameMetaLine } from "./GameMetaLine";
 import { adjacentGame, type GamesRow } from "./gamesModel";
 
@@ -42,7 +43,8 @@ const ICON_BUTTON = cn(
   "grid h-[30px] w-[30px] flex-none place-items-center rounded-[var(--dp-radius-xs)] text-[color:var(--dp-text-dimmer)] transition-colors",
   "hover:bg-[color:var(--dp-bg-elevated-2)] hover:text-[color:var(--dp-text)]",
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--dp-accent)]",
-  "disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[color:var(--dp-text-dimmer)]",
+  // aria-disabled, not disabled: the arrow at the end of the list keeps the focus.
+  "aria-disabled:cursor-default aria-disabled:opacity-30 aria-disabled:hover:bg-transparent aria-disabled:hover:text-[color:var(--dp-text-dimmer)]",
 );
 
 const ROW_BASE = "relative flex items-center gap-3.5 py-3 pl-[18px] pr-3";
@@ -92,7 +94,10 @@ function OrderRow({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: row.game });
+  } = useSortable({
+    id: row.game,
+    attributes: { roleDescription: t("games.drag.role") },
+  });
   return (
     <li
       ref={setNodeRef}
@@ -127,7 +132,7 @@ function OrderRow({
       <button
         type="button"
         className={ICON_BUTTON}
-        disabled={row.isFirst}
+        aria-disabled={row.isFirst}
         onClick={() => onMove(row.game, -1)}
         aria-label={t("games.row.moveUp", { game: row.game })}
         title={t("games.row.moveUp", { game: row.game })}
@@ -137,7 +142,7 @@ function OrderRow({
       <button
         type="button"
         className={ICON_BUTTON}
-        disabled={row.isLast}
+        aria-disabled={row.isLast}
         onClick={() => onMove(row.game, 1)}
         aria-label={t("games.row.moveDown", { game: row.game })}
         title={t("games.row.moveDown", { game: row.game })}
@@ -199,6 +204,22 @@ export function GamesOrderPanel({
     [movePriorityGame, priorityGames],
   );
 
+  // The removed row takes the focused button with it: go to the add field,
+  // which is always there.
+  const addInputRef = React.useRef<HTMLInputElement>(null);
+  const handleRemove = React.useCallback(
+    (game: string) => {
+      removeGame(game);
+      addInputRef.current?.focus();
+    },
+    [removeGame],
+  );
+
+  const accessibility = React.useMemo(
+    () => gameDragAccessibility(t, priorityGames),
+    [t, priorityGames],
+  );
+
   const draggedRow = draggedGame ? rows.find((row) => row.game === draggedGame) : undefined;
 
   return (
@@ -225,6 +246,7 @@ export function GamesOrderPanel({
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
+          accessibility={accessibility}
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
@@ -237,7 +259,7 @@ export function GamesOrderPanel({
                   row={row}
                   loading={loading}
                   onMove={handleMove}
-                  onRemove={removeGame}
+                  onRemove={handleRemove}
                 />
               ))}
             </ol>
@@ -266,6 +288,7 @@ export function GamesOrderPanel({
         <label className="flex h-9 min-w-0 flex-1 items-center rounded-[var(--dp-radius-sm)] border border-[color:var(--dp-border)] bg-[color:var(--dp-bg-elevated)] px-3 font-mono text-[12px] focus-within:border-[color:var(--dp-accent)]">
           <span className="sr-only">{t("games.add.label")}</span>
           <input
+            ref={addInputRef}
             value={newGame}
             onChange={(e) => setNewGame(e.target.value)}
             placeholder={t("games.add.placeholder")}

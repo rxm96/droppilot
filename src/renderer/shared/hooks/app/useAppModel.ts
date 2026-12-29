@@ -642,8 +642,6 @@ export function useAppModel() {
     exportSettings,
     importSettings,
     settingsInfo,
-    settingsError,
-    dismissSettingsError,
     updateStatus,
     checkUpdates: actions.handleCheckUpdates,
     downloadUpdate: actions.handleDownloadUpdate,
@@ -672,6 +670,7 @@ export function useAppModel() {
     inventoryProps,
     priorityProps,
     settingsProps,
+    settingsErrorProps: { error: settingsError, onDismiss: dismissSettingsError },
     debugSnapshot,
     debugEnabled,
   };

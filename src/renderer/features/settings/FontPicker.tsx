@@ -18,7 +18,7 @@ export function FontPicker({ fontPair, setFontPair }: FontPickerProps) {
   const { t } = useI18n();
   return (
     <Select value={fontPair} onValueChange={(v) => setFontPair(v as FontPairId)}>
-      <SelectTrigger tone="dp" aria-label={t("settings.row.fontPair.label")}>
+      <SelectTrigger tone="dp" className="w-full" aria-label={t("settings.row.fontPair.label")}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent tone="dp">
