@@ -64,6 +64,10 @@ pub struct ClaimStatus {
 pub enum ClaimEvent {
     /// Report the claim (stats/alert) and mark the drop claimed locally.
     Claimed(Box<InventoryItem>),
+    /// Twitch had the drop as claimed before the call: mark it claimed locally and
+    /// report nothing. Twitch's inventory can list such a drop as ready on every
+    /// start, and it is not a new claim.
+    AlreadyClaimed(Box<InventoryItem>),
     Status(ClaimStatus),
     /// The session is gone; the caller logs out / asks to log in again.
     AuthError(String),
@@ -113,8 +117,8 @@ pub struct ClaimEngine {
     attempts_by_id: HashMap<String, i64>,
     retry_by_drop_id: HashMap<String, ClaimRetryState>,
     // Shared by auto-claim, "Claim now" and the event path. A stale snapshot may
-    // still list a claimed drop and Twitch answers ALREADY_CLAIMED with success,
-    // so without these the same drop would be claimed and counted twice.
+    // still list a claimed drop, so without these the same drop would be sent to
+    // Twitch again and again.
     in_flight: HashSet<String>,
     claimed: HashSet<String>,
 }
@@ -256,11 +260,21 @@ where
             .await,
         );
         match result {
-            Ok(_) => {
+            Ok(answer) => {
                 {
                     let mut e = lock(engine);
                     e.succeed_auto(&drop);
                     e.finish(&drop.id, true);
+                }
+                if answer.already_claimed() {
+                    events.push(ClaimEvent::AlreadyClaimed(Box::new(drop.clone())));
+                    events.push(ClaimEvent::Log {
+                        warn: false,
+                        message: "inventory: already claimed",
+                        data: serde_json::json!({"title": drop.title, "game": drop.game,
+                            "id": drop.id, "status": answer.status}),
+                    });
+                    continue;
                 }
                 events.push(ClaimEvent::Claimed(Box::new(drop.clone())));
                 events.push(ClaimEvent::Log {
@@ -376,6 +390,10 @@ where
     let result = check(claim(payload).await);
     lock(engine).finish(&claim_id, result.is_ok());
     match result {
+        Ok(answer) if answer.already_claimed() => claimable_item
+            .map(|item| ClaimEvent::AlreadyClaimed(Box::new(item.clone())))
+            .into_iter()
+            .collect(),
         Ok(_) => claimable_item.map_or_else(Vec::new, |item| {
             vec![
                 ClaimEvent::Claimed(Box::new(item.clone())),
@@ -431,6 +449,14 @@ mod tests {
         Ok(ClaimResult {
             ok: true,
             status: "ELIGIBLE_FOR_ALL".into(),
+            claim_id: "x".into(),
+        })
+    }
+
+    fn already() -> TwitchResult<ClaimResult> {
+        Ok(ClaimResult {
+            ok: true,
+            status: "DROP_INSTANCE_ALREADY_CLAIMED".into(),
             claim_id: "x".into(),
         })
     }
@@ -614,6 +640,44 @@ mod tests {
         lock(&engine).reset();
         auto_claim_from_inventory(&engine, &items, 1_000, || 0, claim).await;
         assert_eq!(calls.get(), 2);
+    }
+
+    /// Twitch can list a claimed drop as ready on every start. Its answer says that
+    /// nothing new was claimed: no claim to report, and no second call.
+    #[tokio::test]
+    async fn an_already_claimed_answer_is_not_a_new_claim() {
+        let engine = Mutex::new(ClaimEngine::default());
+        let (calls, seen) = counter();
+        let items = [finished(json!({}))];
+        let claim = |_| {
+            seen.set(seen.get() + 1);
+            async { already() }
+        };
+        let first = auto_claim_from_inventory(&engine, &items, 1_000, || 0, claim).await;
+        assert_eq!(claimed(&first), 0);
+        assert!(statuses(&first).is_empty());
+        assert_eq!(
+            first[0],
+            ClaimEvent::AlreadyClaimed(Box::new(items[0].clone()))
+        );
+        let second = auto_claim_from_inventory(&engine, &items, 1_000, || 0, claim).await;
+        assert!(second.is_empty());
+        assert_eq!(calls.get(), 1);
+
+        let engine = Mutex::new(ClaimEngine::default());
+        let events = claim_from_drop_claim_event(
+            &engine,
+            &event(),
+            Some(&items[0]),
+            1_000_000,
+            || 0,
+            |_| async { already() },
+        )
+        .await;
+        assert_eq!(
+            events,
+            [ClaimEvent::AlreadyClaimed(Box::new(items[0].clone()))]
+        );
     }
 
     fn event() -> DropClaimEvent {

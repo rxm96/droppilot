@@ -414,7 +414,7 @@ fn reconcile_if_finished(s: &mut EngineState, ev: &UserPubSubEvent, was_finished
 pub fn claim_events(s: &mut EngineState, events: Vec<ClaimEvent>, out: &mut Settled) {
     for event in events {
         match &event {
-            ClaimEvent::Claimed(item) => {
+            ClaimEvent::Claimed(item) | ClaimEvent::AlreadyClaimed(item) => {
                 if let Some(next) = mark_drop_claimed(&s.inventory, item) {
                     s.inventory = next;
                 }
@@ -427,7 +427,8 @@ pub fn claim_events(s: &mut EngineState, events: Vec<ClaimEvent>, out: &mut Sett
                 }
             }
         }
-        if !matches!(event, ClaimEvent::Log { .. } | ClaimEvent::AuthError(_)) {
+        // Only a claim made now is told (history, stats, alerts).
+        if matches!(event, ClaimEvent::Claimed(_) | ClaimEvent::Status(_)) {
             out.notices.push(Notice::Claim(event));
         }
     }
@@ -868,6 +869,29 @@ mod tests {
         settle(&mut s, 3_000);
         assert_eq!(s.active_target_game, "A");
         assert_eq!(s.watching.as_ref().map(|w| w.id.as_str()), Some("x"));
+    }
+
+    #[test]
+    fn a_drop_twitch_had_claimed_before_is_marked_but_not_told() {
+        let mut s = watching_chain(true);
+        let a1 = s.inventory_items()[0].clone();
+        let mut out = Settled::default();
+        claim_events(
+            &mut s,
+            vec![ClaimEvent::AlreadyClaimed(Box::new(a1.clone()))],
+            &mut out,
+        );
+        assert_eq!(
+            s.inventory_items()[0].status,
+            crate::twitch::utils::InventoryStatus::Claimed
+        );
+        assert!(out.notices.is_empty());
+        // A claim made now is told.
+        claim_events(&mut s, vec![ClaimEvent::Claimed(Box::new(a1))], &mut out);
+        assert!(matches!(
+            out.notices[..],
+            [Notice::Claim(ClaimEvent::Claimed(_))]
+        ));
     }
 
     #[test]
