@@ -40,6 +40,8 @@ export type InventoryItem = {
   campaignImageUrl?: string;
   linked?: boolean;
   campaignHasBadgeOrEmote?: boolean;
+  /** The drop itself gives a badge or an emote (no linked game account needed). */
+  hasBadgeOrEmote?: boolean;
   campaignStatus?: string;
   campaignName?: string;
   startsAt?: string;

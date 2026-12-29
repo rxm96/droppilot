@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { InventoryItem } from "@renderer/shared/types";
 import { getCategory } from "@renderer/shared/utils";
-import { canEarnDrop } from "./inventoryRules";
+import { canEarnDrop, isWatchedDropWaitingForLink } from "./inventoryRules";
 
 const makeItem = (overrides: Partial<InventoryItem> = {}): InventoryItem => ({
   id: "drop-1",
@@ -13,6 +13,25 @@ const makeItem = (overrides: Partial<InventoryItem> = {}): InventoryItem => ({
   campaignId: "camp-1",
   dropInstanceId: "inst-1",
   ...overrides,
+});
+
+describe("isWatchedDropWaitingForLink", () => {
+  const watched = (over: Partial<InventoryItem>) => makeItem({ earnedMinutes: 60, ...over });
+
+  it("is a fully watched drop of a game account that is not linked", () => {
+    expect(isWatchedDropWaitingForLink(watched({ linked: false }))).toBe(true);
+    expect(
+      isWatchedDropWaitingForLink(watched({ blockingReasonHints: ["account_not_linked"] })),
+    ).toBe(true);
+  });
+
+  it("is not a linked, unfinished, claimable or claimed drop", () => {
+    expect(isWatchedDropWaitingForLink(watched({ linked: true }))).toBe(false);
+    expect(isWatchedDropWaitingForLink(makeItem({ linked: false }))).toBe(false);
+    // Twitch's own rewards (badges, emotes) are claimable without a link.
+    expect(isWatchedDropWaitingForLink(watched({ linked: false, isClaimable: true }))).toBe(false);
+    expect(isWatchedDropWaitingForLink(watched({ linked: false, status: "claimed" }))).toBe(false);
+  });
 });
 
 describe("canEarnDrop", () => {

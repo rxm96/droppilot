@@ -40,6 +40,13 @@ allowlist and stall-recovery retargeting all go through it.
   unless "Farm games you haven't linked" (`allow_unlinked_games`) is on, or "Farm unlinked badge
   and emote campaigns" (`enable_badges_emotes`) is on and the campaign has such a reward.
   `can_earn_drop` therefore always gets the category from `get_category`.
+- Minutes of an unlinked campaign count, but Twitch hands the reward out only to a linked game
+  account: it answers the claim with `ELIGIBLE_FOR_ALL` and `isUserAccountConnected: false`,
+  claims nothing and keeps the drop as ready in the inventory. Such a drop is therefore not
+  claimable (`needs_account_link` in `can_claim_drop`), a `drop-claim` event for it sends no
+  claim, it unlocks no chained drop, and such an answer is no claim
+  (`ClaimResult::needs_account_link`). A drop that gives a badge or an emote is left out of all
+  of this: those are Twitch's own rewards and are claimed without a link.
 - Campaigns that haven't started or have expired, and chained drops whose prerequisites
   aren't claimed yet, are excluded by hard blockers (`campaign_not_started`,
   `campaign_expired`, `missing_prerequisite_drops:*`, `preconditions_not_met`,

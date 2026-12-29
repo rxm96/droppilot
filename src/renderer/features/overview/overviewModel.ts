@@ -3,6 +3,7 @@
 
 import type { CampaignSummary, InventoryItem } from "@renderer/shared/types";
 import { sameGameName } from "@renderer/shared/domain/gameName";
+import { isWatchedDropWaitingForLink } from "@renderer/shared/domain/inventory/inventoryRules";
 import { formatMinutesLeft } from "@renderer/features/inventory/dropDetails";
 
 /** The autopilot chip's three states. */
@@ -137,7 +138,9 @@ const needsAccountLink = (item: InventoryItem): boolean =>
  * game). Unranked games are left out: the user never asked for them. With
  * "allow unlinked campaigns" on, the link items are skipped, like the drops
  * view's link banner. With the badge and emote setting on, the drops of those
- * campaigns are skipped: they are farmed without a link.
+ * campaigns are skipped: they are farmed without a link. A fully watched drop
+ * that waits for the link is listed whatever the settings: Twitch hands it out
+ * only once the account is linked.
  */
 export function buildNeedsYouItems(input: {
   authExpired: boolean;
@@ -155,7 +158,9 @@ export function buildNeedsYouItems(input: {
   const claimable = input.items.filter((i) => i.status !== "claimed" && i.isClaimable === true);
   if (claimable.length > 0) out.push({ kind: "claim", count: claimable.length });
 
-  if (input.allowUnlinkedGames) return out;
+  const farmedUnlinked = (i: InventoryItem): boolean =>
+    input.allowUnlinkedGames ||
+    (input.allowUnlinkedBadgeEmotes && i.campaignHasBadgeOrEmote === true);
   for (const ranked of input.rankedGames) {
     const drops = input.items.filter(
       (i) =>
@@ -163,7 +168,7 @@ export function buildNeedsYouItems(input: {
         i.status !== "claimed" &&
         !isExpired(i, input.now) &&
         needsAccountLink(i) &&
-        !(input.allowUnlinkedBadgeEmotes && i.campaignHasBadgeOrEmote === true),
+        (isWatchedDropWaitingForLink(i) || !farmedUnlinked(i)),
     );
     if (drops.length === 0) continue;
     const first = drops[0];

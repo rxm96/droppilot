@@ -105,6 +105,18 @@ describe("classifyDrop", () => {
     });
   });
 
+  it("fully watched with an unlinked game account needs the link", () => {
+    const watched = item({ earnedMinutes: 60, blockingReasonHints: ["account_not_linked"] });
+    expect(classifyDrop({ ...watched, linked: false }, { now })).toEqual({
+      bucket: "needs-you",
+      status: "needs-link",
+    });
+    // A badge or emote drop is claimable without the link.
+    expect(classifyDrop({ ...watched, linked: false, isClaimable: true }, { now }).status).toBe(
+      "claim",
+    );
+  });
+
   it("games outside the farm sequence are not farmed", () => {
     expect(classifyDrop(item({ status: "progress", earnedMinutes: 10 }), { now })).toEqual({
       bucket: "not-farmed",

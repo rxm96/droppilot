@@ -7,6 +7,7 @@
 import type { DropStatus } from "@renderer/shared/domain/dropStatus";
 import type { FarmPlan, FarmPlanDropRow } from "@renderer/shared/domain/farmPlan";
 import { sameGameName } from "@renderer/shared/domain/gameName";
+import { isWatchedDropWaitingForLink } from "@renderer/shared/domain/inventory/inventoryRules";
 import type { InventoryPhase } from "@renderer/shared/domain/loadState";
 import type { CampaignSummary, FilterKey, InventoryItem } from "@renderer/shared/types";
 import { formatEndsIn } from "@renderer/features/overview/formatters";
@@ -112,7 +113,8 @@ export function resolveDropsEmpty(input: {
  * claimed → claimable (needs you, also inside an ended campaign's claim
  * window) → expired campaign → farm-plan row (timed: farming; blocked by an
  * account link: needs you; blocked otherwise: not farmed) → fully watched but
- * not claimable yet (farming, queued) → everything else is not farmed.
+ * not claimable yet (waiting for an account link: needs you; else farming,
+ * queued) → everything else is not farmed.
  */
 export function classifyDrop(
   item: InventoryItem,
@@ -132,6 +134,7 @@ export function classifyDrop(
   }
   const required = num(item.requiredMinutes);
   if (required > 0 && num(item.earnedMinutes) >= required) {
+    if (isWatchedDropWaitingForLink(item)) return { bucket: "needs-you", status: "needs-link" };
     return { bucket: "farming", status: "queued" };
   }
   return { bucket: "not-farmed", status: "not-farmed" };

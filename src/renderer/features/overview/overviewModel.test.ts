@@ -217,6 +217,19 @@ describe("buildNeedsYouItems", () => {
       buildNeedsYouItems({ ...base, allowUnlinkedGames: true, items: [drop({ linked: false })] }),
     ).toEqual([]);
   });
+
+  it("asks for the link of a fully watched drop even when unlinked games are farmed", () => {
+    const items = buildNeedsYouItems({
+      ...base,
+      allowUnlinkedGames: true,
+      items: [
+        drop({ id: "open", linked: false }),
+        drop({ id: "done", title: "Hoodie", linked: false, earnedMinutes: 180 }),
+      ],
+    });
+    // Nothing to claim: Twitch hands the watched drop out only to a linked account.
+    expect(items).toEqual([{ kind: "link", game: "Rust", dropTitle: "Hoodie", moreCount: 0 }]);
+  });
 });
 
 describe("buildNeedsYouItems with the badge and emote setting", () => {

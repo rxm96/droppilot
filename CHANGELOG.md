@@ -12,6 +12,10 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+### Fixed
+
+- Drops of a game whose account is not linked on Twitch are no longer claimed and reported as claimed again on every start. Twitch only hands such a drop out after you link the account, so a fully watched one now shows as needing the link, in the drops list and in the needs you panel, and is claimed once the account is linked.
+
 ## [5.0.4] - 2026-12-29
 
 ### Fixed

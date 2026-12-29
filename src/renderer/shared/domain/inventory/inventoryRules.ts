@@ -25,6 +25,22 @@ const getEarnedMinutes = (item: InventoryItem): number =>
   Math.max(0, Number(item.earnedMinutes) || 0);
 
 /**
+ * Fully watched, but Twitch hands the reward out only once the game account is linked
+ * (the engine's `needs_account_link`): a claim is answered as fine and claims nothing.
+ * Badge and emote drops need no link and stay claimable.
+ */
+export const isWatchedDropWaitingForLink = (item: InventoryItem): boolean => {
+  const required = getRequiredMinutes(item);
+  return (
+    item.status !== "claimed" &&
+    item.isClaimable !== true &&
+    required > 0 &&
+    getEarnedMinutes(item) >= required &&
+    (item.linked === false || (item.blockingReasonHints ?? []).includes("account_not_linked"))
+  );
+};
+
+/**
  * Whether watching can still earn minutes toward this drop. `category` is the drop's
  * `getCategory`, which has already sorted out unlinked campaigns ("not-linked" unless a
  * setting allows them): a drop that was never watched ("upcoming") is as earnable as a

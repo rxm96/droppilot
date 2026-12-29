@@ -55,6 +55,9 @@ pub struct InventoryItem {
     pub campaign_image_url: Option<String>,
     pub linked: bool,
     pub campaign_has_badge_or_emote: bool,
+    /// The drop itself gives a badge or an emote. Those are Twitch's own rewards
+    /// and need no linked game account.
+    pub has_badge_or_emote: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub campaign_status: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -118,6 +121,9 @@ pub struct ClaimResult {
     pub ok: bool,
     pub status: String,
     pub claim_id: String,
+    /// Twitch took the claim but handed nothing out: the game account is not
+    /// linked. The drop stays unclaimed, and the same claim gets the same answer.
+    pub needs_account_link: bool,
 }
 
 impl ClaimResult {
@@ -266,6 +272,14 @@ pub fn is_claim_ok(status: Option<&str>) -> bool {
 /// Claim answers for a drop that was claimed before the call.
 pub fn is_already_claimed(status: &str) -> bool {
     matches!(status, "DROP_INSTANCE_ALREADY_CLAIMED" | "ALREADY_CLAIMED")
+}
+
+/// Whether a claim answer says "eligible, but link your game account first".
+/// Twitch answers `ELIGIBLE_FOR_ALL` for such a drop and claims nothing: the
+/// inventory keeps it as ready to claim, so only `isUserAccountConnected` tells.
+pub fn claim_needs_account_link(res: &Value) -> bool {
+    at(res, &["data", "claimDropRewards", "isUserAccountConnected"]) == Some(&Value::Bool(false))
+        && claim_status(res).as_deref() == Some("ELIGIBLE_FOR_ALL")
 }
 
 pub fn parse_drop_progress(res: &Value) -> Option<DropProgress> {
@@ -485,7 +499,11 @@ pub fn build_inventory_items(
             let blocked = hints.iter().any(|r| utils::is_blocking_hint(r));
             let drop_id = str_at(drop, &["id"]).filter(|s| !s.is_empty());
             let can_fallback = campaign_id.is_some() && drop_id.is_some();
+            // Twitch hands a reward out only to a linked game account (see
+            // `claim_needs_account_link`). Badges and emotes are Twitch's own.
+            let drop_has_badge = utils::drop_has_badge_or_emote(drop);
             let is_claimable = (instance_id.is_some() || can_fallback)
+                && (linked || drop_has_badge)
                 && !is_claimed
                 && state.status != InventoryStatus::Claimed
                 && state.progress_done
@@ -502,6 +520,7 @@ pub fn build_inventory_items(
                 campaign_image_url: campaign_image_url.clone(),
                 linked,
                 campaign_has_badge_or_emote: has_badge,
+                has_badge_or_emote: drop_has_badge,
                 campaign_status: str_at(campaign, &["status"]).map(str::to_string),
                 campaign_name: str_at(campaign, &["name"]).map(str::to_string),
                 starts_at: starts_at.map(str::to_string),
@@ -844,6 +863,7 @@ impl TwitchService {
             ok: true,
             status: status.unwrap_or_default(),
             claim_id,
+            needs_account_link: claim_needs_account_link(&res),
         })
     }
 
@@ -1230,6 +1250,34 @@ mod tests {
         }
     }
 
+    /// The answer Twitch gave for a finished drop of a campaign whose game account
+    /// is not linked. The drop was still unclaimed afterwards.
+    #[test]
+    fn a_claim_for_an_unlinked_account_claims_nothing() {
+        let answer = |status: &str, connected: Value| {
+            json!({"data": {"claimDropRewards": {
+                "status": status, "isUserAccountConnected": connected,
+                "dropType": {"id": "", "campaign": {"id": "", "detailsURL": "", "__typename": "DropCampaign"}, "__typename": "TimeBasedDrop"},
+                "__typename": "ClaimDropRewardsPayload"
+            }}})
+        };
+        let unlinked = answer("ELIGIBLE_FOR_ALL", json!(false));
+        assert!(is_claim_ok(claim_status(&unlinked).as_deref()));
+        assert!(claim_needs_account_link(&unlinked));
+        assert!(!claim_needs_account_link(&answer(
+            "ELIGIBLE_FOR_ALL",
+            json!(true)
+        )));
+        // Without the field the claim counts, as before.
+        assert!(!claim_needs_account_link(
+            &json!({"data": {"claimDropRewards": {"status": "ELIGIBLE_FOR_ALL"}}})
+        ));
+        assert!(!claim_needs_account_link(&answer(
+            "DROP_INSTANCE_ALREADY_CLAIMED",
+            json!(false)
+        )));
+    }
+
     #[test]
     fn drop_progress_parsing() {
         assert_eq!(
@@ -1331,5 +1379,204 @@ mod tests {
         assert_eq!(v["dropInstanceId"], "inst");
         assert_eq!(v["status"], "progress");
         assert_eq!(v["isClaimable"], true);
+    }
+
+    /// Fully watched drops as the Inventory answer has them (`dropCampaignsInProgress`),
+    /// one per reward type.
+    fn watched_campaign(connected: bool, distribution: &[&str]) -> Value {
+        let drops: Vec<Value> = distribution
+            .iter()
+            .enumerate()
+            .map(|(n, distribution)| {
+                json!({
+                    "id": format!("drop{n}"), "name": "Reward", "requiredMinutesWatched": 90,
+                    "startAt": "2026-12-10T07:00:00Z", "endAt": "2027-01-07T06:59:59.999Z",
+                    "benefitEdges": [{"benefit": {"id": format!("benefit{n}"), "distributionType": distribution}}],
+                    "self": {"hasPreconditionsMet": true, "currentMinutesWatched": 90, "currentSubs": 0,
+                        "isClaimed": false, "dropInstanceID": format!("1#camp#drop{n}"), "__typename": "TimeBasedDropSelfEdge"}
+                })
+            })
+            .collect();
+        json!({
+            "id": "camp", "name": "Camp", "status": "ACTIVE",
+            "startAt": "2026-12-10T07:00:00Z", "endAt": "2027-01-07T06:59:59.999Z",
+            "accountLinkURL": "https://example.com/twitch-drops",
+            "game": {"id": "1", "name": "Game"},
+            "self": {"isAccountConnected": connected, "__typename": "DropCampaignSelfEdge"},
+            "timeBasedDrops": drops
+        })
+    }
+
+    #[test]
+    fn a_watched_drop_is_claimable_only_with_a_linked_account() {
+        let now = parse_iso_ms(Some("2026-12-29T00:00:00Z")).unwrap();
+        let items = |campaign: Value| {
+            build_inventory_items(&[campaign], &utils::ClaimedBenefits::new(), now)
+        };
+        let linked = items(watched_campaign(true, &["DIRECT_ENTITLEMENT"]));
+        assert!(linked[0].is_claimable);
+        // Not linked: the minutes count, but Twitch hands nothing out.
+        let unlinked = items(watched_campaign(false, &["DIRECT_ENTITLEMENT", "BADGE"]));
+        let reward = &unlinked[0];
+        assert!(!reward.is_claimable);
+        assert_eq!(reward.status, InventoryStatus::Progress);
+        assert_eq!(reward.earned_minutes, 90.0);
+        assert!(!reward.blocked);
+        assert_eq!(reward.blocking_reason_hints, vec!["account_not_linked"]);
+        // A badge or an emote needs no game account; the other drops of its campaign do.
+        assert!(unlinked[1].is_claimable && unlinked[1].has_badge_or_emote);
+        assert!(reward.campaign_has_badge_or_emote && !reward.has_badge_or_emote);
+    }
+
+    /// Prints what Twitch says about the drops the engine would auto-claim, and
+    /// about the drops in `DROPPILOT_PROBE_DROPS` (ids, comma separated). Works on
+    /// a temp copy of `session.json`; prints no tokens. With
+    /// `DROPPILOT_PROBE_CLAIM=1` it sends the claims, prints the raw answers and
+    /// reads the drops again.
+    /// `DROPPILOT_LEGACY_DIR=%APPDATA%\com.droppilot.app cargo test claim_probe -- --ignored --nocapture`
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn claim_probe() {
+        use crate::engine::rules::can_claim_drop;
+        use crate::twitch::{client, profile, session};
+
+        let legacy = std::path::PathBuf::from(
+            std::env::var("DROPPILOT_LEGACY_DIR").expect("set DROPPILOT_LEGACY_DIR"),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::copy(
+            legacy.join(crate::storage::SESSION_FILE),
+            dir.path().join(crate::storage::SESSION_FILE),
+        )
+        .unwrap();
+        let sessions = session::SessionStore::new(dir.path());
+        let client = client::TwitchClient::new(sessions, profile::ProfileEnv::from_env());
+        println!("revalidate: {:?}", client.revalidate_session().await);
+        let service = TwitchService::new(client);
+        let wanted: Vec<String> = std::env::var("DROPPILOT_PROBE_DROPS")
+            .unwrap_or_default()
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let send = std::env::var("DROPPILOT_PROBE_CLAIM").as_deref() == Ok("1");
+
+        let mut to_claim: Vec<InventoryItem> = Vec::new();
+        for round in ["before", "after"] {
+            println!("== {round} the claims ==");
+            let inv = service
+                .gql(
+                    &utils::persisted_query(
+                        "Inventory",
+                        INVENTORY_HASH,
+                        json!({ "fetchRewardCampaigns": true }),
+                    ),
+                    "Inventory",
+                )
+                .await
+                .unwrap();
+            let root = at(&inv, &["data", "currentUser", "inventory"]).unwrap_or(&Value::Null);
+            let ids_of = |key: &str| -> Vec<String> {
+                arr(root, &[key])
+                    .iter()
+                    .map(normalize_edge)
+                    .filter_map(|e| str_at(&e, &["node", "id"]).map(str::to_string))
+                    .collect()
+            };
+            let in_progress = ids_of("dropCampaignsInProgress");
+            println!(
+                "inventory: {} campaigns in progress, {} gameEventDrops",
+                in_progress.len(),
+                arr(root, &["gameEventDrops"]).len()
+            );
+            let edges = service
+                .fetch_campaign_edges(true, &["ACTIVE", "UPCOMING"])
+                .await
+                .unwrap();
+            let detailed = service.enrich_campaigns(&edges.edges).await.unwrap();
+            let now = now_ms();
+            let items = build_inventory_items(&detailed, &edges.claimed_benefit_ids, now);
+            for campaign in &detailed {
+                let campaign_id = str_at(campaign, &["id"]).unwrap_or("");
+                for drop in arr(campaign, &["timeBasedDrops"]) {
+                    let id = str_at(drop, &["id"]).unwrap_or("");
+                    let Some(item) = items.iter().find(|i| i.id == id) else {
+                        continue;
+                    };
+                    let claimable = can_claim_drop(item, now, true);
+                    if !claimable && !wanted.iter().any(|w| w == id) {
+                        continue;
+                    }
+                    println!("drop {id} \"{}\" ({})", item.title, item.game);
+                    println!(
+                        "  campaign {campaign_id} status={:?} link={:?} startAt={:?} endAt={:?} self={} source={}",
+                        str_at(campaign, &["status"]),
+                        str_at(campaign, &["accountLinkURL"]),
+                        str_at(campaign, &["startAt"]),
+                        str_at(campaign, &["endAt"]),
+                        campaign.get("self").unwrap_or(&Value::Null),
+                        if in_progress.iter().any(|c| c == campaign_id) {
+                            "dropCampaignsInProgress"
+                        } else {
+                            "dashboard/details"
+                        }
+                    );
+                    println!(
+                        "  drop startAt={:?} endAt={:?} required={} preconditions={:?} self={}",
+                        str_at(drop, &["startAt"]),
+                        str_at(drop, &["endAt"]),
+                        utils::pick_required_minutes(drop),
+                        utils::precondition_drop_ids(drop),
+                        drop.get("self").unwrap_or(&Value::Null)
+                    );
+                    for benefit in utils::drop_benefits(drop) {
+                        let benefit_id = str_at(benefit, &["id"]).unwrap_or("");
+                        let awarded = arr(root, &["gameEventDrops"])
+                            .iter()
+                            .find(|e| trimmed(e, &["id"]) == Some(benefit_id))
+                            .map(|e| e.get("lastAwardedAt").cloned().unwrap_or(Value::Null));
+                        println!(
+                            "  benefit {benefit_id} type={:?} lastAwardedAt={awarded:?}",
+                            str_at(benefit, &["distributionType"])
+                        );
+                    }
+                    println!(
+                        "  item status={:?} earned={} isClaimable={} hints={:?} claimId={} engineWouldClaim={claimable}",
+                        item.status,
+                        item.earned_minutes,
+                        item.is_claimable,
+                        item.blocking_reason_hints,
+                        if item.drop_instance_id.is_some() {
+                            "dropInstanceID"
+                        } else {
+                            "fallback user#campaign#drop"
+                        }
+                    );
+                    if claimable && round == "before" {
+                        to_claim.push(item.clone());
+                    }
+                }
+            }
+            if !send || round == "after" {
+                break;
+            }
+            let user = service.client.validate_info().await.unwrap().user_id;
+            for item in &to_claim {
+                let claim_id = item.drop_instance_id.clone().unwrap_or_else(|| {
+                    format!(
+                        "{user}#{}#{}",
+                        item.campaign_id.as_deref().unwrap_or(""),
+                        item.id
+                    )
+                });
+                let body = utils::persisted_query(
+                    "DropsPage_ClaimDropRewards",
+                    CLAIM_DROP_REWARDS_HASH,
+                    json!({ "input": { "dropInstanceID": claim_id } }),
+                );
+                let answer = service.gql(&body, "DropsPage_ClaimDropRewards").await;
+                println!("claim {} -> {answer:?}", item.id);
+            }
+        }
     }
 }

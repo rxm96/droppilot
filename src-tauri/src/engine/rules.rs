@@ -143,6 +143,17 @@ pub fn can_earn_drop(item: &InventoryItem, category: Category) -> bool {
     matches!(category, Category::InProgress | Category::Upcoming)
 }
 
+/// Whether the drop waits for the user to link the game account. Twitch hands a
+/// reward out only to a linked account: it answers the claim with `ELIGIBLE_FOR_ALL`
+/// and claims nothing, every time. Badges and emotes are Twitch's own and need no link.
+pub fn needs_account_link(item: &InventoryItem) -> bool {
+    !item.has_badge_or_emote
+        && item
+            .blocking_reason_hints
+            .iter()
+            .any(|r| r == "account_not_linked")
+}
+
 pub fn can_claim_drop(
     item: &InventoryItem,
     now: i64,
@@ -151,6 +162,7 @@ pub fn can_claim_drop(
     if item.status == InventoryStatus::Claimed
         || !is_within_claim_window(item, now)
         || !has_claim_id_candidate(item)
+        || needs_account_link(item)
     {
         return false;
     }
@@ -234,6 +246,7 @@ pub fn unlock_chained_drops(
             || (auto_claim
                 && is_fully_watched(i)
                 && !has_hard_claim_blockers(i)
+                && !needs_account_link(i)
                 && progress_at
                     .get(&i.id)
                     .is_some_and(|&at| now - at < CHAIN_UNLOCK_HOLD_MS))
@@ -392,6 +405,12 @@ mod tests {
         // A claimed prerequisite has no time limit.
         let claimed = chain(60.0, "claimed", "missing_prerequisite_drops:d1");
         assert!(unlock_chained_drops(&claimed, true, &BTreeMap::new(), NOW).is_some());
+        // A prerequisite that waits for an account link is not about to be claimed.
+        let mut unlinked = chain(60.0, "progress", "missing_prerequisite_drops:d1");
+        unlinked[0].blocking_reason_hints = vec!["account_not_linked".into()];
+        assert_eq!(unlock_chained_drops(&unlinked, true, &recent(), NOW), None);
+        unlinked[0].has_badge_or_emote = true;
+        assert!(unlock_chained_drops(&unlinked, true, &recent(), NOW).is_some());
     }
 
     #[test]
@@ -526,6 +545,15 @@ mod tests {
             json!({"earnedMinutes": 60, "isClaimable": false, "blockingReasonHints": ["missing_drop_instance_id", "campaign_allow_disabled"]}),
         );
         assert!(can_claim_drop(&soft, now, true));
+        // A game account that is not linked: Twitch would claim nothing. Not even a
+        // drop that a live event marked as ready is sent.
+        for claimable in [false, true] {
+            let unlinked = json!({"earnedMinutes": 60, "isClaimable": claimable, "blockingReasonHints": ["account_not_linked"]});
+            assert!(!can_claim_drop(&item(unlinked.clone()), now, true));
+            let mut badge = unlinked;
+            badge["hasBadgeOrEmote"] = json!(true);
+            assert!(can_claim_drop(&item(badge), now, true));
+        }
         assert!(!can_claim_drop(
             &item(
                 json!({"earnedMinutes": 60, "isClaimable": false, "blockingReasonHints": ["inventory_state_mismatch"]})
