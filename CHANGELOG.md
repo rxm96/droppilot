@@ -12,6 +12,8 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+## [5.0.4] - 2026-12-29
+
 ### Fixed
 
 - A drop that was already claimed is no longer reported as claimed again every time DropPilot starts: no new entry in the activity, no notification and no extra claim in Stats.
