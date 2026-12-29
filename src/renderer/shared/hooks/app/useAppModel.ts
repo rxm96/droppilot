@@ -17,7 +17,7 @@ import {
   resolveHeroState,
 } from "@renderer/features/overview/overviewModel";
 import { buildPlanTable } from "@renderer/features/overview/planTable";
-import { resolveEngineHold } from "@renderer/features/overview/engineVoice";
+import { resolveEngineHold, resolveWhyVoice } from "@renderer/features/overview/engineVoice";
 import { useSettingsStore } from "./useSettingsStore";
 import type { AppSettings, SettingKey } from "../../../../shared/settingsSchema";
 import {
@@ -200,8 +200,9 @@ export function useAppModel() {
     return () => window.clearTimeout(id);
   }, [claimStatus, setClaimStatus]);
 
-  const { totalDrops, claimedDrops, activeDropInfo, canWatchTarget } = useTargetDrops(
+  const { totalDrops, claimedDrops, activeDropInfo, canWatchTarget, stalled } = useTargetDrops(
     snap.targetDrops,
+    watching ? stallTracker : null,
   );
 
   const { channels, channelDiff, channelError, channelsGame, channelsLoading, channelsRefreshing } =
@@ -260,6 +261,7 @@ export function useAppModel() {
     canWatchTarget,
     watching,
     stallTracker,
+    stalled,
   });
 
   // --- Autopilot (nav chip: the one pause/resume) ------------------------
@@ -308,10 +310,7 @@ export function useAppModel() {
     () => resolvePriorityGameNames(priorityGames, inventoryItems),
     [inventoryItems, priorityGames],
   );
-  const fallbackOrder = useMemo(
-    () => computeFallbackOrder(withCategories, { allowUpcoming: allowUnlinkedGames }),
-    [allowUnlinkedGames, withCategories],
-  );
+  const fallbackOrder = useMemo(() => computeFallbackOrder(withCategories), [withCategories]);
   // While paused or idle nothing is being earned: no "watching" row.
   const planActiveDropId = watching && activeDropInfo ? activeDropInfo.id : null;
   // The live ETA moves every second; the table only shows minutes. Floor,
@@ -345,12 +344,10 @@ export function useAppModel() {
               eta: planActiveEtaMinute === null ? null : planActiveEtaMinute * 60_000,
             }
           : null,
-        allowUpcoming: allowUnlinkedGames,
         now: nowMinute * 60_000,
         holds: planHolds,
       }),
     [
-      allowUnlinkedGames,
       planHolds,
       displayTargetGame,
       fallbackOrder,
@@ -394,9 +391,18 @@ export function useAppModel() {
         rankedGames,
         campaigns,
         allowUnlinkedGames,
+        allowUnlinkedBadgeEmotes: enableBadgesEmotes,
         now: nowMinute * 60_000,
       }),
-    [allowUnlinkedGames, auth.status, campaigns, inventoryItems, nowMinute, rankedGames],
+    [
+      allowUnlinkedGames,
+      auth.status,
+      campaigns,
+      enableBadgesEmotes,
+      inventoryItems,
+      nowMinute,
+      rankedGames,
+    ],
   );
   const dropsNeedingYou = needsYouItems.filter((item) => item.kind !== "session-expired").length;
 
@@ -443,7 +449,6 @@ export function useAppModel() {
     activeCooldowns: watchEngineSnapshot.activeCooldowns,
     targetGame,
   });
-  const recovering = Boolean(watching && stallTracker && stallTracker.recoveryCount > 0);
   const heroState = resolveHeroState({
     autopilot: autopilotState,
     watching: Boolean(watching),
@@ -455,11 +460,12 @@ export function useAppModel() {
     canWatchTarget,
     loading: inventoryLoading,
     holding: engineHold !== null,
+    dropsFailed: twitchNotice?.kind === "failed",
   });
   const overviewProps = {
     hero: {
       state: heroState,
-      recovering,
+      recovering: stalled,
       hold: engineHold,
       activeGame: displayTargetGame,
       campaignName: activeDropItem?.campaignName,
@@ -503,9 +509,12 @@ export function useAppModel() {
       onOpenLink: openAccountLink,
     },
     why: {
-      decision: watchEngineSnapshot.decision,
-      suppressionReason: watchEngineSnapshot.suppression?.reason ?? null,
-      recovering,
+      ...resolveWhyVoice({
+        autopilot: autopilotState,
+        decision: watchEngineSnapshot.decision,
+        suppressionReason: watchEngineSnapshot.suppression?.reason ?? null,
+      }),
+      recovering: stalled,
       watchError: watchStats.lastError,
       twitchNotice,
       onRetryTwitch: actions.handleFetchInventory,
@@ -521,6 +530,7 @@ export function useAppModel() {
   const statusbarProps = {
     autopilotState,
     decision: watchEngineSnapshot.decision,
+    dropsGame: displayTargetGame,
     claimedDrops,
     totalDrops,
     lastWatchOk: watchStats.lastOk,
@@ -544,6 +554,9 @@ export function useAppModel() {
     rankedGames,
     activeDrop: planActiveDrop,
     watchingChannel: watching?.name ?? null,
+    obeyPriority,
+    allowUnlinkedGames,
+    autoClaim,
     onAddPriorityGame: actions.addGameByName,
     onOpenAccountLink: openAccountLink,
   };

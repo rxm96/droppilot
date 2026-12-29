@@ -301,8 +301,7 @@ pub fn derive(s: &EngineState, now: i64) -> Derived {
     let orchestration_categories =
         filter_for_orchestration(&with_categories, stall_suppressed, &s.cooldowns, now);
 
-    let allow_unlinked = settings.allow_unlinked_games;
-    let fallback_order = compute_fallback_order(&orchestration_categories, allow_unlinked);
+    let fallback_order = compute_fallback_order(&orchestration_categories);
     let strict_priority_games = resolve_priority_game_names(&settings.priority_games, items);
     let list_key = priority_list_key(&settings.priority_games);
     let priority_list_changed = list_key != s.last_priority_list_key;
@@ -324,7 +323,6 @@ pub fn derive(s: &EngineState, now: i64) -> Derived {
         &fallback_order,
         &orchestration_categories,
         settings.obey_priority,
-        allow_unlinked,
     );
 
     let at_drop_boundary = is_at_drop_boundary(
@@ -349,7 +347,6 @@ pub fn derive(s: &EngineState, now: i64) -> Derived {
         inventory_items: items,
         with_categories: &with_categories,
         allow_watching: s.is_linked(),
-        allow_unlinked_games: allow_unlinked,
         watching: s.watching.as_ref(),
         inventory_fetched_at: s.inventory_fetched_at,
         progress_anchor_by_drop_id: Some(&s.progress_anchors),
@@ -357,8 +354,7 @@ pub fn derive(s: &EngineState, now: i64) -> Derived {
         sticky_active_drop_id: s.sticky_active_drop_id.as_deref(),
         now,
     });
-    let channel_allowlist =
-        build_channel_allowlist(&display_target_game, &with_categories, allow_unlinked);
+    let channel_allowlist = build_channel_allowlist(&display_target_game, &with_categories);
     let can_auto_select_target = can_auto_select_game(
         &s.suppression,
         &display_target_game,
@@ -446,6 +442,38 @@ mod tests {
         assert!(d.target.can_watch_target);
         assert!(d.can_auto_select_target);
         assert_eq!(d.channel_allowlist, None); // unrestricted drop: any channel
+    }
+
+    #[test]
+    fn the_badge_setting_starts_an_unlinked_campaign_that_was_never_watched() {
+        let badge = raw_item(
+            json!({"id": "b", "game": "B", "title": "b", "requiredMinutes": 60,
+            "earnedMinutes": 0, "status": "locked", "linked": false,
+            "campaignHasBadgeOrEmote": true, "blockingReasonHints": ["account_not_linked"]}),
+        );
+        let mut s = ready(vec![badge], &["B"]);
+        s.active_target_game = "B".into();
+        let d = derive(&s, 0);
+        assert_eq!(d.best_actionable_game, "");
+        assert!(!d.target.can_watch_target);
+
+        for on in [
+            EngineSettings {
+                enable_badges_emotes: true,
+                ..s.settings.clone()
+            },
+            EngineSettings {
+                allow_unlinked_games: true,
+                ..s.settings.clone()
+            },
+        ] {
+            let mut s = ready(s.inventory_items().to_vec(), &["B"]);
+            s.settings = on;
+            s.active_target_game = "B".into();
+            let d = derive(&s, 0);
+            assert_eq!(d.best_actionable_game, "B");
+            assert!(d.target.can_watch_target && d.can_auto_select_target);
+        }
     }
 
     #[test]

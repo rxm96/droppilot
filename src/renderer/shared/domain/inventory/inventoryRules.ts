@@ -25,38 +25,16 @@ const getEarnedMinutes = (item: InventoryItem): number =>
   Math.max(0, Number(item.earnedMinutes) || 0);
 
 /**
- * Whether a not-yet-started ("upcoming": locked, 0 earned minutes) drop may be auto-watched.
- * A drop whose campaign is account-connected (`linked === true`) is always startable — that is
- * how a fresh campaign gets its first watch minutes. Any other upcoming drop needs the explicit
- * "Allow unlinked campaigns" opt-in (`allowUnlinkedUpcoming`).
+ * Whether watching can still earn minutes toward this drop. `category` is the drop's
+ * `getCategory`, which has already sorted out unlinked campaigns ("not-linked" unless a
+ * setting allows them): a drop that was never watched ("upcoming") is as earnable as a
+ * started one.
  *
- * Campaigns that haven't started, expired campaigns and chained drops are NOT handled here:
- * they carry hard watching blockers (`campaign_not_started`, `campaign_expired`,
- * `missing_prerequisite_drops:*`, `preconditions_not_met`) or `blocked`, which `canEarnDrop`
- * rejects before consulting this.
+ * Campaigns that haven't started, expired campaigns and chained drops carry hard watching
+ * blockers (`campaign_not_started`, `campaign_expired`, `missing_prerequisite_drops:*`,
+ * `preconditions_not_met`) or `blocked`, and are rejected whatever the category.
  */
-export const isUpcomingDropStartable = (
-  item: InventoryItem,
-  allowUnlinkedUpcoming = false,
-): boolean => allowUnlinkedUpcoming || item.linked === true;
-
-/**
- * Whether watching can still earn minutes toward this drop.
- * `allowUpcoming` is the unlinked opt-in (callers pass `allowUnlinkedGames`); linked upcoming
- * drops are earnable without it — see `isUpcomingDropStartable`.
- */
-export const canEarnDrop = (
-  item: InventoryItem,
-  opts?: { category?: string; allowUpcoming?: boolean },
-): boolean => {
-  const category =
-    opts?.category ??
-    (item.status === "progress"
-      ? "in-progress"
-      : item.status === "locked"
-        ? "upcoming"
-        : "finished");
-  const allowUpcoming = opts?.allowUpcoming === true;
+export const canEarnDrop = (item: InventoryItem, category: string): boolean => {
   const required = getRequiredMinutes(item);
   const earned = getEarnedMinutes(item);
 
@@ -67,7 +45,5 @@ export const canEarnDrop = (
   if (item.isClaimable === true) return false;
   if (hasHardWatchingBlockers(item)) return false;
 
-  if (category === "in-progress") return true;
-  if (category === "upcoming") return isUpcomingDropStartable(item, allowUpcoming);
-  return false;
+  return category === "in-progress" || category === "upcoming";
 };

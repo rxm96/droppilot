@@ -149,7 +149,6 @@ pub fn can_progress_on_watching(
 pub fn build_channel_allowlist(
     target_game: &str,
     items: &[WithCategory],
-    allow_upcoming: bool,
 ) -> Option<ChannelAllowlist> {
     let game = target_game.trim();
     if game.is_empty() {
@@ -159,7 +158,7 @@ pub fn build_channel_allowlist(
     let mut saw_actionable = false;
     let mut last: Option<&InventoryItem> = None;
     for wc in items {
-        if wc.item.game != game || !can_earn_drop(&wc.item, Some(wc.category), allow_upcoming) {
+        if wc.item.game != game || !can_earn_drop(&wc.item, wc.category) {
             continue;
         }
         saw_actionable = true;
@@ -392,7 +391,8 @@ pub fn channels_after_fetch_failure(
 pub enum SwitchReason {
     Priority,
     Offline,
-    /// Stall recovery moved on: the channel credited no minutes or could not earn the drop.
+    /// The channel credited no minutes or could not earn the drop: stall recovery moved
+    /// on, or the drop does not count on the watched channel of the same game.
     Recovery,
 }
 
@@ -435,8 +435,14 @@ pub fn compute_auto_switch(
         if is_allowed(current) || preferred.id == current.id {
             return AutoSwitch::None;
         }
+        // The watched channel is live but cannot earn the drop. Within the same game
+        // no other game was involved: the stream just earns nothing.
         return AutoSwitch::Switch {
-            reason: SwitchReason::Priority,
+            reason: if same_game_name(&watching.game, &preferred.game) {
+                SwitchReason::Recovery
+            } else {
+                SwitchReason::Priority
+            },
             next: Box::new(preferred.clone()),
         };
     }
@@ -589,7 +595,7 @@ mod tests {
             ),
         ];
         assert_eq!(
-            build_channel_allowlist("Game", &items, false),
+            build_channel_allowlist("Game", &items),
             Some(al(&["1", "2", "3"], &["alpha", "beta"]))
         );
     }
@@ -607,7 +613,7 @@ mod tests {
             ),
             wc(json!({"id": "unrestricted"}), Category::InProgress),
         ];
-        assert_eq!(build_channel_allowlist("Game", &items, false), None);
+        assert_eq!(build_channel_allowlist("Game", &items), None);
         let items = vec![
             wc(
                 json!({"id": "r", "allowedChannelIds": ["1"], "allowedChannelLogins": ["alpha"]}),
@@ -615,14 +621,13 @@ mod tests {
             ),
             wc(json!({"id": "u"}), Category::InProgress),
         ];
-        assert_eq!(build_channel_allowlist("Game", &items, false), None);
+        assert_eq!(build_channel_allowlist("Game", &items), None);
         let items = vec![wc(
             json!({"id": "up", "status": "locked", "allowedChannelIds": ["42"], "allowedChannelLogins": ["future"]}),
             Category::Upcoming,
         )];
-        assert_eq!(build_channel_allowlist("Game", &items, false), None);
         assert_eq!(
-            build_channel_allowlist("Game", &items, true),
+            build_channel_allowlist("Game", &items),
             Some(al(&["42"], &["future"]))
         );
     }
@@ -786,7 +791,7 @@ mod tests {
                 Some(&al(&["2"], &[]))
             ),
             AutoSwitch::Switch {
-                reason: SwitchReason::Priority,
+                reason: SwitchReason::Recovery,
                 next: Box::new(two[1].clone())
             }
         );
@@ -838,6 +843,29 @@ mod tests {
             compute_auto_switch(true, None, &two, true, true, true, None),
             AutoSwitch::None
         );
+    }
+
+    #[test]
+    fn leaving_a_live_channel_that_cannot_earn_the_drop_names_the_right_reason() {
+        let mut w = watching("1");
+        let two = [
+            ch(json!({"id": "1", "login": "alpha"})),
+            ch(json!({"id": "2", "login": "beta"})),
+        ];
+        // Both channels are in the target's list ("Game"); only "2" earns the drop.
+        for (game, expected) in [
+            ("Game", SwitchReason::Recovery),
+            ("Other", SwitchReason::Priority),
+        ] {
+            w.game = game.into();
+            let allowed = al(&["2"], &[]);
+            match compute_auto_switch(true, Some(&w), &two, true, true, true, Some(&allowed)) {
+                AutoSwitch::Switch { reason, next } => {
+                    assert_eq!((reason, next.id.as_str()), (expected, "2"));
+                }
+                other => panic!("expected a switch, got {other:?}"),
+            }
+        }
     }
 
     #[test]

@@ -297,6 +297,10 @@ async fn check_session(app: &AppHandle, message: &str) {
     let logged_out = result.is_fatal();
     if logged_out {
         sign_out(&state);
+        if result.is_expired() {
+            // In the tray there is no window to get the event below.
+            alerts::send(app, &alerts::session_expired());
+        }
     } else if result.ok() {
         state.pubsub.notify_session_changed();
         if matches!(result, RevalidateResult::Refreshed { .. }) {

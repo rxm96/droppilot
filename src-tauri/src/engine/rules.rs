@@ -83,12 +83,6 @@ pub fn earned_minutes(item: &InventoryItem) -> f64 {
     }
 }
 
-/// Whether a not-yet-started (locked, 0 minutes) drop may be auto-watched: always when the
-/// campaign is account-connected, otherwise only with the "allow unlinked" opt-in.
-pub fn is_upcoming_drop_startable(item: &InventoryItem, allow_unlinked_upcoming: bool) -> bool {
-    allow_unlinked_upcoming || item.linked
-}
-
 /// The inventory bucket of a drop (`getCategory` in `shared/utils`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -101,15 +95,10 @@ pub enum Category {
     Excluded,
 }
 
-pub fn default_category(item: &InventoryItem) -> Category {
-    match item.status {
-        InventoryStatus::Progress => Category::InProgress,
-        InventoryStatus::Locked => Category::Upcoming,
-        InventoryStatus::Claimed => Category::Finished,
-    }
-}
-
 /// `getCategory`: `is_linked` is whether the user is logged in (the TS name).
+///
+/// The only place that decides whether an unlinked campaign counts: a drop whose game
+/// account is not linked is `NotLinked` unless one of the two settings allows it.
 pub fn get_category(
     item: &InventoryItem,
     is_linked: bool,
@@ -137,14 +126,10 @@ pub fn get_category(
     }
 }
 
-/// Whether watching can still earn minutes toward this drop. `allow_upcoming` is the
-/// unlinked opt-in; linked upcoming drops are earnable without it.
-pub fn can_earn_drop(
-    item: &InventoryItem,
-    category: Option<Category>,
-    allow_upcoming: bool,
-) -> bool {
-    let category = category.unwrap_or_else(|| default_category(item));
+/// Whether watching can still earn minutes toward this drop. `category` is the drop's
+/// `get_category`, which has already sorted out unlinked campaigns: a drop that was never
+/// watched (`Upcoming`) is as earnable as a started one.
+pub fn can_earn_drop(item: &InventoryItem, category: Category) -> bool {
     let required = required_minutes(item);
     if item.status == InventoryStatus::Claimed
         || required <= 0.0
@@ -155,11 +140,7 @@ pub fn can_earn_drop(
     {
         return false;
     }
-    match category {
-        Category::InProgress => true,
-        Category::Upcoming => is_upcoming_drop_startable(item, allow_upcoming),
-        _ => false,
-    }
+    matches!(category, Category::InProgress | Category::Upcoming)
 }
 
 pub fn can_claim_drop(
@@ -359,7 +340,7 @@ mod tests {
         assert!(unlocked[1].blocking_reason_hints.is_empty());
         assert!(!unlocked[1].blocked);
         assert_eq!(unlocked[0], items[0]);
-        assert!(can_earn_drop(&unlocked[1], Some(Upcoming), false));
+        assert!(can_earn_drop(&unlocked[1], Upcoming));
     }
 
     #[test]
@@ -434,42 +415,22 @@ mod tests {
 
     #[test]
     fn earn_in_progress_and_blocks() {
-        assert!(can_earn_drop(&item(json!({})), Some(InProgress), false));
+        assert!(can_earn_drop(&item(json!({})), InProgress));
         assert!(!can_earn_drop(
             &item(json!({"status": "claimed"})),
-            Some(InProgress),
-            false
+            InProgress
         ));
         assert!(!can_earn_drop(
             &item(json!({"isClaimable": true})),
-            Some(InProgress),
-            false
+            InProgress
         ));
         assert!(!can_earn_drop(
             &item(json!({"requiredMinutes": 0, "earnedMinutes": 0, "status": "locked"})),
-            Some(Upcoming),
-            true
+            Upcoming
         ));
-    }
-
-    #[test]
-    fn upcoming_needs_opt_in_and_no_hard_blockers() {
-        let upcoming = item(json!({"status": "locked", "earnedMinutes": 0}));
-        assert!(!can_earn_drop(&upcoming, Some(Upcoming), false));
-        assert!(can_earn_drop(&upcoming, Some(Upcoming), true));
-        let blocked = item(
-            json!({"status": "locked", "earnedMinutes": 0, "blockingReasonHints": ["preconditions_not_met"]}),
-        );
-        assert!(!can_earn_drop(&blocked, Some(Upcoming), true));
-        assert!(!can_earn_drop(
-            &item(json!({"blockingReasonHints": ["subscription_required"]})),
-            Some(InProgress),
-            false
-        ));
-        let soft = item(
-            json!({"status": "locked", "earnedMinutes": 0, "blockingReasonHints": ["account_not_linked"]}),
-        );
-        assert!(can_earn_drop(&soft, Some(Upcoming), true));
+        for category in [Finished, NotLinked, Expired, Excluded] {
+            assert!(!can_earn_drop(&item(json!({})), category));
+        }
     }
 
     fn fresh(overrides: serde_json::Value) -> InventoryItem {
@@ -479,26 +440,12 @@ mod tests {
     }
 
     #[test]
-    fn fresh_linked_campaigns() {
-        assert!(is_upcoming_drop_startable(&fresh(json!({})), false));
-        assert!(!is_upcoming_drop_startable(
-            &fresh(json!({"linked": false})),
-            false
-        ));
-        assert!(!is_upcoming_drop_startable(
-            &fresh(json!({"linked": null})),
-            false
-        ));
-        assert!(is_upcoming_drop_startable(
-            &fresh(json!({"linked": false})),
-            true
-        ));
-        assert!(can_earn_drop(&fresh(json!({})), Some(Upcoming), false));
-        assert!(can_earn_drop(&fresh(json!({})), None, false));
-        let unlinked =
-            fresh(json!({"linked": false, "blockingReasonHints": ["account_not_linked"]}));
-        assert!(!can_earn_drop(&unlinked, Some(Upcoming), false));
-        assert!(can_earn_drop(&unlinked, Some(Upcoming), true));
+    fn a_drop_never_watched_is_earnable_unless_hard_blocked() {
+        assert!(can_earn_drop(&fresh(json!({})), Upcoming));
+        // The soft hint of an unlinked campaign does not block: the category decides.
+        let soft = fresh(json!({"linked": false, "blockingReasonHints": ["account_not_linked"]}));
+        assert!(can_earn_drop(&soft, Upcoming));
+        assert!(!can_earn_drop(&soft, NotLinked));
         for o in [
             json!({"blocked": true, "blockingReasonHints": ["campaign_not_started"]}),
             json!({"blocked": true, "blockingReasonHints": ["campaign_expired"]}),
@@ -507,15 +454,55 @@ mod tests {
             json!({"blockingReasonHints": ["campaign_not_started"]}),
             json!({"blockingReasonHints": ["missing_prerequisite_drops:drop-0"]}),
         ] {
-            assert!(!can_earn_drop(&fresh(o.clone()), Some(Upcoming), false));
-            assert!(!can_earn_drop(&fresh(o), Some(Upcoming), true));
+            assert!(!can_earn_drop(&fresh(o), Upcoming));
         }
         assert!(!can_earn_drop(
-            &fresh(json!({"requiredMinutes": 0})),
-            Some(Upcoming),
-            false
+            &item(json!({"blockingReasonHints": ["subscription_required"]})),
+            InProgress
         ));
-        assert!(!can_earn_drop(&fresh(json!({})), Some(NotLinked), false));
+        assert!(!can_earn_drop(
+            &fresh(json!({"requiredMinutes": 0})),
+            Upcoming
+        ));
+    }
+
+    /// From the two settings to "is farmed", the way `derive` goes.
+    #[test]
+    fn unlinked_campaigns_are_farmed_only_with_their_setting() {
+        let now = parse_iso_ms(Some("2026-12-16T00:00:00Z")).unwrap();
+        let farmed = |item: &InventoryItem, badges: bool, games: bool| {
+            can_earn_drop(item, get_category(item, true, badges, games, now))
+        };
+        let unlinked = json!({"linked": false, "blockingReasonHints": ["account_not_linked"]});
+        // Never watched (0 minutes) and already started behave the same.
+        for status in [
+            json!({}),
+            json!({"status": "progress", "earnedMinutes": 10}),
+        ] {
+            let mut plain = unlinked.clone();
+            test_support::merge(&mut plain, status);
+            let mut badge = plain.clone();
+            test_support::merge(&mut badge, json!({"campaignHasBadgeOrEmote": true}));
+            let (plain, badge) = (fresh(plain), fresh(badge));
+
+            assert!(!farmed(&badge, false, false));
+            assert!(farmed(&badge, true, false));
+            assert!(farmed(&badge, false, true));
+            // The badge switch is only for badge and emote campaigns.
+            assert!(!farmed(&plain, true, false));
+            assert!(farmed(&plain, false, true));
+        }
+        assert!(farmed(&fresh(json!({})), false, false));
+        // A campaign that has not started is never farmed.
+        let not_started = fresh(json!({"linked": false, "campaignHasBadgeOrEmote": true,
+            "blocked": true, "blockingReasonHints": ["campaign_not_started"]}));
+        assert!(!farmed(&not_started, true, true));
+        // Signed out: nothing is.
+        let signed_out = fresh(json!({}));
+        assert!(!can_earn_drop(
+            &signed_out,
+            get_category(&signed_out, false, true, true, now)
+        ));
     }
 
     #[test]

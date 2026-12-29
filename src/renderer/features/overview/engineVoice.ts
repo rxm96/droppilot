@@ -39,6 +39,20 @@ export const watchEngineTone = (decision: WatchEngineDecision): WatchEngineTone 
   }
 };
 
+/**
+ * What the "why" box narrates. A user pause wins over the decision: its hold
+ * ends after two minutes, and from then on the decision alone would say "ready
+ * to watch" while nothing starts until Resume.
+ */
+export const resolveWhyVoice = (input: {
+  autopilot: "running" | "paused" | "off";
+  decision: WatchEngineDecision;
+  suppressionReason: WatchEngineSuppressionReason | null;
+}): { decision: WatchEngineDecision; suppressionReason: WatchEngineSuppressionReason | null } =>
+  input.autopilot === "paused"
+    ? { decision: "suppressed", suppressionReason: "manual-stop" }
+    : { decision: input.decision, suppressionReason: input.suppressionReason };
+
 export const mapWatchEngineDecisionLabel = (
   decision: WatchEngineDecision,
   suppressionReason: WatchEngineSuppressionReason | null,

@@ -28,6 +28,7 @@ export const translations: Translations = {
     "overview.hero.kicker.nothingToFarm": "○ nothing to farm",
     "overview.hero.kicker.starting": "○ starting",
     "overview.hero.kicker.hold": "○ on hold",
+    "overview.hero.kicker.dropsError": "○ drops unavailable",
     "overview.hold.cooldown":
       "No stream of {game} is earning drop minutes right now; DropPilot tries again in {time}.",
     "overview.hold.manualStop": "You stopped watching {game}; DropPilot picks it again in {time}.",
@@ -48,7 +49,8 @@ export const translations: Translations = {
     "overview.hero.sub.off": "Sign in with Twitch to start farming drops.",
     "overview.hero.sub.noDrop":
       "Watching {channel}, but none of your drops count here. The autopilot moves on by itself.",
-    "overview.hero.sub.noTarget": "No game has drops to farm right now.",
+    "overview.hero.sub.noTarget": "None of your games has a drop you can farm right now.",
+    "overview.hero.sub.dropsError": "DropPilot tries again in a few minutes.",
     "overview.hero.sub.nothingToFarm":
       "Nothing to farm for {game} right now. Its drops are done, blocked or not started yet.",
     "overview.hero.sub.noChannels":
@@ -61,9 +63,10 @@ export const translations: Translations = {
     "overview.hero.headline.recovering": "{drop} is not making progress",
     "overview.hero.headline.paused": "{drop} is paused",
     "overview.hero.minLeft": "{min} min left",
+    "overview.hero.timeLeft": "{time} left",
     "overview.hero.kicker.recovering": "● live · no progress",
     "overview.hero.sub.recovering":
-      "No minutes were counted for a while. DropPilot is checking other channels.",
+      "No minutes were counted for a while. DropPilot reconnects and tries other channels if that does not help.",
     "overview.hero.readyPaused": "continues when you resume",
     "overview.hero.readyUnknown": "no ready time yet",
     "overview.hero.progressAria": "{title} progress",
@@ -104,9 +107,9 @@ export const translations: Translations = {
     "overview.engine.lastError": "last error",
     "overview.engine.why": "why",
     "overview.plan.header": "Plan · today",
-    "overview.plan.doneBy": "all done at the earliest by",
+    "overview.plan.doneBy": "all done by {time} at the earliest",
     "overview.plan.reorder": "reorder games",
-    "overview.plan.empty": "Nothing to plan. Add games with drops to your games list.",
+    "overview.plan.empty": "Nothing to plan right now.",
     "overview.plan.signedOut": "Sign in to see your plan here.",
     "overview.plan.col.ready": "ready",
     "overview.plan.col.drop": "drop",
@@ -245,10 +248,11 @@ export const translations: Translations = {
 
     "statusbar.engine.running": "engine: running",
     "statusbar.engine.paused": "engine: paused",
+    "statusbar.engine.hold": "engine: on hold",
     "statusbar.engine.idle": "engine: idle",
     "statusbar.engine.standby": "engine: standby",
     "statusbar.engine.starting": "engine: starting",
-    "statusbar.drops": "drops · {claimed}/{total}",
+    "statusbar.drops": "{game} · {claimed}/{total} drops",
     "statusbar.dropsLoading": "drops · –",
     "statusbar.sync": "last sync · {time}",
     "statusbar.syncWarn": "Twitch unreachable · last sync {time}",
@@ -399,10 +403,10 @@ export const translations: Translations = {
     "settings.row.autoClaim.description": "Collects a drop as soon as Twitch lets you claim it.",
     "settings.row.autoSelect.label": "Pick a stream automatically",
     "settings.row.autoSelect.description":
-      "Starts a live channel with drops when nothing is playing.",
+      "Starts a live channel with drops when nothing is playing. Off: DropPilot waits until you pick a channel or resume the autopilot. After that it runs by itself.",
     "settings.row.autoSwitch.label": "Move on from stuck streams",
     "settings.row.autoSwitch.description":
-      "When the stream you watch goes offline or turns its drops off, DropPilot switches to another live channel with drops.",
+      "When the stream you watch goes offline or turns its drops off, DropPilot switches to another live channel with drops. Off: DropPilot waits first and only moves on after several minutes without drop progress.",
     "settings.row.allowUnlinked.label": "Farm games you haven't linked",
     "settings.row.badgesEmotes.label": "Farm unlinked badge and emote campaigns",
     "settings.autopilot.gamesHint": "which games, in what order:",
@@ -651,6 +655,8 @@ export const translations: Translations = {
     "twitch.failed": "Couldn't load your drops.",
     "drops.details.why.watching":
       "DropPilot is watching {channel} for this drop. It will be ready at {clock} and is claimed automatically.",
+    "drops.details.why.watchingManual":
+      "DropPilot is watching {channel} for this drop. It will be ready at {clock}. You claim it then.",
     "drops.details.why.farming": "DropPilot is farming this drop right now.",
     "drops.details.why.afterSwitch":
       "DropPilot switches to {game} at {clock} and farms this drop then.",
@@ -664,6 +670,8 @@ export const translations: Translations = {
       "DropPilot gets to {game} later in the plan and farms this drop then. It should be ready around {clock}.",
     "drops.details.why.waitingClaim":
       "Fully watched. DropPilot claims it as soon as Twitch allows it.",
+    "drops.details.why.waitingClaimManual":
+      "Fully watched. You can claim it as soon as Twitch allows it.",
     "drops.details.why.claim":
       "Finished and waiting to be claimed. The needs you panel on the overview can claim it.",
     "drops.details.why.needsLink":
@@ -740,7 +748,7 @@ export const translations: Translations = {
     "games.fallback.wait.desc": "Stay idle until one of your games has drops again.",
     "games.fallback.farmOthers.title": "Farm other games meanwhile",
     "games.fallback.farmOthers.desc":
-      "Use the time for any game with drops, and go back to yours once that game is finished.",
+      "Use the time for any game with drops, and go back to yours after the drop it is on.",
 
     // control.engineStatus.* — EngineStatusPanel hardcoded remnants
     "control.engineStatus.why": "why",
@@ -768,6 +776,7 @@ export const translations: Translations = {
     "overview.hero.kicker.nothingToFarm": "○ nichts zu farmen",
     "overview.hero.kicker.starting": "○ startet",
     "overview.hero.kicker.hold": "○ zurückgestellt",
+    "overview.hero.kicker.dropsError": "○ Drops nicht verfügbar",
     "overview.hold.cooldown":
       "Bei {game} bringt gerade kein Stream Drop-Minuten; DropPilot versucht es in {time} erneut.",
     "overview.hold.manualStop": "Du hast {game} gestoppt; DropPilot nimmt es in {time} wieder auf.",
@@ -789,7 +798,8 @@ export const translations: Translations = {
     "overview.hero.sub.off": "Melde dich mit Twitch an, um Drops zu farmen.",
     "overview.hero.sub.noDrop":
       "Schaut {channel}, aber keiner deiner Drops zählt hier. Der Autopilot wechselt von selbst.",
-    "overview.hero.sub.noTarget": "Gerade hat kein Game Drops zum Farmen.",
+    "overview.hero.sub.noTarget": "Keins deiner Games hat gerade einen Drop zum Farmen.",
+    "overview.hero.sub.dropsError": "DropPilot versucht es in ein paar Minuten erneut.",
     "overview.hero.sub.nothingToFarm":
       "Für {game} gibt es gerade nichts zu farmen. Seine Drops sind fertig, blockiert oder noch nicht gestartet.",
     "overview.hero.sub.noChannels":
@@ -802,16 +812,17 @@ export const translations: Translations = {
     "overview.hero.headline.recovering": "{drop} kommt gerade nicht voran",
     "overview.hero.headline.paused": "{drop} ist pausiert",
     "overview.hero.minLeft": "noch {min} Min.",
+    "overview.hero.timeLeft": "noch {time}",
     "overview.hero.kicker.recovering": "● live · kein Fortschritt",
     "overview.hero.sub.recovering":
-      "Seit einer Weile wurden keine Minuten gezählt. DropPilot prüft andere Kanäle.",
+      "Seit einer Weile wurden keine Minuten gezählt. DropPilot verbindet neu und probiert sonst andere Kanäle.",
     "overview.hero.readyPaused": "läuft weiter, wenn du fortsetzt",
-    "overview.hero.readyUnknown": "noch keine Zeit",
+    "overview.hero.readyUnknown": "Fertig-Zeit noch offen",
     "overview.hero.progressAria": "Fortschritt: {title}",
     "overview.hero.watched": "{watched} / {required} Min. geschaut",
     "overview.hero.yourPick": "deine Wahl",
     "overview.hero.viewers": "{count} Zuschauer",
-    "overview.hero.lastPing": "zuletzt aktiv {time}",
+    "overview.hero.lastPing": "letzter Ping {time}",
     "overview.hero.noChannel": "Gerade wird kein Kanal geschaut.",
     "overview.hero.openStream": "Stream auf Twitch öffnen",
     "overview.picker.trigger": "Kanal wechseln",
@@ -848,9 +859,9 @@ export const translations: Translations = {
     "overview.engine.lastError": "letzter Fehler",
     "overview.engine.why": "warum",
     "overview.plan.header": "Plan · heute",
-    "overview.plan.doneBy": "frühestens fertig um",
+    "overview.plan.doneBy": "frühestens fertig um {time}",
     "overview.plan.reorder": "Games sortieren",
-    "overview.plan.empty": "Nichts zu planen. Füge Games mit Drops zu deiner Liste hinzu.",
+    "overview.plan.empty": "Gerade nichts zu planen.",
     "overview.plan.signedOut": "Melde dich an, dann siehst du hier deinen Plan.",
     "overview.plan.col.ready": "fertig",
     "overview.plan.col.drop": "Drop",
@@ -886,7 +897,7 @@ export const translations: Translations = {
 
     "session.ready": "Bereit zum Schauen & Einlösen",
     "session.loginBrowser": "anmelden",
-    "session.login": "melde an…",
+    "session.login": "Anmeldung läuft…",
     "session.expired.title": "Sitzung abgelaufen — Engine pausiert.",
     "session.expired.relogin": "neu anmelden",
     "login.kicker": "● Anmeldung läuft",
@@ -990,10 +1001,11 @@ export const translations: Translations = {
 
     "statusbar.engine.running": "Engine: läuft",
     "statusbar.engine.paused": "Engine: pausiert",
+    "statusbar.engine.hold": "Engine: wartet",
     "statusbar.engine.idle": "Engine: bereit",
     "statusbar.engine.standby": "Engine: Standby",
     "statusbar.engine.starting": "Engine: startet",
-    "statusbar.drops": "Drops · {claimed}/{total}",
+    "statusbar.drops": "{game} · {claimed}/{total} Drops",
     "statusbar.dropsLoading": "Drops · –",
     "statusbar.sync": "letzter Sync · {time}",
     "statusbar.syncWarn": "Twitch nicht erreichbar · letzter Sync {time}",
@@ -1024,7 +1036,7 @@ export const translations: Translations = {
     "debug.summary.noSamples": "noch keine Messwerte",
     "debug.runtime.title": "Runtime",
     "debug.runtime.channel": "Stream",
-    "debug.runtime.target": "Ziel-Spiel",
+    "debug.runtime.target": "Ziel-Game",
     "debug.runtime.drop": "aktiver Drop",
     "debug.runtime.inventoryRefresh": "Inventory-Check",
     "debug.runtime.channelRefresh": "Channel-Refresh",
@@ -1144,10 +1156,10 @@ export const translations: Translations = {
     "settings.row.autoClaim.description": "Löst einen Drop ein, sobald Twitch es erlaubt.",
     "settings.row.autoSelect.label": "Stream automatisch wählen",
     "settings.row.autoSelect.description":
-      "Startet einen Live-Kanal mit Drops, wenn gerade nichts läuft.",
+      "Startet einen Live-Kanal mit Drops, wenn gerade nichts läuft. Aus: DropPilot wartet, bis du einen Kanal wählst oder den Autopiloten fortsetzt. Danach läuft er von selbst weiter.",
     "settings.row.autoSwitch.label": "Bei toten Streams weiterziehen",
     "settings.row.autoSwitch.description":
-      "Geht der Stream offline oder schaltet seine Drops ab, wechselt DropPilot zu einem anderen Live-Kanal mit Drops.",
+      "Geht der Stream offline oder schaltet seine Drops ab, wechselt DropPilot zu einem anderen Live-Kanal mit Drops. Aus: DropPilot wartet erst ab und wechselt nur, wenn mehrere Minuten lang keine Drop-Minuten dazukommen.",
     "settings.row.allowUnlinked.label": "Nicht verknüpfte Games farmen",
     "settings.row.badgesEmotes.label": "Nicht verknüpfte Badge- und Emote-Kampagnen farmen",
     "settings.autopilot.gamesHint": "welche Games, in welcher Reihenfolge:",
@@ -1339,7 +1351,7 @@ export const translations: Translations = {
     "activity.event.dropClaimed": "Eingelöst:",
     "activity.event.autoSwitch": "Gewechselt: {from} → {to}",
     "activity.event.autoSwitch.reason.offline": "Vorheriger Stream offline",
-    "activity.event.autoSwitch.reason.priority": "Höher priorisiertes Spiel live",
+    "activity.event.autoSwitch.reason.priority": "Game mit höherer Priorität live",
     "activity.event.autoSwitch.reason.recovery": "Vorheriger Stream brachte keine Drop-Minuten",
     "activity.event.newDrops.one": "{count} neuer Drop verfügbar",
     "activity.event.newDrops.other": "{count} neue Drops verfügbar",
@@ -1390,6 +1402,8 @@ export const translations: Translations = {
     "twitch.failed": "Deine Drops konnten nicht geladen werden.",
     "drops.details.why.watching":
       "DropPilot schaut für diesen Drop {channel}. Er ist um {clock} fertig und wird automatisch eingelöst.",
+    "drops.details.why.watchingManual":
+      "DropPilot schaut für diesen Drop {channel}. Er ist um {clock} fertig. Du löst ihn dann selbst ein.",
     "drops.details.why.farming": "DropPilot farmt diesen Drop gerade.",
     "drops.details.why.afterSwitch":
       "DropPilot wechselt um {clock} zu {game} und farmt diesen Drop dann.",
@@ -1403,6 +1417,8 @@ export const translations: Translations = {
       "DropPilot kommt später im Plan zu {game} und farmt diesen Drop dann. Er sollte gegen {clock} fertig sein.",
     "drops.details.why.waitingClaim":
       "Fertig geschaut. DropPilot löst ihn ein, sobald Twitch es erlaubt.",
+    "drops.details.why.waitingClaimManual":
+      "Fertig geschaut. Du kannst ihn einlösen, sobald Twitch es erlaubt.",
     "drops.details.why.claim":
       "Fertig und wartet aufs Einlösen. Das Feld „braucht dich“ in der Übersicht kann ihn einlösen.",
     "drops.details.why.needsLink":
@@ -1482,7 +1498,7 @@ export const translations: Translations = {
     "games.fallback.wait.desc": "Nichts tun, bis eins deiner Games wieder Drops hat.",
     "games.fallback.farmOthers.title": "Solange andere Games farmen",
     "games.fallback.farmOthers.desc":
-      "Die Zeit für andere Games mit Drops nutzen und zu deinen zurückkehren, sobald das Game fertig ist.",
+      "Die Zeit für andere Games mit Drops nutzen und nach dem laufenden Drop zu deinen zurückkehren.",
 
     // control.engineStatus.* — EngineStatusPanel hardcoded remnants
     "control.engineStatus.why": "warum",

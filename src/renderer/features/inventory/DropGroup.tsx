@@ -9,6 +9,7 @@ import { useI18n } from "@renderer/shared/i18n";
 import type { CampaignSummary } from "@renderer/shared/types";
 import { formatBlockingReason } from "@renderer/features/overview/engineVoice";
 import { PlanClockText } from "@renderer/features/overview/PlanClockText";
+import type { DropRules } from "./dropDetails";
 import { formatRank, type DropNote, type DropsGroup, type DropsRow } from "./dropsModel";
 import { DropDetailsRow } from "./DropDetailsRow";
 
@@ -22,6 +23,8 @@ export type DropGroupProps = {
   rankedGames: string[];
   /** The game of the drop being watched right now; null while nothing is. */
   farmingGame: string | null;
+  /** The settings the details' "why" sentence depends on; keep the object stable. */
+  rules: DropRules;
   /** Group actions (add to games, link account); off in the expired section. */
   actions: boolean;
   onAddPriorityGame: (game: string) => void;
@@ -74,7 +77,7 @@ function noteText(note: DropNote, t: Translator): string | null {
 
 type RowProps = Pick<
   DropGroupProps,
-  "campaigns" | "rankedGames" | "farmingGame" | "onAddPriorityGame" | "onOpenAccountLink"
+  "campaigns" | "rankedGames" | "farmingGame" | "rules" | "onAddPriorityGame" | "onOpenAccountLink"
 > & {
   row: DropsRow;
   code: string;
@@ -184,6 +187,7 @@ export const DropGroup = React.memo(function DropGroup({
   campaigns,
   rankedGames,
   farmingGame,
+  rules,
   actions,
   onAddPriorityGame,
   onOpenAccountLink,
@@ -252,6 +256,7 @@ export const DropGroup = React.memo(function DropGroup({
               campaigns={campaigns}
               rankedGames={rankedGames}
               farmingGame={farmingGame}
+              rules={rules}
               onAddPriorityGame={onAddPriorityGame}
               onOpenAccountLink={onOpenAccountLink}
             />
