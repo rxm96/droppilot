@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::Serialize;
 
+use super::rules::needs_account_link;
 use crate::twitch::service::InventoryItem;
 use crate::twitch::user_pubsub::{EventKind, UserPubSubEvent};
 use crate::twitch::utils::InventoryStatus;
@@ -206,6 +207,7 @@ fn find_drop_claim_target(items: &[InventoryItem], ev: &UserPubSubEvent) -> Opti
 
 /// Twitch's `drop-claim` message means "ready to claim", not "claimed": mark it
 /// claimable (full progress, explicit instance id) and leave the status alone.
+/// A drop that waits for an account link gets the progress but is not claimable.
 pub fn apply_drop_claimable(items: &[InventoryItem], ev: &UserPubSubEvent) -> InventoryPatch {
     if ev.kind != EventKind::DropClaim {
         return InventoryPatch::unchanged(items);
@@ -234,7 +236,7 @@ pub fn apply_drop_claimable(items: &[InventoryItem], ev: &UserPubSubEvent) -> In
     let item = &mut next[index];
     item.earned_minutes = earned;
     item.status = InventoryStatus::Progress;
-    item.is_claimable = true;
+    item.is_claimable = !needs_account_link(item);
     item.drop_instance_id = instance;
     let claimable = item.clone();
     InventoryPatch {
@@ -615,6 +617,14 @@ mod tests {
         assert!(items[0].is_claimable);
         assert_eq!(items[0].drop_instance_id.as_deref(), Some("inst-1"));
         assert_eq!(items[0].earned_minutes, 60.0);
+
+        // The game account is not linked: watched, but Twitch hands nothing out.
+        let unlinked = [item(
+            json!({"campaignId": "camp-1", "earnedMinutes": 55, "blockingReasonHints": ["account_not_linked"]}),
+        )];
+        let patch = apply_drop_claimable(&unlinked, &ev);
+        assert_eq!(patch.items[0].earned_minutes, 60.0);
+        assert!(!patch.items[0].is_claimable);
     }
 
     #[test]

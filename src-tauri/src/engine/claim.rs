@@ -217,6 +217,20 @@ impl ClaimEngine {
     }
 }
 
+/// Twitch took the claim but handed nothing out (`ClaimResult::needs_account_link`).
+/// Nothing was claimed, so nothing is reported. The drop is not marked claimed: once
+/// the account is linked the same claim works. Until the drop changes, auto-claim
+/// only asks again with the backoff of a failed claim.
+/// A badge or an emote is left out: it needs no link, and what Twitch answers for
+/// one on an unlinked campaign is not known, so its claim counts as before.
+fn needs_account_link_log(title: &str, id: &str) -> ClaimEvent {
+    ClaimEvent::Log {
+        warn: false,
+        message: "inventory: claim needs account link",
+        data: serde_json::json!({"title": title, "id": id}),
+    }
+}
+
 fn lock(engine: &Mutex<ClaimEngine>) -> std::sync::MutexGuard<'_, ClaimEngine> {
     engine.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -260,6 +274,14 @@ where
             .await,
         );
         match result {
+            Ok(answer) if answer.needs_account_link && !drop.has_badge_or_emote => {
+                {
+                    let mut e = lock(engine);
+                    e.fail_auto(&drop, now);
+                    e.finish(&drop.id, false);
+                }
+                events.push(needs_account_link_log(&drop.title, &drop.id));
+            }
             Ok(answer) => {
                 {
                     let mut e = lock(engine);
@@ -388,8 +410,14 @@ where
         campaign_id: claimable_item.and_then(|i| i.campaign_id.clone()),
     };
     let result = check(claim(payload).await);
-    lock(engine).finish(&claim_id, result.is_ok());
+    let not_handed_out = result.as_ref().is_ok_and(|r| r.needs_account_link)
+        && !claimable_item.is_some_and(|i| i.has_badge_or_emote);
+    lock(engine).finish(&claim_id, result.is_ok() && !not_handed_out);
     match result {
+        Ok(_) if not_handed_out => vec![needs_account_link_log(
+            claimable_item.map_or("", |i| i.title.as_str()),
+            &claim_id,
+        )],
         Ok(answer) if answer.already_claimed() => claimable_item
             .map(|item| ClaimEvent::AlreadyClaimed(Box::new(item.clone())))
             .into_iter()
@@ -445,20 +473,26 @@ mod tests {
         make(base)
     }
 
-    fn ok() -> TwitchResult<ClaimResult> {
+    fn answer(status: &str, needs_account_link: bool) -> TwitchResult<ClaimResult> {
         Ok(ClaimResult {
             ok: true,
-            status: "ELIGIBLE_FOR_ALL".into(),
+            status: status.into(),
             claim_id: "x".into(),
+            needs_account_link,
         })
     }
 
+    fn ok() -> TwitchResult<ClaimResult> {
+        answer("ELIGIBLE_FOR_ALL", false)
+    }
+
     fn already() -> TwitchResult<ClaimResult> {
-        Ok(ClaimResult {
-            ok: true,
-            status: "DROP_INSTANCE_ALREADY_CLAIMED".into(),
-            claim_id: "x".into(),
-        })
+        answer("DROP_INSTANCE_ALREADY_CLAIMED", false)
+    }
+
+    /// Twitch's answer for a campaign whose game account is not linked.
+    fn unlinked() -> TwitchResult<ClaimResult> {
+        answer("ELIGIBLE_FOR_ALL", true)
     }
 
     fn fail(msg: &str) -> TwitchResult<ClaimResult> {
@@ -678,6 +712,56 @@ mod tests {
             events,
             [ClaimEvent::AlreadyClaimed(Box::new(items[0].clone()))]
         );
+    }
+
+    /// Twitch answers a claim for an unlinked game account with success and claims
+    /// nothing. That is no claim to report, and the call is not repeated right away.
+    /// The drop is not marked claimed: after the link the claim goes through.
+    /// (Auto-claim does not send a drop the inventory has as unlinked, so here the
+    /// inventory says "linked" and the claim answer disagrees.)
+    #[tokio::test]
+    async fn a_claim_twitch_did_not_hand_out_is_not_a_claim() {
+        let only_a_log = |events: &[ClaimEvent]| {
+            matches!(events, [ClaimEvent::Log { message, .. }]
+                if *message == "inventory: claim needs account link")
+        };
+        let engine = Mutex::new(ClaimEngine::default());
+        let (calls, seen) = counter();
+        let items = [finished(json!({}))];
+        let claim = |_| {
+            seen.set(seen.get() + 1);
+            async { unlinked() }
+        };
+        let first = auto_claim_from_inventory(&engine, &items, 1_000, || 0, claim).await;
+        assert!(only_a_log(&first), "{first:?}");
+        let second = auto_claim_from_inventory(&engine, &items, 1_000, || 0, claim).await;
+        assert!(second.is_empty());
+        assert_eq!(calls.get(), 1);
+        // The account is linked now: the next try is a real claim.
+        let retry_at = 1_000 + CLAIM_ATTEMPT_RETRY_MS;
+        let third = auto_claim_from_inventory(&engine, &items, retry_at, || 0, |_| async { ok() });
+        assert_eq!(claimed(&third.await), 1);
+
+        let engine = Mutex::new(ClaimEngine::default());
+        let events = claim_from_drop_claim_event(
+            &engine,
+            &event(),
+            Some(&items[0]),
+            1_000_000,
+            || 0,
+            |_| async { unlinked() },
+        )
+        .await;
+        assert!(only_a_log(&events), "{events:?}");
+        let later = auto_claim_from_inventory(&engine, &items, 1_000_000, || 0, |_| async { ok() });
+        assert_eq!(claimed(&later.await), 1);
+
+        // A badge or an emote needs no link: its claim counts, as before.
+        let engine = Mutex::new(ClaimEngine::default());
+        let badge = [finished(json!({"hasBadgeOrEmote": true}))];
+        let events =
+            auto_claim_from_inventory(&engine, &badge, 1_000, || 0, |_| async { unlinked() });
+        assert_eq!(claimed(&events.await), 1);
     }
 
     fn event() -> DropClaimEvent {

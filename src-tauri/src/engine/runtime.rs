@@ -541,6 +541,7 @@ mod tests {
                     ok: true,
                     status: "ELIGIBLE_FOR_ALL".into(),
                     claim_id: "c".into(),
+                    needs_account_link: false,
                 })
             })
         }

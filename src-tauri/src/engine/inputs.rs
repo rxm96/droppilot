@@ -17,7 +17,7 @@ use super::inventory::{
     patched_anchor_ids, progress_anchors_for, reconcile_fetched_items, InventoryState,
     ReconcilePolicy,
 };
-use super::rules::{is_fully_watched, same_game_name};
+use super::rules::{is_fully_watched, needs_account_link, same_game_name};
 use super::state::{derive, EngineState};
 use super::timers::schedule_claim_retry;
 use super::watch_session::count_watch_ping;
@@ -331,7 +331,9 @@ pub fn user_pubsub_event(s: &mut EngineState, ev: &UserPubSubEvent, now: i64, ou
             let Some(claimable) = apply_patch(s, ev, now, out) else {
                 return;
             };
-            if s.settings.auto_claim {
+            // Twitch would answer the claim as fine and hand nothing out.
+            let waits_for_link = claimable.as_ref().is_some_and(needs_account_link);
+            if s.settings.auto_claim && !waits_for_link {
                 out.io.push(Io::ClaimFromEvent {
                     event: DropClaimEvent {
                         drop_id: ev.drop_id.clone(),
@@ -627,6 +629,20 @@ mod tests {
         assert_eq!(s.reconciler.deadline(), Some(11_000));
         let out = settle(&mut s, 11_000);
         assert!(out.io.iter().any(|io| matches!(io, Io::FetchInventory)));
+
+        // A drop that waits for an account link: Twitch would hand nothing out, so
+        // the event sends no claim. The fetch after it still runs.
+        let mut unlinked = logged_in();
+        let mut waiting = item("a", "A", 10);
+        waiting.blocking_reason_hints = vec!["account_not_linked".into()];
+        let mut out = Settled::default();
+        inventory_fetched(&mut unlinked, Ok(bundle(vec![waiting])), 0, &mut out);
+        let mut out = Settled::default();
+        user_pubsub_event(&mut unlinked, &claim, 7_000, &mut out);
+        assert!(out.io.is_empty());
+        assert!(!unlinked.inventory_items()[0].is_claimable);
+        assert_eq!(unlinked.inventory_items()[0].earned_minutes, 60.0);
+        assert_eq!(unlinked.reconciler.deadline(), Some(11_000));
 
         let claimed = s.inventory_items()[0].clone();
         let mut out = Settled::default();
