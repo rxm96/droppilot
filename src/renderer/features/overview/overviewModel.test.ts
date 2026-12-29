@@ -3,6 +3,7 @@ import type { CampaignSummary, InventoryItem } from "@renderer/shared/types";
 import {
   buildNeedsYouItems,
   channelInitials,
+  heroTimeLeft,
   resolveAutopilotState,
   resolveHeroHeadline,
   resolveHeroState,
@@ -51,6 +52,7 @@ describe("resolveHeroState", () => {
     canWatchTarget: true,
     loading: false,
     holding: false,
+    dropsFailed: false,
   };
   it("names the hold instead of 'no game has drops' after a stall-stop or in a cooldown", () => {
     // Stall-stop: the target is empty while the game is held.
@@ -106,6 +108,26 @@ describe("resolveHeroState", () => {
       "idle-starting",
     );
     expect(resolveHeroState(base)).toBe("idle-starting");
+  });
+  it("says the drops did not load instead of 'nothing to farm'", () => {
+    // A failed first load leaves no items and no target.
+    const failed = { ...base, activeGame: "", canWatchTarget: false, dropsFailed: true };
+    expect(resolveHeroState(failed)).toBe("idle-drops-failed");
+    // A pause or a watched channel still wins.
+    expect(resolveHeroState({ ...failed, autopilot: "paused" })).toBe("paused");
+    expect(resolveHeroState({ ...failed, watching: true })).toBe("watching-no-drop");
+  });
+});
+
+describe("heroTimeLeft", () => {
+  it("stays in minutes under an hour", () => {
+    expect(heroTimeLeft(40)).toEqual({ key: "overview.hero.minLeft", vars: { min: 40 } });
+    expect(heroTimeLeft(59)).toEqual({ key: "overview.hero.minLeft", vars: { min: 59 } });
+  });
+  it("uses hours and minutes from an hour up, like the plan", () => {
+    expect(heroTimeLeft(60)).toEqual({ key: "overview.hero.timeLeft", vars: { time: "1h" } });
+    expect(heroTimeLeft(100)).toEqual({ key: "overview.hero.timeLeft", vars: { time: "1h 40m" } });
+    expect(heroTimeLeft(240)).toEqual({ key: "overview.hero.timeLeft", vars: { time: "4h" } });
   });
 });
 
