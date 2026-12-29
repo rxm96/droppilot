@@ -143,14 +143,15 @@ export function formatWatchTime(minutes: number): string {
 
 /**
  * Short hour label for the chart summary and y-axis ticks.
- * Under an hour: whole minutes ("40m"); under ten hours: one decimal ("1.5h");
- * from ten hours: whole hours ("347h"). Zero, negative and NaN → "0".
+ * Under an hour: whole minutes ("40m"); under ten hours: one decimal ("1.5h",
+ * German "1,5h"); from ten hours: whole hours ("347h"). Zero, negative and
+ * NaN → "0".
  */
-export function formatHoursShort(minutes: number): string {
+export function formatHoursShort(minutes: number, language: string = "en"): string {
   if (!Number.isFinite(minutes) || minutes <= 0) return "0";
   if (minutes < 60) return `${Math.floor(minutes)}m`;
   const hours = minutes / 60;
-  if (minutes < 600) return `${Math.round(hours * 10) / 10}h`;
+  if (minutes < 600) return `${(Math.round(hours * 10) / 10).toLocaleString(language)}h`;
   return `${Math.round(hours)}h`;
 }
 

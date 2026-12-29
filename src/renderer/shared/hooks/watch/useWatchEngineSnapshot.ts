@@ -23,6 +23,8 @@ type Params = {
   canWatchTarget: boolean;
   watching: WatchingState;
   stallTracker: WatchStallTracker | null;
+  /** Twitch credits no minutes for the active drop right now (isDropStalled). */
+  stalled: boolean;
 };
 
 export function useWatchEngineSnapshot({
@@ -40,6 +42,7 @@ export function useWatchEngineSnapshot({
   canWatchTarget,
   watching,
   stallTracker,
+  stalled,
 }: Params) {
   return useMemo(() => {
     const now = Date.now();
@@ -75,9 +78,7 @@ export function useWatchEngineSnapshot({
       Number.isFinite(activeDropInfo.eta),
     );
     const hasFarmableActiveDrop = Boolean(activeDropInfo);
-    const isRecoveringNoProgress = Boolean(
-      noProgressTracker && noProgressTracker.recoveryCount > 0,
-    );
+    const isRecoveringNoProgress = Boolean(noProgressTracker) && stalled;
 
     const decision = deriveWatchDecision({
       suppressionGame,
@@ -123,6 +124,7 @@ export function useWatchEngineSnapshot({
     channelsLoading,
     channelsRefreshing,
     isInCooldown,
+    stalled,
     stalledGameCooldownUntil,
     stallTracker,
     suppressionHoldUntil,

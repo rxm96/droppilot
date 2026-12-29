@@ -8,6 +8,7 @@ import { SessionExpiredBanner } from "@renderer/shared/components/chrome/Session
 import { LoginCodePanel } from "@renderer/shared/components/chrome/LoginCodePanel";
 import { Statusbar } from "@renderer/shared/components/chrome/Statusbar";
 import {
+  resolveStatusbarDrops,
   resolveStatusbarEngine,
   resolveStatusbarSync,
 } from "@renderer/shared/components/chrome/statusbarModel";
@@ -151,6 +152,12 @@ function AppShell({ model }: { model: Model }) {
     decision: statusbarProps.decision,
     loading: statusbarProps.loading,
   });
+  const drops = resolveStatusbarDrops({
+    loading: statusbarProps.loading,
+    game: statusbarProps.dropsGame,
+    claimed: statusbarProps.claimedDrops,
+    total: statusbarProps.totalDrops,
+  });
   const sync = resolveStatusbarSync({
     lastWatchOk: statusbarProps.lastWatchOk,
     inventoryFetchedAt: statusbarProps.inventoryFetchedAt,
@@ -209,14 +216,20 @@ function AppShell({ model }: { model: Model }) {
       <Statusbar
         left={[
           { tone: engineStatus.tone, label: t(engineStatus.key) },
-          {
-            label: statusbarProps.loading
-              ? t("statusbar.dropsLoading")
-              : t("statusbar.drops", {
-                  claimed: statusbarProps.claimedDrops,
-                  total: statusbarProps.totalDrops,
-                }),
-          },
+          ...(drops
+            ? [
+                {
+                  label:
+                    drops.kind === "loading"
+                      ? t("statusbar.dropsLoading")
+                      : t("statusbar.drops", {
+                          game: drops.game,
+                          claimed: drops.claimed,
+                          total: drops.total,
+                        }),
+                },
+              ]
+            : []),
           {
             tone: sync.warn ? "warn" : undefined,
             label: (

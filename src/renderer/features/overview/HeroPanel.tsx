@@ -15,7 +15,12 @@ import {
 } from "./formatters";
 import { narrateClaim } from "./claimNarration";
 import { narrateHold, type EngineHold } from "./engineVoice";
-import { channelInitials, resolveHeroHeadline, type HeroState } from "./overviewModel";
+import {
+  channelInitials,
+  heroTimeLeft,
+  resolveHeroHeadline,
+  type HeroState,
+} from "./overviewModel";
 import { ChannelPicker, type ChannelPickerProps } from "./ChannelPicker";
 
 export type HeroPanelProps = {
@@ -55,6 +60,7 @@ const KICKER_TONE: Record<HeroState, string> = {
   paused: "text-[color:var(--dp-signal-warn)]",
   "watching-no-drop": "text-[color:var(--dp-signal-warn)]",
   "idle-hold": "text-[color:var(--dp-signal-warn)]",
+  "idle-drops-failed": "text-[color:var(--dp-signal-warn)]",
   off: "text-[color:var(--dp-text-dimmer)]",
   "idle-no-target": "text-[color:var(--dp-text-dimmer)]",
   "idle-nothing-to-farm": "text-[color:var(--dp-text-dimmer)]",
@@ -69,6 +75,7 @@ const KICKER_KEY: Record<HeroState, string> = {
   paused: "overview.hero.kicker.paused",
   "watching-no-drop": "overview.hero.kicker.noDrop",
   "idle-hold": "overview.hero.kicker.hold",
+  "idle-drops-failed": "overview.hero.kicker.dropsError",
   off: "overview.hero.kicker.off",
   "idle-no-target": "overview.hero.kicker.waiting",
   "idle-nothing-to-farm": "overview.hero.kicker.nothingToFarm",
@@ -217,7 +224,10 @@ function HeroActive({
   const hasDrop = dropRequired !== null && dropEarned !== null && dropRequired > 0;
   const hasEta = typeof dropEta === "number" && Number.isFinite(dropEta);
   const drop = dropTitle?.trim() ?? "";
-  const title = drop || activeGame || hold?.game || t("overview.hero.title.nothing");
+  const title =
+    state === "idle-drops-failed"
+      ? t("twitch.failed")
+      : drop || activeGame || hold?.game || t("overview.hero.title.nothing");
   const headline = resolveHeroHeadline({
     state,
     recovering: stalled,
@@ -273,6 +283,8 @@ function HeroActive({
         return hold ? (
           <TimeText intervalMs={15_000} render={(now) => narrateHold(hold, now, t)} />
         ) : null;
+      case "idle-drops-failed":
+        return t("overview.hero.sub.dropsError");
       case "idle-no-target":
         return t("overview.hero.sub.noTarget");
       case "idle-nothing-to-farm":
@@ -320,7 +332,7 @@ function HeroActive({
         <div className="min-w-0 flex-1">
           <h1
             id="hero-title"
-            className="m-0 line-clamp-2 text-[28px] font-semibold leading-tight tracking-[-0.01em] text-[color:var(--dp-text)]"
+            className="m-0 text-[28px] font-semibold leading-tight tracking-[-0.01em] text-[color:var(--dp-text)]"
           >
             {headlineText}
           </h1>
@@ -338,7 +350,9 @@ function HeroActive({
                   required: dropRequired,
                   now,
                 });
-                return min === null ? "—" : t("overview.hero.minLeft", { min });
+                if (min === null) return "—";
+                const left = heroTimeLeft(min);
+                return t(left.key, left.vars);
               }}
             />
           </div>
@@ -405,7 +419,7 @@ function HeroActive({
               </div>
               <div className="font-mono text-[11px] text-[color:var(--dp-text-dimmer)]">
                 {watchingViewers !== null &&
-                  `${t("overview.hero.viewers", { count: watchingViewers.toLocaleString() })} · `}
+                  `${t("overview.hero.viewers", { count: watchingViewers.toLocaleString(language) })} · `}
                 <TimeText
                   render={(now) =>
                     t("overview.hero.lastPing", {
