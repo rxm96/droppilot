@@ -12,6 +12,8 @@ GitHub Release (which the app's update history shows) is built from that section
 
 ## [Unreleased]
 
+## [5.0.3] - 2026-12-29
+
 ### Changed
 
 - German: a few texts read better, for example "Anmeldung läuft…" while signing in and "letzter Ping" under the channel name. English: the plan says "all done by 08:47 at the earliest".
